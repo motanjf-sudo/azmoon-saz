@@ -1241,11 +1241,11 @@
     const st = document.createElement("style");
     st.id = "pzGenCss";
     st.textContent =
-      ".gv{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;min-height:min(70vh,560px);padding:8px 0 36px}" +
-      ".gv-stage{position:relative;width:280px;max-width:100%;aspect-ratio:280/260;margin-bottom:6px}" +
+      ".gv{position:relative;text-align:center;height:calc(var(--gv-h,520) * 1px);min-height:340px;overflow-x:clip}" +
+      ".gv-stage{position:absolute;inset-inline-start:50%;transform:translateX(50%);width:420px;aspect-ratio:280/260;top:calc((var(--gv-c,260) - 195) * 1px);pointer-events:none}[dir=ltr] .gv-stage{transform:translateX(-50%)}" +
       ".gv-cv{position:absolute;inset:0;width:100%;height:100%;display:block}" +
-      ".gv-body{display:flex;flex-direction:column;align-items:center;width:100%;max-width:340px}" +
-      ".gv-h{margin:4px 0 0;font-size:22px;font-weight:800;line-height:1.6;color:var(--text)}" +
+      ".gv-body{position:absolute;inset-inline-start:50%;transform:translateX(50%);top:calc((var(--gv-c,260) + 112) * 1px);display:flex;flex-direction:column;align-items:center;width:100%;max-width:340px}[dir=ltr] .gv-body{transform:translateX(-50%)}" +
+      ".gv-h{margin:0;font-size:22px;font-weight:800;line-height:1.6;color:var(--text)}" +
       ".gv-d{display:inline-block;animation:gvBlink 1.2s infinite}.gv-d:nth-child(2){animation-delay:.2s}.gv-d:nth-child(3){animation-delay:.4s}" +
       "@keyframes gvBlink{0%,80%,100%{opacity:.2}40%{opacity:1}}" +
       ".gv-msg{position:relative;height:24px;margin-top:10px;width:100%;font-size:13.5px;color:var(--muted)}" +
@@ -1307,7 +1307,7 @@
     el.classList.toggle("up", !!FJ.pill);
     const orb = '<span class="gd-o ' + (pick.kind === "run" ? "run" : pick.kind === "bad" ? "bad" : "") + '" aria-hidden="true">' + (pick.kind === "ok" ? "✓" : pick.kind === "bad" ? "!" : "") + "</span>";
     const text = pick.kind === "run" ? (pick.n > 1 ? "در حال ساخت " + faNum(pick.n) + " آزمون…" : "در حال ساخت آزمون…") : pick.kind === "ok" ? "آزمونت آماده شد" : "ساخت آزمون انجام نشد";
-    const link = pick.kind === "ok" && j.quiz ? '<a href="/m/' + encodeURIComponent(j.quiz) + '?new=1" data-q>مشاهده‌ی آزمون</a>' : '<a href="/gen/' + encodeURIComponent(j.id) + '">مشاهده</a>';
+    const link = pick.kind === "ok" && j.quiz ? '<a href="/q/' + encodeURIComponent(j.quiz) + '" data-q>مشاهده‌ی آزمون</a>' : '<a href="/gen/' + encodeURIComponent(j.id) + '">مشاهده</a>';
     el.innerHTML = orb + '<span class="gd-t">' + esc(text) + "</span>" + link + (pick.kind === "run" ? "" : '<button type="button" data-x aria-label="بستن">×</button>');
   }
   window.addEventListener("pz:nav", () => setTimeout(() => { genDockPaint(); genSchedule(); }, 0));
@@ -1321,13 +1321,13 @@
     bad: { base: ["#c98a2b", "#4f3008"], glow: "201,138,43", blobs: [[.9, 0, "#e0a24a", .34], [-.7, 2.1, "#c98a2b", .36], [1.3, 4.0, "#f0cf8a", .3], [-1.1, 5.2, "#e8b66a", .26], [.6, 3.1, "#a8701d", .42]] },
   };
   function GenOrb(cv) {
-    const W = 280, H = 260, CX = 140, CY = 130, OR = 56, TAU = Math.PI * 2;
+    const W = 280, H = 260, CX = 140, CY = 130, OR = 56, S = 1.5, TAU = Math.PI * 2;   /* S: بزرگ‌نمایی گوی نسبت به طرح اولیه */
     const clamp = (x) => Math.max(0, Math.min(1, x));
     const sm = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
     const ctx = cv.getContext("2d");
     const dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
-    cv.width = Math.round(W * dpr);
-    cv.height = Math.round(H * dpr);
+    cv.width = Math.round(W * dpr * S);
+    cv.height = Math.round(H * dpr * S);
     let mode = "busy", t = 0, t0 = 0, last = 0, raf = 0, dead = false, pal = GEN_PAL.ok;
     const still = reduceMotion();
     function orb(c, tt, calm, scale) {
@@ -1357,11 +1357,11 @@
       c.restore();
     }
     function drawBusy(tt) {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+      ctx.setTransform(dpr * S, 0, 0, dpr * S, 0, 0); ctx.clearRect(0, 0, W, H);
       orb(ctx, tt, 0, 1 + .035 * Math.sin(tt * 2.2));
     }
     function drawEnd(tt, bad) {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+      ctx.setTransform(dpr * S, 0, 0, dpr * S, 0, 0); ctx.clearRect(0, 0, W, H);
       const k = sm(tt / .7), pop = 1 + .1 * Math.sin(clamp(tt / .7) * Math.PI);
       orb(ctx, 10.5 + tt * .3, k, pop);
       const bp = clamp(tt / 1);
@@ -1415,6 +1415,19 @@
       '<section class="gv"><div class="gv-stage"><canvas class="gv-cv" aria-hidden="true"></canvas></div><div class="gv-body" id="gvBody" role="status" aria-live="polite"></div></section>';
     const body = document.getElementById("gvBody");
     const orb = GenOrb(app.querySelector(".gv-cv"));
+    /* گوی دقیقاً وسط صفحه (بالا/پایین و چپ/راست) می‌نشیند و متن زیر آن است؛ فاصله‌ها از روی اندازه‌ی واقعی صفحه حساب می‌شود */
+    const gvBox = app.querySelector(".gv");
+    const fit = () => {
+      let top = 0, n = gvBox;
+      while (n) { top += n.offsetTop || 0; n = n.offsetParent; }
+      const vh = window.innerHeight || document.documentElement.clientHeight;
+      gvBox.style.setProperty("--gv-h", String(Math.max(340, Math.round(vh - top))));
+      gvBox.style.setProperty("--gv-c", String(Math.round(vh / 2 - top)));
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    window.addEventListener("orientationchange", fit);
+    const fitT = setTimeout(fit, 400);
     let gone = false, timer = 0, job = null, shown = "", fails = 0;
     const known = GEN.jobs.filter((x) => x.id === id)[0];
     if (known) job = known;
@@ -1435,9 +1448,9 @@
         const n = job.got || job.count || 0;
         body.innerHTML = '<h1 class="gv-h gv-fade">آزمونت آماده شد</h1>' +
           '<p class="gv-sub gv-fade f2">' + faNum(n) + " سؤال · " + esc(short(job.title || job.topic, 40)) + "</p>" +
-          '<a class="btn gv-btn gv-fade f3" id="gvOpen" href="/m/' + encodeURIComponent(job.quiz) + '?new=1">مشاهده‌ی آزمون</a>' +
-          '<a class="gv-more gv-fade f3" href="/create/ai">ساخت آزمون دیگر</a>';
-        document.getElementById("gvOpen").addEventListener("click", () => { tkLast = { used: job.spent || 0, bal: tk.bal }; });
+          '<a class="btn gv-btn gv-fade f3" id="gvOpen" href="/q/' + encodeURIComponent(job.quiz) + '">مشاهده‌ی آزمون</a>' +
+          '<a class="btn ghost gv-btn gv-fade f3" id="gvInfo" href="/m/' + encodeURIComponent(job.quiz) + '?new=1">اطلاعات آزمون</a>';
+        document.getElementById("gvInfo").addEventListener("click", () => { tkLast = { used: job.spent || 0, bal: tk.bal }; });
         genMarkSeen(job);
       } else {
         body.innerHTML = '<h1 class="gv-h gv-fade">ساخت آزمون انجام نشد</h1>' +
@@ -1477,6 +1490,9 @@
     return function cleanup() {
       gone = true;
       clearTimeout(timer);
+      clearTimeout(fitT);
+      window.removeEventListener("resize", fit);
+      window.removeEventListener("orientationchange", fit);
       orb.destroy();
       setTimeout(genDockPaint, 0);
     };
@@ -3364,7 +3380,7 @@
       (flags.updated ? '<div class="card created"><strong>تغییرات ذخیره شد ✅</strong>' + (flags.cleared ? '<div class="hint">' + faNum(flags.cleared) + " نتیجه‌ی قبلی پاک شد.</div>" : "") + "</div>" : "") +
       '<div class="card"><h2>لینک آزمون</h2>' +
       '<div class="linkbox"><input id="l1" type="text" readonly value="' + esc(take) + '" aria-label="لینک آزمون"><button class="btn small" type="button" data-copy="#l1">کپی</button></div>' +
-      '<div class="actions"><a class="btn ghost small" href="/q/' + encodeURIComponent(id) + '">پیش‌نمایش آزمون</a>' +
+      '<div class="actions"><a class="btn ghost small" href="/q/' + encodeURIComponent(id) + '">مشاهده‌ی آزمون</a>' +
       '<a class="btn small" href="/edit/' + encodeURIComponent(id) + '">ویرایش آزمون</a>' +
       (navigator.share ? '<button class="btn small" type="button" id="shareBtn">اشتراک‌گذاری</button>' : "") + "</div></div>" +
       filesCard +
