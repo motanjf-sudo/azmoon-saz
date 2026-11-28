@@ -1246,8 +1246,8 @@
       ".gv-cv{position:absolute;inset:0;width:100%;height:100%;display:block}" +
       ".gv-body{position:absolute;inset-inline-start:50%;transform:translateX(50%);top:calc((var(--gv-c,260) + 112) * 1px);display:flex;flex-direction:column;align-items:center;width:100%;max-width:340px}[dir=ltr] .gv-body{transform:translateX(-50%)}" +
       ".gv-h{margin:0;font-size:22px;font-weight:800;line-height:1.6;color:var(--text)}" +
-      ".gv-d{display:inline-block;animation:gvBlink 1.2s infinite}.gv-d:nth-child(2){animation-delay:.2s}.gv-d:nth-child(3){animation-delay:.4s}" +
-      "@keyframes gvBlink{0%,80%,100%{opacity:.2}40%{opacity:1}}" +
+      ".gv-d{display:inline-block;letter-spacing:.14em;margin-inline-start:.1em;unicode-bidi:isolate;direction:ltr}" +
+      "" +
       ".gv-msg{position:relative;height:24px;margin-top:10px;width:100%;font-size:13.5px;color:var(--muted)}" +
       ".gv-msg span{position:absolute;inset:0;opacity:0;animation:gvMsg 9s infinite}" +
       ".gv-msg span:nth-child(2){animation-delay:3s}.gv-msg span:nth-child(3){animation-delay:6s}" +
@@ -1267,7 +1267,7 @@
       ".gd-o.run::after{content:\"\";position:absolute;inset:3px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#2fb585,#0c4a37)}" +
       ".gd-o.bad{background:radial-gradient(circle at 35% 30%,#e0a24a,#7a4a0a)}" +
       "@keyframes gdSp{to{transform:rotate(360deg)}}" +
-      "@media (prefers-reduced-motion:reduce){.gv-msg span{animation:none}.gv-msg span:first-child{opacity:1}.gv-d,.gd-o.run::before{animation:none}.gv-fade,.gd{animation:none}}";
+      "@media (prefers-reduced-motion:reduce){.gv-msg span{animation:none}.gv-msg span:first-child{opacity:1}.gd-o.run::before{animation:none}.gv-fade,.gd{animation:none}}";
     document.head.appendChild(st);
   }
   function genDockPick() {
@@ -1438,7 +1438,7 @@
       if (st === shown) return;
       shown = st;
       if (st === "load" || st === "busy") {
-        body.innerHTML = '<h1 class="gv-h">در حال ساخت آزمون<span class="gv-d">.</span><span class="gv-d">.</span><span class="gv-d">.</span></h1>' +
+        body.innerHTML = '<h1 class="gv-h">در حال ساخت آزمون <span class="gv-d">...</span></h1>' +
           '<div class="gv-msg" aria-hidden="true"><span>موضوع را تحلیل می‌کنم</span><span>سؤال‌ها را طراحی می‌کنم</span><span>گزینه‌ها را می‌سنجم</span></div>';
         return;
       }
