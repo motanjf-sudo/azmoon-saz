@@ -1246,7 +1246,7 @@
       ".gv-cv{position:absolute;inset:0;width:100%;height:100%;display:block}" +
       ".gv-body{position:absolute;inset-inline-start:50%;transform:translateX(50%);top:calc((var(--gv-c,260) + 112) * 1px);display:flex;flex-direction:column;align-items:center;width:100%;max-width:340px}[dir=ltr] .gv-body{transform:translateX(-50%)}" +
       ".gv-h{margin:0;font-size:22px;font-weight:800;line-height:1.6;color:var(--text)}" +
-      ".gv-msg{position:relative;height:24px;margin-top:10px;width:100%;font-size:13.5px;color:var(--muted)}" +
+      ".gv-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.gv-msg{position:relative;height:24px;margin-top:0;width:100%;font-size:13.5px;color:var(--muted)}" +
       ".gv-msg span{position:absolute;inset:0;opacity:0;animation:gvMsg 9s infinite}" +
       ".gv-msg span:nth-child(2){animation-delay:3s}.gv-msg span:nth-child(3){animation-delay:6s}" +
       "@keyframes gvMsg{0%{opacity:0;transform:translateY(5px)}5%,30%{opacity:1;transform:none}36%,100%{opacity:0;transform:translateY(-5px)}}" +
@@ -1436,7 +1436,7 @@
       if (st === shown) return;
       shown = st;
       if (st === "load" || st === "busy") {
-        body.innerHTML = '<h1 class="gv-h">در حال ساخت آزمون</h1>' +
+        body.innerHTML = '<span class="gv-sr">در حال ساخت آزمون</span>' +
           '<div class="gv-msg" aria-hidden="true"><span>موضوع را تحلیل می‌کنم</span><span>سؤال‌ها را طراحی می‌کنم</span><span>گزینه‌ها را می‌سنجم</span></div>';
         return;
       }
