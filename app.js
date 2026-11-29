@@ -4390,6 +4390,7 @@
   }
   function labUnmount() {
     try { if (LAB.ctl) LAB.ctl.abort(); } catch (e) { /* ignore */ }
+    if (LAB.imgStop) { LAB.imgStop(); LAB.imgStop = null; }
     labVV(false);
     if (LAB.fab) LAB.fab.remove();
     if (LAB.panel) LAB.panel.remove();
@@ -4408,6 +4409,316 @@
     };
     if (on && !LAB.vvOn) { LAB.vvOn = true; vv.addEventListener("resize", fit); vv.addEventListener("scroll", fit); LAB.vvFit = fit; fit(); }
     else if (!on && LAB.vvOn) { LAB.vvOn = false; vv.removeEventListener("resize", LAB.vvFit); vv.removeEventListener("scroll", LAB.vvFit); if (LAB.panel) { LAB.panel.style.removeProperty("--lab-h"); LAB.panel.style.removeProperty("--lab-b"); } }
+  }
+
+  /* ---------- آزمایشگاه: تب «تصویر» با مدل‌های gpt-image (فقط مدیر؛ سرور هم دسترسی را بررسی می‌کند) ---------- */
+  const LI_MODELS = [
+    ["gpt-image-2.6-sunburst", "GPT-Image-2.6 Sunburst", 26],
+    ["gpt-image-2.6-flare", "GPT-Image-2.6 Flare", 26],
+    ["gpt-image-2.5-sunburst", "GPT-Image-2.5 Sunburst", 25],
+    ["gpt-image-2.5-flare", "GPT-Image-2.5 Flare", 25],
+  ];
+  const LI_SIZES = [
+    ["auto", "خودکار"], ["1024x1024", "مربع ۱۰۲۴×۱۰۲۴"], ["1536x1024", "افقی ۳:۲"], ["1024x1536", "عمودی ۲:۳"],
+    ["1536x864", "افقی ۱۶:۹"], ["864x1536", "عمودی ۹:۱۶ (ریل و استوری)"], ["2048x1152", "افقی ۱۶:۹ بزرگ"], ["1152x2048", "عمودی ۹:۱۶ بزرگ"],
+  ];
+  const LI_QUALITY = [["auto", "خودکار"], ["low", "کم"], ["medium", "متوسط"], ["high", "زیاد"], ["xhigh", "خیلی زیاد (گران)"], ["max", "حداکثر (خیلی گران)"]];
+  const LI_FORMATS = [["png", "PNG"], ["jpeg", "JPEG"], ["webp", "WebP"], ["svg", "SVG (برداری)"], ["gif", "GIF (متحرک)"]];
+  const LI_CX = [["", "پیش‌فرض"], ["low", "کم"], ["medium", "متوسط"], ["high", "زیاد"]];
+  const LI_EXT = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/svg+xml": "svg", "image/gif": "gif" };
+  function labImgCss() {
+    if (document.getElementById("labImgCss")) return;
+    const st = document.createElement("style");
+    st.id = "labImgCss";
+    st.textContent =
+      ".lab-ht{flex:1;min-width:0;display:none;padding:0 6px;font-weight:800;font-size:.98rem}" +
+      ".lab-tabs{display:flex;gap:6px;padding:8px 12px 0;flex:none;align-items:center}" +
+      ".lab-tab{flex:1;padding:7px 10px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--muted);font:inherit;font-size:.88rem;font-weight:700;cursor:pointer}" +
+      ".lab-tab[aria-selected=true]{background:var(--chip);color:var(--text);border-color:var(--line-2);box-shadow:inset 0 0 0 1px var(--line-2)}" +
+      ".lab-tab.lab-clr{flex:none;font-weight:600;padding:7px 12px}" +
+      ".lab-tab[hidden]{display:none}" +
+      ".lab-panel.lab-img-on>.lab-hd .lab-model,.lab-panel.lab-img-on>.lab-hd #labNew,.lab-panel.lab-img-on>.lab-log,.lab-panel.lab-img-on>.lab-in{display:none}" +
+      ".lab-panel.lab-img-on>.lab-hd .lab-ht{display:block}" +
+      ".lab-ip{display:flex;flex-direction:column;flex:1;min-height:0}" +
+      ".lab-ip[hidden]{display:none}" +
+      ".lab-ilog{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px;display:flex;flex-direction:column;gap:14px;-webkit-overflow-scrolling:touch}" +
+      ".lab-ic{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--line);border-radius:16px;background:var(--chip);min-width:0}" +
+      ".lab-ic.err{border-color:var(--bad);background:var(--bad-bg)}" +
+      ".lab-ic .lab-tag{margin:0;direction:rtl;unicode-bidi:normal;text-align:start}" +
+      ".lab-it{font-size:.9rem;line-height:1.8;overflow-wrap:anywhere;white-space:pre-wrap;max-height:7.2em;overflow:auto}" +
+      ".lab-iw{display:flex;align-items:center;gap:10px;font-size:.88rem;color:var(--muted);padding:6px 2px;flex-wrap:wrap}" +
+      ".lab-igrid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}" +
+      ".lab-igrid2.one{grid-template-columns:minmax(0,1fr)}" +
+      ".lab-fig{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}" +
+      ".lab-fig img{display:block;width:100%;height:auto;max-height:62vh;object-fit:contain;border-radius:12px;border:1px solid var(--line);background:repeating-conic-gradient(#9aa6a033 0 25%,transparent 0 50%) 50%/16px 16px}" +
+      ".lab-fig .btn{align-self:flex-start}" +
+      ".lab-iact{display:flex;gap:6px;flex-wrap:wrap;align-items:center}" +
+      ".lab-ierr{color:var(--bad);font-size:.9rem;line-height:1.8}" +
+      ".lab-idet{direction:ltr;text-align:left;font-size:.74rem;color:var(--muted);overflow-wrap:anywhere}" +
+      ".lab-igrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 8px;padding:2px 12px 8px;flex:none}" +
+      ".lab-igrid[hidden]{display:none}" +
+      ".lab-sum{display:flex;align-items:center;gap:8px;width:100%;margin:0;padding:8px 12px;border:0;border-top:1px solid var(--line);background:transparent;color:var(--muted);font:inherit;font-size:.8rem;cursor:pointer;text-align:start;flex:none}" +
+      ".lab-sum span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:start}" +
+      ".lab-sum svg{width:15px;height:15px;flex:none;transition:transform .2s}" +
+      ".lab-sum[aria-expanded=true] svg{transform:rotate(180deg)}" +
+      ".lab-fl{display:flex;flex-direction:column;gap:2px;min-width:0;font-size:.72rem;color:var(--muted)}" +
+      ".lab-fl[hidden]{display:none}" +
+      ".lab-fl span{line-height:1.3}" +
+      ".lab-fl select{width:100%;min-width:0;height:34px;min-height:0;padding:0 8px;margin:0;border-radius:10px;border:1px solid var(--line-2);background:var(--surface-solid);color:var(--text);font:inherit;font-size:.82rem;line-height:1.2}" +
+      ".lab-fl select:disabled{opacity:.5}" +
+      "@media (min-width:640px){.lab-panel.lab-img-on{width:min(780px,calc(100vw - 36px));height:min(780px,calc(100dvh - 36px))}.lab-igrid{grid-template-columns:repeat(4,minmax(0,1fr))}}" +
+      "@media (max-width:639px){.lab-igrid{grid-template-columns:repeat(2,minmax(0,1fr))}}" +
+      "@media (hover:none){.lab-fl select{font-size:16px}}";
+    document.head.appendChild(st);
+  }
+  function labB64Blob(b64, mime) {
+    const bin = atob(b64), n = bin.length, u = new Uint8Array(n);
+    for (let i = 0; i < n; i++) u[i] = bin.charCodeAt(i);
+    return new Blob([u], { type: mime });
+  }
+  function labImgMount(p) {
+    labImgCss();
+    const $ = (id) => p.querySelector("#" + id);
+    const mk = (tag, cls, text) => { const d = document.createElement(tag); if (cls) d.className = cls; if (text) d.textContent = text; return d; };
+    const coarse = () => { try { return window.matchMedia("(pointer: coarse)").matches; } catch (e) { return false; } };
+    const IM = { busy: 0, ctls: [], urls: [], cards: 0 };
+    LAB.imgStop = () => {
+      IM.ctls.forEach((c) => { try { c.abort(); } catch (e) { /* ignore */ } });
+      IM.urls.forEach((u) => { try { URL.revokeObjectURL(u); } catch (e) { /* ignore */ } });
+      IM.ctls = []; IM.urls = [];
+    };
+
+    /* ----- نوار تب‌ها ----- */
+    const hd = p.querySelector(".lab-hd");
+    hd.insertBefore(mk("span", "lab-ht", "ساخت تصویر"), hd.firstChild);
+    const tabs = mk("div", "lab-tabs");
+    tabs.setAttribute("role", "tablist");
+    tabs.innerHTML = '<button type="button" class="lab-tab" role="tab" id="labTabC" aria-selected="true">گفت‌وگو</button>' +
+      '<button type="button" class="lab-tab" role="tab" id="labTabI" aria-selected="false">تصویر</button>' +
+      '<button type="button" class="lab-tab lab-clr" id="labIClr" hidden>پاک‌کردن</button>';
+    hd.parentNode.insertBefore(tabs, hd.nextSibling);
+
+    /* ----- بخش تصویر ----- */
+    const pane = mk("div", "lab-ip"); pane.id = "labIP"; pane.hidden = true;
+    const opt = (list) => list.map((o) => '<option value="' + o[0] + '">' + o[1] + "</option>").join("");
+    pane.innerHTML =
+      '<div class="lab-ilog" id="labILog" role="log" aria-live="off"><p class="lab-empty">یک مدل و اندازه انتخاب کن، متن تصویر را بنویس و بفرست.<br>برای نتیجه‌ی بهتر، توصیف دقیق (و ترجیحاً انگلیسی) بنویس.<br>کیفیت‌های «خیلی زیاد» و «حداکثر» گران‌ترند و کندتر ساخته می‌شوند.</p></div>' +
+      '<form class="lab-ifm" id="labIF" autocomplete="off">' +
+      '<button type="button" class="lab-sum" id="liSum" aria-expanded="true" aria-controls="liGrid"><span id="liSumT"></span>' + LAB_IC.chev + "</button>" +
+      '<div class="lab-igrid" id="liGrid">' +
+      '<label class="lab-fl"><span>مدل</span><select id="liModel">' + opt(LI_MODELS.map((m) => [m[0], m[1]])) + "</select></label>" +
+      '<label class="lab-fl"><span>اندازه</span><select id="liSize">' + opt(LI_SIZES) + "</select></label>" +
+      '<label class="lab-fl"><span>کیفیت</span><select id="liQ">' + opt(LI_QUALITY) + "</select></label>" +
+      '<label class="lab-fl"><span>قالب</span><select id="liFmt"></select></label>' +
+      '<label class="lab-fl"><span>تعداد</span><select id="liN"><option value="1">۱</option><option value="2">۲</option><option value="3">۳</option><option value="4">۴</option></select></label>' +
+      '<label class="lab-fl"><span>پس‌زمینه</span><select id="liBg"><option value="auto">خودکار</option><option value="transparent">شفاف</option><option value="opaque">غیرشفاف</option></select></label>' +
+      '<label class="lab-fl" id="liCxW"><span>پیچیدگی</span><select id="liCx">' + opt(LI_CX) + "</select></label>" +
+      "</div>" +
+      '<div class="lab-in"><textarea id="liTa" rows="2" maxlength="4000" placeholder="توصیف تصویر…" aria-label="توصیف تصویر"></textarea>' +
+      '<button type="submit" class="lab-send" id="liGo" aria-label="ساخت تصویر" disabled>' + LAB_IC.send + "</button></div></form>";
+    p.appendChild(pane);
+    const log = $("labILog"), ta = $("liTa"), go = $("liGo");
+    const sel = { model: $("liModel"), size: $("liSize"), q: $("liQ"), fmt: $("liFmt"), n: $("liN"), bg: $("liBg"), cx: $("liCx") };
+    const ver = () => { const m = LI_MODELS.filter((x) => x[0] === sel.model.value)[0]; return m ? m[2] : 25; };
+    const label = (list, v) => { const o = list.filter((x) => x[0] === v)[0]; return o ? o[1] : v; };
+
+    function deps() {
+      const v = ver(), cur = sel.fmt.value;
+      const fm = v >= 26 ? LI_FORMATS : LI_FORMATS.slice(0, 3);
+      sel.fmt.innerHTML = opt(fm);
+      sel.fmt.value = fm.some((x) => x[0] === cur) ? cur : "png";
+      $("liCxW").hidden = v < 26;
+      const f = sel.fmt.value;
+      const canT = f === "png" || f === "webp";
+      sel.bg.querySelector('option[value="transparent"]').disabled = !canT;
+      if (!canT && sel.bg.value === "transparent") sel.bg.value = "auto";
+      sel.bg.disabled = f === "svg" || f === "gif";
+      if (sel.bg.disabled) sel.bg.value = "auto";
+      if (f === "svg") { sel.n.value = "1"; sel.n.disabled = true; } else sel.n.disabled = false;
+    }
+    const grid = $("liGrid"), sumB = $("liSum");
+    function summary() {
+      const m = label(LI_MODELS.map((x) => [x[0], x[1]]), sel.model.value);
+      $("liSumT").textContent = m + " · " + label(LI_SIZES, sel.size.value) + " · " + label(LI_QUALITY, sel.q.value) + " · " + sel.fmt.value.toUpperCase() + (Number(sel.n.value) > 1 ? " · ×" + sel.n.value : "");
+    }
+    function setGrid(open, keep) {
+      grid.hidden = !open; sumB.setAttribute("aria-expanded", String(open));
+      if (!keep) labStore("lab:imgset", open ? "1" : "0");
+    }
+    sumB.addEventListener("click", () => setGrid(grid.hidden));
+    {
+      const sv = labStore("lab:imgset");
+      setGrid(sv === "1" ? true : sv === "0" ? false : window.innerWidth >= 640, true);
+    }
+    function saveSel() { labStore("lab:img", JSON.stringify({ model: sel.model.value, size: sel.size.value, q: sel.q.value, fmt: sel.fmt.value, n: sel.n.value, bg: sel.bg.value, cx: sel.cx.value })); }
+    try {
+      const saved = JSON.parse(labStore("lab:img") || "null") || {};
+      const set = (el, v) => { if (v !== undefined && Array.prototype.some.call(el.options, (o) => o.value === String(v))) el.value = String(v); };
+      set(sel.model, saved.model); set(sel.size, saved.size); set(sel.q, saved.q || "medium"); deps(); set(sel.fmt, saved.fmt); deps(); set(sel.n, saved.n); set(sel.bg, saved.bg); set(sel.cx, saved.cx);
+    } catch (e) { sel.q.value = "medium"; deps(); }
+    if (!sel.q.value) sel.q.value = "medium";
+    summary();
+    Object.keys(sel).forEach((k) => sel[k].addEventListener("change", () => { deps(); saveSel(); summary(); }));
+
+    const syncGo = () => { go.disabled = !ta.value.trim() || IM.busy >= 2; };
+    const grow = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight + 2, 132) + "px"; };
+    ta.addEventListener("input", () => { grow(); syncGo(); });
+    ta.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !coarse()) { e.preventDefault(); submit(); }
+    });
+    $("labIF").addEventListener("submit", (e) => { e.preventDefault(); submit(); });
+
+    /* ----- تعویض تب ----- */
+    function setMode(m) {
+      const img = m === "img";
+      p.classList.toggle("lab-img-on", img);
+      pane.hidden = !img;
+      $("labTabC").setAttribute("aria-selected", String(!img));
+      $("labTabI").setAttribute("aria-selected", String(img));
+      $("labIClr").hidden = !img || !IM.cards;
+      labStore("lab:mode", img ? "img" : "chat");
+      if (img && !coarse()) setTimeout(() => { try { ta.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }, 30);
+      if (img) log.scrollTop = log.scrollHeight;
+    }
+    $("labTabC").addEventListener("click", () => setMode("chat"));
+    $("labTabI").addEventListener("click", () => setMode("img"));
+    $("labIClr").addEventListener("click", () => {
+      Array.prototype.slice.call(log.querySelectorAll(".lab-ic:not(.run)")).forEach((c) => removeCard(c));
+    });
+
+    function removeCard(c) {
+      (c.__urls || []).forEach((u) => { try { URL.revokeObjectURL(u); } catch (e) { /* ignore */ } IM.urls = IM.urls.filter((x) => x !== u); });
+      c.remove(); IM.cards = log.querySelectorAll(".lab-ic").length;
+      if (!IM.cards) { log.innerHTML = '<p class="lab-empty">هنوز تصویری نساخته‌ای.</p>'; $("labIClr").hidden = true; }
+    }
+    function addBtn(row, text, fn, cls) { const b = mk("button", "btn small" + (cls ? " " + cls : ""), text); b.type = "button"; b.addEventListener("click", fn); row.appendChild(b); return b; }
+
+    /* ----- ساخت تصویر ----- */
+    function submit(again) {
+      const s = auth.get();
+      if (!s) { labUnmount(); return; }
+      const prm = again || {
+        model: sel.model.value, size: sel.size.value, quality: sel.q.value, format: sel.fmt.value, n: Number(sel.n.value) || 1,
+        background: sel.bg.value, complexity: ver() >= 26 ? sel.cx.value : "", prompt: ta.value.trim(),
+      };
+      if (!prm.prompt || IM.busy >= 2) return;
+      if (!again) { ta.value = ""; grow(); }
+      const empty = log.querySelector(".lab-empty"); if (empty) empty.remove();
+      const card = mk("div", "lab-ic run");
+      const tag = mk("div", "lab-tag", label(LI_MODELS.map((m) => [m[0], m[1]]), prm.model) + " · " + label(LI_SIZES, prm.size) + " · " + label(LI_QUALITY, prm.quality) + " · " + prm.format.toUpperCase() + (prm.n > 1 ? " · ×" + faNum(prm.n) : ""));
+      const pt = mk("div", "lab-it", prm.prompt);
+      const body = mk("div", "lab-ibody");
+      card.appendChild(tag); card.appendChild(pt); card.appendChild(body);
+      log.appendChild(card);
+      IM.cards = log.querySelectorAll(".lab-ic").length; $("labIClr").hidden = false;
+      while (log.querySelectorAll(".lab-ic:not(.run)").length > 24) removeCard(log.querySelector(".lab-ic:not(.run)"));
+      log.scrollTop = log.scrollHeight;
+      IM.busy++; syncGo();
+      const dots = mk("span", "tt-dots"); dots.setAttribute("role", "status"); dots.setAttribute("aria-label", "در حال ساخت"); dots.innerHTML = "<i></i><i></i><i></i>";
+      const w = mk("div", "lab-iw"); const wt = mk("span", "", "در حال ساخت… ۰ ثانیه");
+      w.appendChild(dots); w.appendChild(wt);
+      const ctl = window.AbortController ? new AbortController() : null;
+      let cancelled = false;
+      addBtn(w, "لغو", () => { cancelled = true; try { if (ctl) ctl.abort(); } catch (e) { /* ignore */ } });
+      body.appendChild(w);
+      const t0 = performance.now();
+      const tick = setInterval(() => { wt.textContent = "در حال ساخت… " + faNum(Math.round((performance.now() - t0) / 1000)) + " ثانیه"; }, 1000);
+      if (ctl) IM.ctls.push(ctl);
+      const hard = setTimeout(() => { try { if (ctl) ctl.abort(); } catch (e) { /* ignore */ } }, 310000);
+      (async () => {
+        let res = null, err = "", detail = "", out = null, stall = false;
+        try {
+          res = await fetch(cfg.SUPABASE_URL + "/functions/v1/labimg", {
+            method: "POST", signal: ctl ? ctl.signal : undefined,
+            headers: { "Content-Type": "application/json", apikey: cfg.SUPABASE_ANON_KEY, Authorization: "Bearer " + cfg.SUPABASE_ANON_KEY },
+            body: JSON.stringify({ action: "image", token: s.token, model: prm.model, prompt: prm.prompt, size: prm.size, quality: prm.quality, format: prm.format, n: prm.n, background: prm.background, complexity: prm.complexity }),
+          });
+        } catch (e) { err = cancelled ? "" : "اتصال به سرور برقرار نشد."; }
+        if (res && res.ok && /text\/event-stream/i.test(res.headers.get("content-type") || "") && res.body && res.body.getReader) {
+          const rd = res.body.getReader(), dec = new TextDecoder();
+          let buf = "";
+          const line = (ln) => {
+            ln = ln.replace(/\r$/, "");
+            if (ln.indexOf("data:") !== 0) return;
+            let j; try { j = JSON.parse(ln.slice(5)); } catch (e) { return; }
+            if (j.img && j.img.length) out = j; else if (j.error) { err = String(j.error); detail = String(j.detail || ""); }
+          };
+          const read = () => new Promise((resolve, reject) => {
+            const tm = setTimeout(() => { stall = true; try { if (ctl) ctl.abort(); } catch (e) { /* ignore */ } reject(new Error("stall")); }, 60000);
+            rd.read().then((v) => { clearTimeout(tm); resolve(v); }, (e) => { clearTimeout(tm); reject(e); });
+          });
+          try {
+            for (;;) {
+              const r = await read();
+              if (r.done) break;
+              buf += dec.decode(r.value, { stream: true });
+              let i;
+              while ((i = buf.indexOf("\n")) >= 0) { const ln = buf.slice(0, i); buf = buf.slice(i + 1); line(ln); }
+            }
+            if (buf) line(buf);
+          } catch (e) { if (!out && !err && !cancelled) err = stall ? "پاسخ دیر رسید و قطع شد." : "اتصال در میانه‌ی کار قطع شد."; }
+        } else if (res) {
+          let d = null; try { d = await res.json(); } catch (e) { /* ignore */ }
+          err = (d && d.error) || "ساخت تصویر ممکن نشد.";
+        }
+        clearInterval(tick); clearTimeout(hard);
+        IM.ctls = IM.ctls.filter((c) => c !== ctl);
+        if (!p.isConnected) return;   /* در همین حین خارج شده‌اید */
+        IM.busy = Math.max(0, IM.busy - 1); syncGo();
+        card.classList.remove("run");
+        body.textContent = "";
+        const near = log.scrollHeight - log.scrollTop - log.clientHeight < 140;
+        if (out) {
+          const mime = out.mime || "image/png", ext = LI_EXT[mime] || "png";
+          const one = out.img.length === 1;
+          const grid = mk("div", "lab-igrid2" + (one ? " one" : ""));
+          card.__urls = [];
+          const stamp = new Date(); const pad = (x) => (x < 10 ? "0" : "") + x;
+          const ts = stamp.getFullYear() + pad(stamp.getMonth() + 1) + pad(stamp.getDate()) + "-" + pad(stamp.getHours()) + pad(stamp.getMinutes()) + pad(stamp.getSeconds());
+          const metaDims = [];
+          out.img.forEach((b64, i) => {
+            let url = "";
+            try { url = URL.createObjectURL(labB64Blob(b64, mime)); } catch (e) { return; }
+            card.__urls.push(url); IM.urls.push(url);
+            const fig = mk("figure", "lab-fig");
+            const im = document.createElement("img");
+            im.alt = prm.prompt.slice(0, 120); im.src = url; im.decoding = "async";
+            im.addEventListener("load", () => { if (!i && im.naturalWidth) { const m = card.querySelector(".lab-meta"); if (m) m.textContent = m.textContent.replace("{dims}", faNum(im.naturalWidth) + "×" + faNum(im.naturalHeight)); } });
+            if (ext === "svg") fig.appendChild(im);   /* SVG را باز نمی‌کنیم تا اسکریپت احتمالی با دامنه‌ی سایت اجرا نشود */
+            else { const a = document.createElement("a"); a.href = url; a.target = "_blank"; a.rel = "noopener"; a.appendChild(im); fig.appendChild(a); }
+            const dl = document.createElement("a"); dl.className = "btn small"; dl.href = url; dl.download = "pazmoonak-" + prm.model + "-" + ts + (i ? "-" + (i + 1) : "") + "." + ext; dl.textContent = "دانلود";
+            fig.appendChild(dl);
+            grid.appendChild(fig);
+          });
+          if (!grid.children.length) { err = "نمایش تصویر ممکن نشد."; out = null; }
+          else {
+            body.appendChild(grid);
+            const parts = [out.img.length > 1 ? faNum(out.img.length) + " تصویر" : "{dims}", faNum(((out.ms || 0) / 1000).toFixed(1)).replace(".", "٫") + " ثانیه"];
+            if (out.usage && out.usage.out) parts.push(faNum(out.usage.out) + " توکن خروجی");
+            const meta = mk("div", "lab-meta", parts.join(" · "));
+            body.appendChild(meta);
+            const row = mk("div", "lab-iact");
+            addBtn(row, "کپی متن", () => labCopy(prm.prompt, () => { if (window.__pzToast) window.__pzToast("کپی شد"); }));
+            addBtn(row, "استفاده‌ی دوباره از متن", () => { ta.value = prm.prompt; grow(); syncGo(); try { ta.focus({ preventScroll: true }); } catch (e) { /* ignore */ } });
+            addBtn(row, "ساخت دوباره", () => submit(prm));
+            addBtn(row, "حذف", () => removeCard(card));
+            body.appendChild(row);
+          }
+        }
+        if (!out) {
+          card.classList.add("err");
+          if (cancelled) { body.appendChild(mk("div", "lab-ierr", "لغو شد.")); }
+          else { body.appendChild(mk("div", "lab-ierr", err || "پاسخی نرسید.")); if (detail) body.appendChild(mk("div", "lab-idet", detail)); }
+          const row = mk("div", "lab-iact");
+          addBtn(row, "تلاش دوباره", () => { removeCard(card); submit(prm); });
+          addBtn(row, "حذف", () => removeCard(card));
+          body.appendChild(row);
+        }
+        if (near) log.scrollTop = log.scrollHeight;
+      })();
+    }
+    syncGo();
+    if (labStore("lab:mode") === "img") setMode("img");
   }
 
   function labMount() {
@@ -4677,6 +4988,7 @@
     }
     renderModelBtn();
     sync();
+    labImgMount(p);
   }
 
   /* ---------- پنل مدیریت (فقط برای ادمین؛ دسترسی سمت سرور بررسی می‌شود و این دکمه فقط یک میان‌بر است) ---------- */
