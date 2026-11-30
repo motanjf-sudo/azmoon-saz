@@ -1347,9 +1347,6 @@
         c.globalAlpha = al * (1 - .5 * calm); c.fillStyle = bg; c.beginPath(); c.arc(x, y, rr, 0, TAU); c.fill();
       });
       c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
-      const hg = c.createLinearGradient(-OR * .6, -OR * .8, OR * .2, OR * .1);
-      hg.addColorStop(0, "rgba(255,255,255,.38)"); hg.addColorStop(1, "rgba(255,255,255,0)");
-      c.fillStyle = hg; c.beginPath(); c.ellipse(-OR * .28, -OR * .42, OR * .55, OR * .32, -.6, 0, TAU); c.fill();
       c.restore();
       c.strokeStyle = "rgba(255,255,255,.35)"; c.lineWidth = 1.2; c.beginPath(); c.arc(0, 0, OR - .6, 0, TAU); c.stroke();
       c.restore();
