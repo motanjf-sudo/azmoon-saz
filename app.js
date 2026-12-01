@@ -1727,7 +1727,7 @@
     { id: "carbon", name: "Gemini Carbon", by: "Google", price: 3, pf: 6, tag: "دقت بالا" },
     { id: "argon", name: "Gemini Argon", by: "Google", price: 3, pf: 6, tag: "دقت بالا" },
     { id: "opus", name: "Opus 5.5", by: "Anthropic", price: 3, pf: 10, tag: "تحلیل عمیق" },
-    { id: "astra", name: "Astra 6.2", by: "OpenAI", price: 6, pf: 15, tag: "قوی‌ترین مدل OpenAI" },
+    { id: "astra", name: "Astra 6.2", by: "OpenAI", price: 8, pf: 15, tag: "قوی‌ترین مدل OpenAI" },
     { id: "fable", name: "Fable 5.2", by: "Anthropic", price: 6, pf: 15, tag: "برترین مدل Anthropic" },
   ];
   const EX_TIER = { 1: ["اقتصادی", "سریع و کم‌هزینه"], 2: ["متعادل", "کیفیت خوب با قیمت مناسب"], 3: ["پیشرفته", "دقت بالاتر برای موضوع‌های سخت"], 4: ["ویژه", "کیفیت بالاتر برای موضوع‌های دشوار"], 6: ["حرفه‌ای", "برترین مدل‌ها برای بهترین نتیجه"] };
