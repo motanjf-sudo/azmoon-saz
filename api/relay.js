@@ -1,6 +1,6 @@
-// فایل: api/relay.js (یا هر اسمی که داره توی آروانت)
-const ALLOWED = /^(api\.anthropic\.com|api\.perplexity\.ai)$/i; // آنتروپیک هم اضافه شد
-const DROP_REQ = /^(host|connection|content-length|keep-alive|transfer-encoding|upgrade|x-relay-.*|x-vercel-.*|x-forwarded-.*|x-real-ip|forwarded|via|cdn-loop|true-client-ip|cf-.*|x-client-ip|x-api-key)$/i; // x-api-key حذف میشه تا کلید اصلی از سمت سایت نره
+// پروکسی «سرور به سرور» - متصل به Cloudflare Worker و Anthropic
+const ALLOWED = /^(api\.anthropic\.com|api\.perplexity\.ai)$/i; 
+const DROP_REQ = /^(host|connection|content-length|keep-alive|transfer-encoding|upgrade|x-relay-.*|x-vercel-.*|x-forwarded-.*|x-real-ip|forwarded|via|cdn-loop|true-client-ip|cf-.*|x-client-ip|x-api-key)$/i; 
 const DROP_RES = /^(content-encoding|content-length|transfer-encoding|connection|keep-alive)$/i;
 const BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36";
 
@@ -28,20 +28,18 @@ module.exports = async (req, res) => {
     for (const [k, v] of Object.entries(req.headers)) if (!DROP_REQ.test(k) && v !== undefined) headers[k] = Array.isArray(v) ? v.join(", ") : v;
     
     if (!headers["user-agent"] || /^(node|undici|python)/i.test(headers["user-agent"])) headers["user-agent"] = BROWSER_UA;
-    if (!headers.origin) headers.origin = "https://console.perplexity.ai";
-    if (!headers.referer) headers.referer = "https://console.perplexity.ai/";
+    if (!headers.origin) headers["origin"] = "https://console.perplexity.ai";
+    if (!headers.referer) headers["referer"] = "https://console.perplexity.ai/";
     if (!headers["accept-language"]) headers["accept-language"] = "en-US,en;q=0.9";
     
     const body = await readBody(req);
     const ctl = new AbortController();
     res.on("close", () => { if (!res.writableEnded) ctl.abort(); });
     
-    // ⚠️ اینجا تغییر اصلیه: مقصد نهایی رو به ورکر کلادفلر تغییر میدیم!
+    // هدایت درخواست به سمت کلادفلر
     const finalUrl = "https://pk-relay.motanjf.workers.dev";
-    
-    // هدرهای مخصوص کلادفلر رو ست می‌کنیم
-    headers["x-relay-key"] = process.env.RELAY_KEY; // رمزی که توی کلادفلر ست کردی
-    headers["x-relay-target"] = target.toString(); // مقصد نهایی (آنتروپیک)
+    headers["x-relay-key"] = process.env.RELAY_KEY; 
+    headers["x-relay-target"] = target.toString(); 
 
     const r = await fetch(finalUrl, { method: req.method, headers, body, signal: ctl.signal });
     res.statusCode = r.status;
