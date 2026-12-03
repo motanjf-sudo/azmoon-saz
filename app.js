@@ -499,6 +499,102 @@
     else if (!cur && /^\/(create|q\/|groups|g\/)/.test(location.pathname) && !gateOn && genLockHash === null && cfg.SUPABASE_URL) route();
   });
 
+  /* ---------- دکمه‌های Word و PDF + تعداد دفعات شرکت: استایل‌ها (یک‌بار به صفحه اضافه می‌شود) ---------- */
+  const EXP_IC_W = '<span class="exp-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" focusable="false"><rect width="24" height="24" rx="6" fill="#fff"/><path d="M5.2 7.6l2.7 9 4.1-7.4 4.1 7.4 2.7-9" fill="none" stroke="#185ABD" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
+  const EXP_IC_P = '<span class="exp-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" focusable="false"><rect width="24" height="24" rx="6" fill="#fff"/><path d="M15 2.5h3.5A3.5 3.5 0 0 1 22 6v3.5z" fill="#F7B3A4"/><text x="12" y="16.2" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8.6" font-weight="900" fill="#E1301F" letter-spacing="-.2">PDF</text></svg></span>';
+  let attCssOn = false;
+  let attNote = false;   /* ساخت آزمون انجام شد ولی ثبت سقف دفعات شکست خورد؛ یک‌بار در صفحه‌ی مدیریت نشان داده می‌شود */
+  function attCss() {
+    if (attCssOn || document.getElementById("pzAttCss")) { attCssOn = true; return; }
+    attCssOn = true;
+    const st = document.createElement("style");
+    st.id = "pzAttCss";
+    st.textContent =
+      ".btn.exp{color:#fff;border:0;gap:.55em;padding-inline-start:.4rem}" +
+      ".btn.exp .exp-ic{display:inline-flex;flex:none;line-height:0}" +
+      ".btn.exp-w{background:linear-gradient(135deg,#2B6FD6 0%,#185ABD 55%,#103F91 100%);box-shadow:0 12px 24px -12px rgba(24,90,189,.75),inset 0 1px 0 rgba(255,255,255,.28)}" +
+      ".btn.exp-p{background:linear-gradient(135deg,#F6652F 0%,#E8452A 52%,#D4261C 100%);box-shadow:0 12px 24px -12px rgba(224,64,38,.75),inset 0 1px 0 rgba(255,255,255,.28)}" +
+      ".btn.exp-w:hover{box-shadow:0 16px 30px -12px rgba(24,90,189,.85),inset 0 1px 0 rgba(255,255,255,.3)}" +
+      ".btn.exp-p:hover{box-shadow:0 16px 30px -12px rgba(224,64,38,.85),inset 0 1px 0 rgba(255,255,255,.3)}" +
+      ".att-card{padding-top:16px}" +
+      ".att-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}" +
+      ".att-head label{margin:0}" +
+      ".att-saved{font-size:.85rem;font-weight:700;color:var(--accent);opacity:0;transition:opacity .3s}" +
+      ".att-saved.on{opacity:1}.att-saved.bad{color:var(--bad)}" +
+      ".att-card .seg{width:100%;margin-top:10px}.att-card .seg button{flex:1 1 0;text-align:center}" +
+      ".att-set{display:flex;align-items:center;gap:10px;margin-top:12px}.att-set[hidden]{display:none}" +
+      ".att-set .stepper button:disabled{opacity:.4;cursor:not-allowed}" +
+      ".att-n{min-width:54px;text-align:center;font-size:1.35rem;font-weight:800;color:var(--text)}" +
+      ".att-unit{color:var(--muted);font-weight:700}" +
+      ".nomore{position:relative;text-align:center;padding:34px 22px 30px;overflow:hidden;animation:nmIn .7s cubic-bezier(.2,.8,.2,1) both}" +
+      ".nomore::before{content:\"\";position:absolute;inset:-40% -20% auto;height:70%;background:radial-gradient(closest-side,var(--ring,rgba(42,132,97,.22)),transparent);pointer-events:none}" +
+      ".nm-seal{position:relative;width:96px;height:96px;margin:0 auto 18px;border-radius:50%;display:grid;place-items:center;background:var(--btn-grad);color:var(--on-accent);box-shadow:0 18px 34px -16px var(--accent),inset 0 0 0 3px rgba(255,255,255,.25),0 0 0 8px var(--field);animation:nmFloat 5s ease-in-out infinite}" +
+      ".nm-seal svg{width:48px;height:48px}" +
+      ".nm-h{position:relative;margin:0 0 6px;font-size:1.55rem;font-weight:900;line-height:1.7;color:var(--text)}" +
+      ".nm-orn{position:relative;display:flex;align-items:center;justify-content:center;gap:10px;margin:8px auto 14px;color:var(--accent)}" +
+      ".nm-orn i{display:block;width:56px;height:1.5px;background:linear-gradient(90deg,transparent,var(--line-2))}.nm-orn i:last-child{transform:scaleX(-1)}" +
+      ".nm-orn b{width:7px;height:7px;transform:rotate(45deg);background:currentColor;border-radius:2px}" +
+      ".nm-p{position:relative;margin:0 auto 10px;max-width:30em;color:var(--muted);font-size:1.02rem;line-height:2.15}" +
+      ".nm-p.q{color:var(--text);font-weight:700}" +
+      ".nm-chip{position:relative;display:inline-block;margin:10px 0 4px;padding:8px 26px;border-radius:999px;border:1.5px solid var(--line-2);background:var(--field);color:var(--accent);font-size:1.2rem;font-weight:900}" +
+      ".nomore .actions{position:relative;justify-content:center;margin-top:20px}" +
+      "@keyframes nmIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}" +
+      "@keyframes nmFloat{50%{transform:translateY(-5px)}}" +
+      "@media (prefers-reduced-motion:reduce){.nomore,.nm-seal{animation:none}}";
+    document.head.appendChild(st);
+  }
+
+  /* ---------- تعداد دفعات شرکت برای هر نفر (خالی = نامحدود؛ وگرنه ۱ تا ۱۰) ---------- */
+  const ATT_MAX = 10;
+  const okAtt = (v) => (Number.isInteger(v) && v >= 1 && v <= ATT_MAX ? v : null);
+  function attHtml(max) {
+    const v = okAtt(max);
+    return '<div class="card att-card"><div class="att-head"><label id="attLbl">تعداد دفعات شرکت برای هر نفر</label><span class="att-saved" role="status" aria-live="polite"></span></div>' +
+      '<div class="seg" role="group" aria-labelledby="attLbl">' +
+      '<button type="button" data-v="no" aria-pressed="' + String(!v) + '">نامحدود</button>' +
+      '<button type="button" data-v="yes" aria-pressed="' + String(!!v) + '">محدود</button></div>' +
+      '<div class="att-set"' + (v ? "" : " hidden") + '><div class="stepper"><button type="button" data-d="-1" aria-label="کمتر">−</button>' +
+      '<span class="att-n" aria-live="polite">' + faNum(v || 1) + '</span><button type="button" data-d="1" aria-label="بیشتر">+</button></div><span class="att-unit">بار</span></div></div>';
+  }
+  /* onChange(مقدار) با هر تغییر صدا زده می‌شود؛ مقدار null یعنی نامحدود */
+  function attBind(root, max, onChange) {
+    const card = root.querySelector(".att-card");
+    const st = { on: !!okAtt(max), n: okAtt(max) || 1 };
+    const seg = card.querySelector(".seg"), set = card.querySelector(".att-set"), num = card.querySelector(".att-n");
+    const minus = card.querySelector('[data-d="-1"]'), plus = card.querySelector('[data-d="1"]'), saved = card.querySelector(".att-saved");
+    const val = () => (st.on ? st.n : null);
+    const paint = () => {
+      seg.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.v === "yes") === st.on)));
+      set.hidden = !st.on;
+      num.textContent = faNum(st.n);
+      minus.disabled = st.n <= 1;
+      plus.disabled = st.n >= ATT_MAX;
+    };
+    seg.addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (!b || !seg.contains(b)) return;
+      const on = b.dataset.v === "yes";
+      if (on === st.on) return;
+      st.on = on; paint(); if (onChange) onChange(val());
+    });
+    card.querySelector(".stepper").addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-d]");
+      if (!b || b.disabled) return;
+      st.n = Math.min(ATT_MAX, Math.max(1, st.n + Number(b.dataset.d)));
+      paint(); if (onChange) onChange(val());
+    });
+    paint();
+    return {
+      value: val,
+      flash: (ok) => {
+        saved.textContent = ok ? "ذخیره شد ✓" : "ذخیره نشد؛ دوباره تلاش کنید";
+        saved.className = "att-saved on" + (ok ? "" : " bad");
+        clearTimeout(saved._t);
+        saved._t = setTimeout(() => { saved.className = "att-saved"; }, ok ? 1800 : 4000);
+      },
+    };
+  }
+
   /* ---------- انتخاب مدل آزمون ---------- */
   /* ---------- زمان آزمون (به دقیقه؛ خالی یعنی بدون زمان) ---------- */
   const DUR_MAX = 600;
@@ -650,6 +746,7 @@
 
   /* ---------- سازنده‌ی آزمون ---------- */
   function viewBuild(mode, wantDraft, edit) {
+    attCss();
     const M = MODES[mode];
     const allowed = M.types;
     const mixed = allowed.length > 1;
@@ -720,6 +817,7 @@
       '<label for="title">عنوان آزمون</label><input id="title" type="text" maxlength="' + LIMITS.title + '" autocomplete="off">' +
       '<label for="desc">توضیح (اختیاری)</label><textarea id="desc" maxlength="' + LIMITS.desc + '"></textarea></div>' +
       '<div class="card dur-card">' + durHtml(["none", "set"], durInit ? "set" : "none", durInit || 20) + "</div>" +
+      (edit ? "" : attHtml(null)) +
       '<div id="qs"></div>' +
       '<div class="card add-card"><span class="add-lbl">افزودن سؤال:</span><div class="add-btns" id="addBtns"></div></div>' +
       '<div id="msg"></div>' +
@@ -754,6 +852,7 @@
     titleEl.addEventListener("input", () => { titleEl.classList.remove("bad"); msg.innerHTML = ""; touch(); });
     descEl.addEventListener("input", touch);
     durCtl = durBind(app, durInit ? "set" : "none", durInit || 20, touch);
+    const attCtl = edit ? null : attBind(app, null, null);
 
     const fresh = document.getElementById("freshBtn");
     if (fresh) fresh.addEventListener("click", () => { finished = true; clearTimeout(draftTimer); store.del("quizDraft"); const t = withG("/create/" + mode); if (t === curPath()) route(); else go(t); });
@@ -1024,6 +1123,8 @@
         store.del("quizDraft");
         await keepQuiz({ id: id, secret: secret, title: titleEl.value.trim() });
         memSecrets[id] = secret;
+        const wantAtt = attCtl ? attCtl.value() : null;
+        if (wantAtt) { try { await rpc("set_quiz_attempts", { p_id: id, p_secret: secret, p_max: wantAtt }); } catch (e) { attNote = true; } }
         go("/m/" + encodeURIComponent(id) + "?new=1");
       } catch (e) {
         saveBtn.disabled = false;
@@ -2813,7 +2914,7 @@
     app.innerHTML =
       '<a class="back" href="/">' + ICONS.back + " بازگشت به صفحه‌ی اصلی</a>" +
       '<div class="page-head"><h1>خرید پولک</h1><a class="btn small ghost" href="/wallet">' + MENU_IC.wallet + " بخش مالی</a></div>" +
-      '<p class="tkp-lead"><b>۱ پولک = ۱ سؤال آزمون با مدل پایه</b><small> (مدل‌های قوی‌تر ۲ تا ۶ پولک برای هر سؤال)</small></p>' +
+      '<p class="tkp-lead"><b>۱ پولک = ۱ سؤال آزمون با مدل پایه</b><small> (مدل‌های قوی‌تر ۲ تا ۸ پولک برای هر سؤال)</small></p>' +
       '<div class="card tkp-res" id="tkRes" role="status" aria-live="polite" hidden></div>' +
       '<div class="card tkp-buy"><h2 class="tkp-h">چند پولک می‌خواهید؟</h2>' +
       '<div class="tkp-step"><button type="button" class="tkp-sb" id="tkM" aria-label="یک پولک کمتر">−</button>' +
@@ -3096,6 +3197,7 @@
   };
 
   async function viewTake(id, token) {
+    attCss();
     setTitle();
     app.innerHTML = '<p class="muted">در حال بارگذاری…</p>';
     let quiz;
@@ -3103,10 +3205,29 @@
     if (token !== routeToken) return;
     if (!quiz || !Array.isArray(quiz.questions)) return showError("این آزمون پیدا نشد.");
     setTitle(quiz.title);
+    /* سقف دفعات شرکت: اگر تمام شده باشد، به‌جای آزمون صفحه‌ی پایان فرصت نشان داده می‌شود (اگر قابلیتش نصب نیست، نادیده گرفته می‌شود) */
+    let att = null;
+    try { att = await rpc("quiz_attempts", { p_id: id, p_token: tokenOf() }); } catch (e) { att = null; }
+    if (token !== routeToken) return;
+    if (att && okAtt(att.max) && Number(att.used) >= att.max) return takeExhausted(quiz, att);
     const dur = okDur(quiz.duration);
     /* آزمون زمان‌دار تا وقتی شروع نشده، سؤالی نمی‌فرستد؛ بعد از بارگذاری دوباره‌ی صفحه، همان آزمونِ در حال انجام ادامه پیدا می‌کند */
     if (dur && !(quiz.questions.length && quiz.remaining != null)) return takeIntro(quiz, id, token, dur);
     return takeRun(quiz, id, token, dur);
+  }
+
+  /* صفحه‌ی پایان فرصت‌ها: وقتی کسی همه‌ی دفعات مجاز آزمون را استفاده کرده است */
+  function takeExhausted(quiz, att) {
+    setTitle(quiz.title);
+    window.scrollTo(0, 0);
+    app.innerHTML =
+      '<div class="card nomore" role="status">' +
+      '<div class="nm-seal" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M24 40V22"/><path d="M24 26c-7 .5-12-3.5-12.5-11 7-.6 12 3.4 12.5 11z"/><path d="M24 22c.2-6.6 4.6-11 11.5-11.2.6 7-3.9 11.2-11.5 11.2z"/><path d="M15 40h18"/></svg></div>' +
+      '<h1 class="nm-h">دیگر نمی‌توانی در این آزمون شرکت کنی</h1>' +
+      '<div class="nm-orn" aria-hidden="true"><i></i><b></b><i></i></div>' +
+      '<p class="nm-p q">همه‌ی فرصت‌های این آزمون را به‌کار بردی.</p>' +
+      (att && okAtt(att.max) ? '<span class="nm-chip">' + faNum(att.max) + " از " + faNum(att.max) + " بار شرکت کرده‌ای</span>" : "") +
+      '<div class="actions"><a class="btn" href="/create">ساخت آزمون خودم</a><a class="btn ghost" href="/">صفحه‌ی اصلی</a></div></div>';
   }
 
   function takeIntro(quiz, id, token, dur) {
@@ -3272,6 +3393,11 @@
         if (token !== routeToken) return;
         btn.disabled = false;
         btn.classList.remove("loading");
+        if (/ATTEMPTS_EXHAUSTED/.test(String(err.message))) {
+          stopTimer();
+          dropDraft();
+          return takeExhausted(quiz, null);
+        }
         if (dur && /زمان آزمون تمام|اول «شروع/.test(err.message)) {
           stopTimer();
           dropDraft();
@@ -3343,6 +3469,9 @@
   /* ---------- مدیریت و نتایج ---------- */
   async function viewManage(id, secret, isNew, token, flags) {
     flags = flags || {};
+    attCss();
+    const attBad = attNote;
+    attNote = false;
     setTitle();
     app.innerHTML = '<p class="muted">در حال بارگذاری…</p>';
     let d;
@@ -3360,6 +3489,10 @@
 
     let qfiles = [];
     try { const fl = await rpc("quiz_files_list", { p_id: id, p_secret: secret }); if (Array.isArray(fl)) qfiles = fl; } catch (e) { /* فایلی ذخیره نشده یا قابلیت نصب نیست */ }
+    if (token !== routeToken) return;
+    /* سقف دفعات شرکت؛ اگر قابلیتش روی سرور نصب نباشد، این کارت نشان داده نمی‌شود */
+    let attSet = null;
+    try { const as = await rpc("quiz_settings", { p_id: id, p_secret: secret }); if (as && typeof as === "object" && "max_attempts" in as) attSet = as; } catch (e) { /* قابلیت نصب نیست */ }
     if (token !== routeToken) return;
     const fSize = (n) => n >= 1048576 ? faNum((n / 1048576).toFixed(1).replace(/\.0$/, "")) + " مگابایت" : faNum(Math.max(1, Math.round(n / 1024))) + " کیلوبایت";
     const filesCard = qfiles.length
@@ -3391,8 +3524,10 @@
       '<div class="actions"><a class="btn ghost small" href="/q/' + encodeURIComponent(id) + '">مشاهده‌ی آزمون</a>' +
       '<a class="btn small" href="/edit/' + encodeURIComponent(id) + '">ویرایش آزمون</a>' +
       (navigator.share ? '<button class="btn small" type="button" id="shareBtn">اشتراک‌گذاری</button>' : "") + "</div></div>" +
-      (qs.length ? '<div class="card"><h2>دریافت آزمون برای چاپ</h2><p class="hint">فایل فقط سؤال‌ها و گزینه‌ها را دارد (بدون پاسخ‌نامه). ترتیب سؤال‌ها و گزینه‌ها (الف، ب، ج، د) همان است که در سایت می‌بینید.</p>' +
-        '<div class="actions"><button class="btn small" type="button" id="expDocx">فایل Word</button><button class="btn ghost small" type="button" id="expPdf">فایل PDF</button></div><p class="hint" id="expMsg" role="status" hidden></p></div>' : "") +
+      (attBad ? '<div class="err" role="alert">آزمون ساخته شد ولی سقف تعداد دفعات شرکت ثبت نشد؛ از کارت «تعداد دفعات شرکت» همین صفحه دوباره تنظیمش کنید.</div>' : "") +
+      (attSet ? attHtml(attSet.max_attempts) : "") +
+      (qs.length ? '<div class="card"><h2>دریافت آزمون برای چاپ</h2>' +
+        '<div class="actions"><button class="btn small exp exp-w" type="button" id="expDocx">' + EXP_IC_W + '<span class="exp-t">فایل Word</span></button><button class="btn small exp exp-p" type="button" id="expPdf">' + EXP_IC_P + '<span class="exp-t">فایل PDF</span></button></div><p class="hint" id="expMsg" role="status" hidden></p></div>' : "") +
       filesCard +
       '<div class="stats"><div class="stat"><b>' + faNum(subs.length) + "</b><span>شرکت‌کننده</span></div>" +
       '<div class="stat"><b>' + faNum(Math.round(avg * 100)) + "٪</b><span>میانگین</span></div>" +
@@ -3486,17 +3621,32 @@
     document.getElementById("refresh").addEventListener("click", () => viewManage(id, secret, false, token));
     const share = document.getElementById("shareBtn");
     if (share) share.addEventListener("click", () => { navigator.share({ title: d.title, url: take }).catch(() => {}); });
+    /* تعداد دفعات شرکت: هر تغییر خودکار ذخیره می‌شود (آخرین انتخاب برنده است) */
+    if (attSet) {
+      let attSeq = 0, attChain = Promise.resolve();
+      const attCtl = attBind(app, attSet.max_attempts, (v) => {
+        const mine = ++attSeq;
+        attChain = attChain.then(async () => {
+          if (mine !== attSeq) return;
+          try {
+            await rpc("set_quiz_attempts", { p_id: id, p_secret: secret, p_max: v });
+            if (token === routeToken && mine === attSeq) attCtl.flash(true);
+          } catch (e) { if (token === routeToken && mine === attSeq) attCtl.flash(false); }
+        });
+      });
+    }
     /* دریافت آزمون برای چاپ (Word و PDF) */
     const expMsg = document.getElementById("expMsg");
     const expRun = (btn, label, fn) => {
       if (!btn) return;
       btn.addEventListener("click", async () => {
         if (btn.disabled) return;
-        const old = btn.textContent;
-        btn.disabled = true; btn.textContent = "در حال آماده‌سازی…";
+        const lbl = btn.querySelector(".exp-t") || btn;
+        const old = lbl.textContent;
+        btn.disabled = true; lbl.textContent = "در حال آماده‌سازی…";
         if (expMsg) expMsg.hidden = true;
         try { await fn(); } catch (e) { if (expMsg) { expMsg.hidden = false; expMsg.textContent = "ساخت " + label + " ناموفق بود؛ دوباره تلاش کنید."; } }
-        btn.disabled = false; btn.textContent = old;
+        btn.disabled = false; lbl.textContent = old;
       });
     };
     expRun(document.getElementById("expDocx"), "فایل Word", async () => {
