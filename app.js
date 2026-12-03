@@ -3391,6 +3391,8 @@
       '<div class="actions"><a class="btn ghost small" href="/q/' + encodeURIComponent(id) + '">مشاهده‌ی آزمون</a>' +
       '<a class="btn small" href="/edit/' + encodeURIComponent(id) + '">ویرایش آزمون</a>' +
       (navigator.share ? '<button class="btn small" type="button" id="shareBtn">اشتراک‌گذاری</button>' : "") + "</div></div>" +
+      (qs.length ? '<div class="card"><h2>دریافت آزمون برای چاپ</h2><p class="hint">فایل فقط سؤال‌ها و گزینه‌ها را دارد (بدون پاسخ‌نامه). ترتیب سؤال‌ها و گزینه‌ها (الف، ب، ج، د) همان است که در سایت می‌بینید.</p>' +
+        '<div class="actions"><button class="btn small" type="button" id="expDocx">فایل Word</button><button class="btn ghost small" type="button" id="expPdf">فایل PDF</button></div><p class="hint" id="expMsg" role="status" hidden></p></div>' : "") +
       filesCard +
       '<div class="stats"><div class="stat"><b>' + faNum(subs.length) + "</b><span>شرکت‌کننده</span></div>" +
       '<div class="stat"><b>' + faNum(Math.round(avg * 100)) + "٪</b><span>میانگین</span></div>" +
@@ -3484,6 +3486,27 @@
     document.getElementById("refresh").addEventListener("click", () => viewManage(id, secret, false, token));
     const share = document.getElementById("shareBtn");
     if (share) share.addEventListener("click", () => { navigator.share({ title: d.title, url: take }).catch(() => {}); });
+    /* دریافت آزمون برای چاپ (Word و PDF) */
+    const expMsg = document.getElementById("expMsg");
+    const expRun = (btn, label, fn) => {
+      if (!btn) return;
+      btn.addEventListener("click", async () => {
+        if (btn.disabled) return;
+        const old = btn.textContent;
+        btn.disabled = true; btn.textContent = "در حال آماده‌سازی…";
+        if (expMsg) expMsg.hidden = true;
+        try { await fn(); } catch (e) { if (expMsg) { expMsg.hidden = false; expMsg.textContent = "ساخت " + label + " ناموفق بود؛ دوباره تلاش کنید."; } }
+        btn.disabled = false; btn.textContent = old;
+      });
+    };
+    expRun(document.getElementById("expDocx"), "فایل Word", async () => {
+      const P = prnData(d, qs);
+      prnSave(new Blob([makeDocx(P)], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }), prnFileName(d.title) + ".docx");
+    });
+    expRun(document.getElementById("expPdf"), "فایل PDF", async () => {
+      await printQuizPdf(prnData(d, qs));
+      if (expMsg) { expMsg.hidden = false; expMsg.textContent = "در پنجره‌ی چاپ، مقصد را «ذخیره به‌صورت PDF» (Save as PDF) بگذارید."; }
+    });
     const xlsxBtn = document.getElementById("xlsx");
     if (xlsxBtn) xlsxBtn.addEventListener("click", () => {
       const rows = [["نام", "نمره", "از", "زمان"]].concat(subs.map((s) => [s.name, s.score, s.total, s.created_at]));
@@ -3540,6 +3563,236 @@
     const total = list.reduce((a, x) => a + x.length, 0), out = new Uint8Array(total);
     let o = 0; list.forEach((x) => { out.set(x, o); o += x.length; });
     return out;
+  }
+
+  /* ---------- خروجی چاپ: فایل Word (docx) و PDF؛ فقط سؤال و گزینه‌ها، بدون پاسخ ---------- */
+  const PRN_LETTERS = ["الف", "ب", "ج", "د", "ه", "و", "ز", "ح"];
+  const prnData = (d, qs) => ({
+    title: String(d.title || "آزمون"),
+    desc: String(d.description || ""),
+    dur: okDur(d.duration),
+    qs: (Array.isArray(qs) ? qs : []).map((q) => {
+      const tf = typeOf(q.type) === "tf";
+      let opts = Array.isArray(q.options) ? q.options.map((o) => String(o == null ? "" : o)) : [];
+      if (tf && opts.length < 2) opts = ["درست", "نادرست"];
+      return { tf, text: String(q.text == null ? "" : q.text), opts };
+    }),
+  });
+  const prnFileName = (t) => (String(t || "").replace(/[\\/:*?"<>|\u0000-\u001F]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "azmoon");
+  const prnSave = (blob, name) => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  };
+
+  /* فرمول LaTeX → متن ساده‌ی خوانا (برای Word که فرمول KaTeX را نمی‌فهمد) */
+  const PRN_SUP = { 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹", "+": "⁺", "-": "⁻", "−": "⁻", "=": "⁼", "(": "⁽", ")": "⁾", n: "ⁿ", i: "ⁱ" };
+  const PRN_SUB = { 0: "₀", 1: "₁", 2: "₂", 3: "₃", 4: "₄", 5: "₅", 6: "₆", 7: "₇", 8: "₈", 9: "₉", "+": "₊", "-": "₋", "−": "₋", "=": "₌", "(": "₍", ")": "₎" };
+  const PRN_SYM = { alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ε", theta: "θ", lambda: "λ", mu: "μ", pi: "π", rho: "ρ", sigma: "σ", tau: "τ", phi: "φ", omega: "ω", Delta: "Δ", Sigma: "Σ", Omega: "Ω", Pi: "Π", Theta: "Θ",
+    times: "×", div: "÷", cdot: "·", pm: "±", mp: "∓", le: "≤", leq: "≤", ge: "≥", geq: "≥", ne: "≠", neq: "≠", approx: "≈", equiv: "≡", sim: "∼", cong: "≅", propto: "∝", infty: "∞", circ: "°", degree: "°",
+    to: "→", rightarrow: "→", leftarrow: "←", Rightarrow: "⇒", Leftrightarrow: "⇔", cup: "∪", cap: "∩", in: "∈", notin: "∉", subset: "⊂", subseteq: "⊆", emptyset: "∅", varnothing: "∅",
+    angle: "∠", triangle: "△", perp: "⊥", parallel: "∥", sum: "Σ", prod: "∏", int: "∫", ldots: "…", cdots: "⋯", dots: "…", prime: "′", forall: "∀", exists: "∃", therefore: "∴", because: "∵", neg: "¬", land: "∧", lor: "∨", mid: "|", nabla: "∇" };
+  function latexToText(src) {
+    const s = String(src);
+    let i = 0;
+    const group = () => {
+      while (s[i] === " ") i++;
+      if (s[i] === "{") {
+        let dep = 1, j = i + 1;
+        while (j < s.length && dep) { if (s[j] === "{") dep++; else if (s[j] === "}") dep--; j++; }
+        const inner = s.slice(i + 1, dep ? j : j - 1);
+        i = j;
+        return inner;
+      }
+      if (s[i] === "\\") { const m = /^\\([A-Za-z]+|.)/.exec(s.slice(i)); i += m[0].length; return m[0]; }
+      return i < s.length ? s[i++] : "";
+    };
+    const simple = (x) => /^[\wα-ωΑ-Ω.٫°′]+$/.test(x);
+    let out = "";
+    while (i < s.length) {
+      const c = s[i];
+      if (c === "\\") {
+        const m = /^\\([A-Za-z]+|.)/.exec(s.slice(i));
+        const name = m[1];
+        i += m[0].length;
+        if (name === "frac" || name === "dfrac" || name === "tfrac") {
+          const a = latexToText(group()), b = latexToText(group());
+          out += (simple(a) ? a : "(" + a + ")") + "/" + (simple(b) ? b : "(" + b + ")");
+        } else if (name === "sqrt") {
+          let idx = "";
+          if (s[i] === "[") { const j = s.indexOf("]", i); if (j > i) { idx = s.slice(i + 1, j); i = j + 1; } }
+          const a = latexToText(group());
+          const r = idx === "3" ? "∛" : idx === "4" ? "∜" : idx ? (PRN_SUP[idx] || "") + "√" : "√";
+          out += r + (simple(a) ? a : "(" + a + ")");
+        } else if (/^(text|textbf|textit|mathrm|mathbf|mathit|mathbb|mathcal|boldsymbol|operatorname|overline|bar|overrightarrow|widehat|hat|underline)$/.test(name)) {
+          out += latexToText(group());
+        } else if (name === "vec") {
+          out += latexToText(group()) + "⃗";
+        } else if (name === "left" || name === "right") {
+          if (s[i] === ".") i++;
+        } else if (name === "{" || name === "}" || name === "%" || name === "$" || name === "&" || name === "_" || name === "#") {
+          out += name;
+        } else if (name === "," || name === ";" || name === ":" || name === " " || name === "quad" || name === "qquad" || name === "\\") {
+          out += name === "quad" || name === "qquad" ? "  " : " ";
+        } else if (PRN_SYM[name]) {
+          out += PRN_SYM[name];
+        } else if (/^(sin|cos|tan|cot|sec|csc|log|ln|lim|max|min|gcd|lcm|det|exp|mod)$/.test(name)) {
+          out += name;
+        } /* هر دستور ناشناخته نادیده گرفته می‌شود */
+      } else if (c === "^" || c === "_") {
+        i++;
+        const g = latexToText(group());
+        const map = c === "^" ? PRN_SUP : PRN_SUB;
+        const mapped = Array.from(g).map((ch) => map[ch]);
+        if (g === "°" || g === "′") out += g;
+        else if (g && mapped.every(Boolean)) out += mapped.join("");
+        else out += c + (g.length > 1 ? "(" + g + ")" : g);
+      } else if (c === "{" || c === "}") { i++; }
+      else if (c === "~") { out += " "; i++; }
+      else { out += c; i++; }
+    }
+    return out;
+  }
+  /* متن سؤال → تکه‌های «متن» و «فرمول» */
+  function prnSegments(text) {
+    const t = normalizeMath(String(text));
+    const out = [];
+    const re = /\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)/g;
+    let last = 0, m;
+    while ((m = re.exec(t))) {
+      if (m.index > last) out.push({ t: t.slice(last, m.index) });
+      out.push({ m: m[1] != null ? m[1] : m[2] });
+      last = re.lastIndex;
+    }
+    if (last < t.length) out.push({ t: t.slice(last) });
+    return out;
+  }
+
+  /* zip ساده (بدون فشرده‌سازی) */
+  function zipStore(files) {
+    const enc = new TextEncoder();
+    const T = [];
+    for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; T[n] = c >>> 0; }
+    const crc = (u) => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = T[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+    const parts = [], central = [];
+    let off = 0;
+    const u16 = (n) => [n & 255, (n >>> 8) & 255], u32 = (n) => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255];
+    files.forEach(([name, text]) => {
+      const nm = enc.encode(name), data = enc.encode(text), c = crc(data);
+      const head = [0x50, 0x4B, 3, 4, ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(c), ...u32(data.length), ...u32(data.length), ...u16(nm.length), ...u16(0)];
+      parts.push(new Uint8Array(head), nm, data);
+      central.push(new Uint8Array([0x50, 0x4B, 1, 2, ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(c), ...u32(data.length), ...u32(data.length), ...u16(nm.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), nm);
+      off += head.length + nm.length + data.length;
+    });
+    const cdSize = central.reduce((a, x) => a + x.length, 0);
+    const end = new Uint8Array([0x50, 0x4B, 5, 6, ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(cdSize), ...u32(off), ...u16(0)]);
+    return concatBytes(parts.concat(central, [end]));
+  }
+
+  /* هر نویسه‌ی غیرحرفی با علامت چپ‌به‌راست (LRM) همراه می‌شود تا فرمول در Word وارونه نشود (مثلاً (−۵) نشود (۵−)) */
+  const prnLtr = (t) => "\u200E" + Array.from(String(t)).map((c) => (/[\p{L}\p{N}]/u.test(c) ? c : c + "\u200E")).join("");
+
+  /* فایل Word (docx): A4، راست‌به‌چپ، هر گزینه در یک خط با الف) ب) ج) د) و هر سؤال با گزینه‌هایش در یک صفحه */
+  function makeDocx(P) {
+    const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+    const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+    const xe = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "");
+    const FONT = "Tahoma";
+    const rpr = (o) => '<w:rPr><w:rFonts w:ascii="' + FONT + '" w:hAnsi="' + FONT + '" w:cs="' + FONT + '"/>' + (o.b ? "<w:b/><w:bCs/>" : "") +
+      '<w:sz w:val="' + o.sz + '"/><w:szCs w:val="' + o.sz + '"/>' + (o.rtl ? '<w:rtl/><w:lang w:bidi="fa-IR"/>' : "") + "</w:rPr>";
+    const run = (text, o) => String(text).split("\n").map((t, k) => "<w:r>" + rpr(o) + (k ? "<w:br/>" : "") + '<w:t xml:space="preserve">' + xe(t) + "</w:t></w:r>").join("");
+    const runsOf = (text, o) => prnSegments(text).map((sg) => sg.m != null
+      ? run(prnLtr(latexToText(sg.m)), Object.assign({}, o, { rtl: false }))
+      : run(sg.t, Object.assign({}, o, { rtl: true }))).join("");
+    const para = (inner, o) => "<w:p><w:pPr>" + (o.keep ? "<w:keepNext/>" : "") + "<w:keepLines/>" +
+      (o.border ? '<w:pBdr><w:bottom w:val="single" w:sz="8" w:space="6" w:color="000000"/></w:pBdr>' : "") + "<w:bidi/>" +
+      '<w:spacing w:before="0" w:after="' + (o.after || 0) + '" w:line="' + (o.line || 340) + '" w:lineRule="auto"/>' + (o.jc ? '<w:jc w:val="' + o.jc + '"/>' : "") + "</w:pPr>" + inner + "</w:p>";
+    const body = [];
+    body.push(para(runsOf(P.title, { sz: 34, b: true }), { jc: "center", after: 120 }));
+    if (P.desc.trim()) body.push(para(runsOf(P.desc.trim(), { sz: 22 }), { jc: "center", after: 120 }));
+    const meta = "تعداد سؤال: " + faNum(P.qs.length) + (P.dur ? "      زمان آزمون: " + fmtDur(P.dur) : "");
+    body.push(para(run(meta, { sz: 22, rtl: true }), { jc: "center", after: 160 }));
+    body.push(para(run("نام و نام‌خانوادگی: ……………………………     تاریخ: …………………     نمره: ………………", { sz: 22, rtl: true }), { border: true, after: 280 }));
+    P.qs.forEach((q, i) => {
+      body.push(para(run(faNum(i + 1) + ". ", { sz: 24, b: true, rtl: true }) + runsOf(q.text, { sz: 24, b: true }), { keep: true, after: 60 }));
+      if (q.tf) {
+        const line = q.opts.slice(0, 2).map((o, j) => PRN_LETTERS[j] + ") " + o).join("          ");
+        body.push(para(run(line, { sz: 24, rtl: true }), { after: 200 }));
+      } else {
+        q.opts.forEach((o, j) => {
+          const last = j === q.opts.length - 1;
+          body.push(para(run(PRN_LETTERS[j] + ") ", { sz: 24, rtl: true }) + runsOf(o, { sz: 24 }), { keep: !last, after: last ? 200 : 0 }));
+        });
+      }
+    });
+    const sect = '<w:sectPr><w:footerReference w:type="default" r:id="rId2"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/><w:bidi/></w:sectPr>';
+    const fld = (c) => '<w:r><w:fldChar w:fldCharType="' + c + '"/></w:r>';
+    const footer = X + "<w:ftr " + W + '><w:p><w:pPr><w:jc w:val="center"/></w:pPr>' + fld("begin") + '<w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>' + fld("separate") + '<w:r><w:t>1</w:t></w:r>' + fld("end") + "</w:p></w:ftr>";
+    const styles = X + "<w:styles " + W + '><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="' + FONT + '" w:hAnsi="' + FONT + '" w:cs="' + FONT + '"/><w:sz w:val="24"/><w:szCs w:val="24"/><w:lang w:val="fa-IR" w:bidi="fa-IR"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style></w:styles>';
+    const files = [
+      ["[Content_Types].xml", X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>'],
+      ["_rels/.rels", X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'],
+      ["word/_rels/document.xml.rels", X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/></Relationships>'],
+      ["word/document.xml", X + "<w:document " + W + "><w:body>" + body.join("") + sect + "</w:body></w:document>"],
+      ["word/styles.xml", styles],
+      ["word/footer1.xml", footer],
+    ];
+    return zipStore(files);
+  }
+
+  /* PDF: صفحه‌ی چاپ A4 در یک iframe نامرئی و باز شدن پنجره‌ی چاپ مرورگر (همان‌جا «ذخیره به‌صورت PDF»). متن و فرمول‌ها کامل و درست می‌مانند */
+  async function printQuizPdf(P) {
+    const ok = await loadKatex();
+    const fmt = (text) => {
+      const parts = prnSegments(text).map((sg) => sg.m != null ? (ok ? "\\(" + esc(sg.m) + "\\)" : '<span dir="ltr">' + esc(latexToText(sg.m)) + "</span>") : esc(sg.t));
+      return parts.join("").replace(/\n/g, "<br>");
+    };
+    let h = "<h1>" + esc(P.title) + "</h1>";
+    if (P.desc.trim()) h += '<p class="desc">' + fmt(P.desc.trim()) + "</p>";
+    h += '<p class="meta">تعداد سؤال: ' + faNum(P.qs.length) + (P.dur ? " &nbsp;&nbsp;|&nbsp;&nbsp; زمان آزمون: " + esc(fmtDur(P.dur)) : "") + "</p>";
+    h += '<p class="who">نام و نام‌خانوادگی: ………………………………… &nbsp;&nbsp; تاریخ: …………………… &nbsp;&nbsp; نمره: ………………</p>';
+    P.qs.forEach((q, i) => {
+      h += '<div class="q"><div class="qt"><b>' + faNum(i + 1) + ".</b> " + fmt(q.text) + "</div>";
+      h += '<div class="opts' + (q.tf ? " tf" : "") + '">' + q.opts.map((o, j) => '<div class="o"><span class="l">' + PRN_LETTERS[j] + ")</span> " + fmt(o) + "</div>").join("") + "</div></div>";
+    });
+    const box = document.createElement("div");
+    box.innerHTML = h;
+    if (ok && window.renderMathInElement) {
+      try { window.renderMathInElement(box, { delimiters: [{ left: "\\[", right: "\\]", display: false }, { left: "\\(", right: "\\)", display: false }], throwOnError: false }); } catch (e) { /* ignore */ }
+    }
+    const fr = document.createElement("iframe");
+    fr.setAttribute("aria-hidden", "true");
+    fr.style.cssText = "position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0;opacity:0;pointer-events:none";
+    document.body.appendChild(fr);
+    const doc = fr.contentDocument;
+    doc.open();
+    doc.write('<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>' + esc(prnFileName(P.title)) + "</title></head><body></body></html>");
+    doc.close();
+    const st = doc.createElement("style");
+    st.textContent = '@font-face{font-family:PzPrint;src:url("' + location.origin + '/vazirmatn.woff2") format("woff2");font-weight:100 900}' +
+      "@page{size:A4;margin:16mm}html,body{margin:0;padding:0;background:#fff}" +
+      "body{font-family:PzPrint,Tahoma,Arial,sans-serif;direction:rtl;color:#000;font-size:12.5pt;line-height:1.9}" +
+      "h1{text-align:center;font-size:19pt;margin:0 0 3mm;line-height:1.5}.desc{text-align:center;margin:0 0 3mm}.meta{text-align:center;margin:0 0 4mm;font-size:11pt}" +
+      ".who{margin:0 0 7mm;padding-bottom:3mm;border-bottom:1.5px solid #000;font-size:11pt}" +
+      ".q{break-inside:avoid;page-break-inside:avoid;margin:0 0 5mm}.qt{font-weight:700;margin-bottom:1mm}" +
+      ".o{padding-inline-start:0}.tf .o{display:inline-block;margin-inline-end:16mm}.l{display:inline-block;min-width:1.6em}" +
+      ".katex{font-size:1.05em;direction:ltr;unicode-bidi:isolate}";
+    doc.head.appendChild(st);
+    document.querySelectorAll("style").forEach((s) => { if (/KaTeX_Main/.test(s.textContent || "")) doc.head.appendChild(doc.importNode(s, true)); });
+    doc.body.innerHTML = box.innerHTML;
+    try { await Promise.race([doc.fonts.ready, new Promise((r) => setTimeout(r, 4000))]); } catch (e) { /* ignore */ }
+    await new Promise((r) => setTimeout(r, 250));
+    const cw = fr.contentWindow;
+    let cleaned = false;
+    const clean = () => { if (cleaned) return; cleaned = true; try { fr.remove(); } catch (e) { /* ignore */ } };
+    cw.addEventListener("afterprint", () => setTimeout(clean, 500));
+    setTimeout(clean, 10 * 60 * 1000);
+    cw.focus();
+    cw.print();
   }
 
   /* ---------- ثبت‌نام و ورود با شماره‌ی موبایل ---------- */
