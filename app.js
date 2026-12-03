@@ -516,7 +516,7 @@
       ".btn.exp-p{background:linear-gradient(135deg,#F6652F 0%,#E8452A 52%,#D4261C 100%);box-shadow:0 12px 24px -12px rgba(224,64,38,.75),inset 0 1px 0 rgba(255,255,255,.28)}" +
       ".btn.exp-w:hover{box-shadow:0 16px 30px -12px rgba(24,90,189,.85),inset 0 1px 0 rgba(255,255,255,.3)}" +
       ".btn.exp-p:hover{box-shadow:0 16px 30px -12px rgba(224,64,38,.85),inset 0 1px 0 rgba(255,255,255,.3)}" +
-      ".att-card{padding-top:16px}" +
+      ".att-card{padding-top:16px}.att-plain{padding:0;margin-top:14px}.att-plain .att-head{margin-top:2px}" +
       ".att-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}" +
       ".att-head label{margin:0}" +
       ".att-saved{font-size:.85rem;font-weight:700;color:var(--accent);opacity:0;transition:opacity .3s}" +
@@ -547,9 +547,9 @@
   /* ---------- تعداد دفعات شرکت برای هر نفر (خالی = نامحدود؛ وگرنه ۱ تا ۱۰) ---------- */
   const ATT_MAX = 10;
   const okAtt = (v) => (Number.isInteger(v) && v >= 1 && v <= ATT_MAX ? v : null);
-  function attHtml(max) {
+  function attHtml(max, plain) {
     const v = okAtt(max);
-    return '<div class="card att-card"><div class="att-head"><label id="attLbl">تعداد دفعات شرکت برای هر نفر</label><span class="att-saved" role="status" aria-live="polite"></span></div>' +
+    return '<div class="' + (plain ? "att-card att-plain" : "card att-card") + '"><div class="att-head"><label id="attLbl">تعداد دفعات شرکت برای هر نفر</label><span class="att-saved" role="status" aria-live="polite"></span></div>' +
       '<div class="seg" role="group" aria-labelledby="attLbl">' +
       '<button type="button" data-v="no" aria-pressed="' + String(!v) + '">نامحدود</button>' +
       '<button type="button" data-v="yes" aria-pressed="' + String(!!v) + '">محدود</button></div>' +
@@ -593,6 +593,49 @@
         saved._t = setTimeout(() => { saved.className = "att-saved"; }, ok ? 1800 : 4000);
       },
     };
+  }
+
+  /* سقف دفعات برای آزمون‌هایی که در پس‌زمینه ساخته می‌شوند (هوش مصنوعی و فایل): بعد از آماده‌شدن آزمون روی آن گذاشته می‌شود */
+  const attPend = {
+    all() { const o = store.get("attPend", {}); return o && typeof o === "object" && !Array.isArray(o) ? o : {}; },
+    set(k, n) { const o = this.all(); o[k] = { n: n, t: Date.now() }; store.set("attPend", o); },
+    del(k) { const o = this.all(); if (k in o) { delete o[k]; store.set("attPend", o); } },
+  };
+  const attBusy = new Set();
+  async function attApply(key, ids) {
+    const o = attPend.all()[key];
+    if (!o) return;
+    if (!okAtt(o.n) || Date.now() - Number(o.t) > 3 * 86400000) { attPend.del(key); return; }
+    if (!ids.length) { attPend.del(key); return; }
+    if (attBusy.has(key) || !tokenOf()) return;
+    attBusy.add(key);
+    try {
+      let allOk = true;
+      for (const id of ids) {
+        try {
+          let sec = memSecrets[id];
+          if (!sec) { const r = await rpc("quiz_secret", { p_token: tokenOf(), p_id: id }); sec = r && r.ok ? r.secret : ""; }
+          if (!sec) { allOk = false; continue; }
+          await rpc("set_quiz_attempts", { p_id: id, p_secret: sec, p_max: o.n });
+        } catch (e) { allOk = false; }
+      }
+      if (allOk) attPend.del(key);
+    } finally { attBusy.delete(key); }
+  }
+  async function attGenFlush(jobs) {
+    try {
+      const all = attPend.all();
+      for (const j of jobs || []) {
+        if (j && j.id && all["g:" + j.id] && !genActive(j) && !j.stub) await attApply("g:" + j.id, j.quiz ? [j.quiz] : []);
+      }
+    } catch (e) { /* بی‌اهمیت؛ در نوبت بعدی دوباره تلاش می‌شود */ }
+  }
+  async function attFileFlush(d) {
+    try {
+      const j = d && d.job;
+      if (!j || !j.id || fjActive(j) || !attPend.all()["f:" + j.id]) return;
+      await attApply("f:" + j.id, (d.exams || []).filter((e) => e && e.status === "ok" && e.id).map((e) => e.id));
+    } catch (e) { /* بی‌اهمیت؛ در نوبت بعدی دوباره تلاش می‌شود */ }
   }
 
   /* ---------- انتخاب مدل آزمون ---------- */
@@ -1309,10 +1352,12 @@
     const t = tokenOf();
     if (!t) { if (GEN.jobs.length) { GEN.jobs = []; genDockPaint(); } return null; }
     if (GEN.busy) return GEN.busy;
-    GEN.busy = rpc("gen_status", { p_token: t }).then((r) => {
+    GEN.busy = rpc("gen_status", { p_token: t }).then(async (r) => {
       if (tokenOf() !== t || !r || !r.ok) return GEN.jobs;
       GEN.fails = 0;
       const mine = GEN.jobs.filter((x) => x.stub && Date.now() - Date.parse(x.created) < 30000 && !(Array.isArray(r.jobs) && r.jobs.some((y) => y.id === x.id)));
+      await attGenFlush(r.jobs);
+      if (tokenOf() !== t) return GEN.jobs;
       GEN.jobs = (Array.isArray(r.jobs) ? r.jobs : []).concat(mine);
       if (typeof r.tokens === "number") tkSet(r.tokens);
       genDockPaint();
@@ -1575,6 +1620,8 @@
         if (typeof r.tokens === "number") tkSet(r.tokens);
         job = (r.jobs && r.jobs[0]) || null;
         if (!job) return missing();
+        await attGenFlush([job]);
+        if (gone || token !== routeToken) return;
         genMerge(job);
         paint();
         if (!genActive(job)) return;
@@ -1597,6 +1644,7 @@
   function viewAI() {
     setTitle("ساخت آزمون با هوش مصنوعی");
     fzCss();
+    attCss();
     setTimeout(fillGroupChip, 0);
     tkSync(true);
     const pf = GEN.prefill;
@@ -1629,6 +1677,7 @@
       '<label>درجه‌ی سختی</label>' + seg("level", [["easy", "آسان"], ["medium", "متوسط"], ["hard", "سخت"]]) +
       '<label for="count">تعداد سؤال</label><div class="stepper"><button type="button" id="cm" aria-label="کمتر">−</button><input id="count" type="text" inputmode="numeric" value="' + faNum(st.count) + '" aria-label="تعداد سؤال"><button type="button" id="cp" aria-label="بیشتر">+</button><span class="hint">از ۱ تا ۳۰</span></div>' +
       durHtml(["none", "auto", "set"], "none", 15) +
+      attHtml(null, true) +
       '<p class="tk-cost" id="tkCost" aria-live="polite"></p>' +
       "</div>" +
       '<div id="msg"></div>' +
@@ -1642,6 +1691,7 @@
     const buyLink = ' <a class="err-a" href="/tokens">خرید پولک</a>';
 
     const durCtl = durBind(app, "none", 15, null);
+    const attCtl = attBind(app, null, null);
     app.querySelectorAll(".seg[data-seg]").forEach((g) => {
       g.addEventListener("click", (e) => {
         const b = e.target.closest("button");
@@ -1700,6 +1750,7 @@
       if (r && r.ok) {
         idem = null;
         if (typeof r.tokens === "number") tkSet(r.tokens);
+        if (attCtl.value() && r.id) attPend.set("g:" + r.id, attCtl.value());
         genAdopt(r.id, t, st.count);
         if (gone) { genSync(); return; }
         lockUi(false);
@@ -2338,8 +2389,10 @@
     const t = tokenOf();
     if (!t) { const had = FJ.data; FJ.data = null; if (had) fzEmit(had); return null; }
     if (FJ.busy) return FJ.busy;
-    FJ.busy = rpc("fj_status", { p_token: t }).then((r) => {
+    FJ.busy = rpc("fj_status", { p_token: t }).then(async (r) => {
       if (tokenOf() !== t || !r || !r.ok) return FJ.data;
+      await attFileFlush(r);
+      if (tokenOf() !== t) return FJ.data;
       const prev = FJ.data;
       FJ.data = r;
       if (typeof r.tokens === "number") tkSet(r.tokens);
@@ -2412,6 +2465,7 @@
   const FZ_UP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4 4 0 0 1-.5 7.97"/><path d="M12 20v-8m0 0-3 3m3-3 3 3"/></svg>';
 
   function viewFiles() {
+    attCss();
     setTitle("ساخت آزمون از روی فایل");
     setTimeout(fillGroupChip, 0);
     tkSync(true);
@@ -2454,6 +2508,7 @@
       '<p class="hint" style="margin:10px 0 0">متن به بخش‌های مساوی تقسیم می‌شود و هر آزمون از بخش خودش ساخته می‌شود تا سؤال‌ها تکراری نباشند. ساخت چند آزمون چند دقیقه طول می‌کشد.</p>' +
       "</div></details>" +
       durHtml(["none", "auto", "set"], "none", 15) +
+      attHtml(null, true) +
       '<p class="tk-cost" id="fzCost" aria-live="polite"></p><p class="fz-warn" id="fzWarn" hidden></p>' +
       "</div>" +
       '<div id="fzMsg"></div>' +
@@ -2464,6 +2519,7 @@
     pick.bind(app);
     const fail = (t, extra) => { msg.innerHTML = '<div class="err" role="alert">' + esc(t) + (extra || "") + "</div>"; };
     const durCtl = durBind(app, "none", 15, null);
+    const attCtl = attBind(app, null, null);
     app.querySelectorAll(".seg[data-seg]").forEach((g) => {
       g.addEventListener("click", (e) => {
         const b = e.target.closest("button");
@@ -2804,6 +2860,7 @@
           if (cr && cr.error === "busy") fzPoll();
           throw { soft: explain(cr && cr.error, cr) };
         }
+        if (attCtl.value() && cr.id) attPend.set("f:" + cr.id, attCtl.value());
         let next = 0, done = 0, bad = null;
         const put = async (t) => {
           let last = "";
