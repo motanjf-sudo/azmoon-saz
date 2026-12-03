@@ -1,58 +1,86 @@
-// پروکسی «سرور به سرور» - متصل به Cloudflare Worker و Anthropic
-const ALLOWED = /^(api\.anthropic\.com|api\.perplexity\.ai)$/i; 
-const DROP_REQ = /^(host|connection|content-length|keep-alive|transfer-encoding|upgrade|x-relay-.*|x-vercel-.*|x-forwarded-.*|x-real-ip|forwarded|via|cdn-loop|true-client-ip|cf-.*|x-client-ip|x-api-key)$/i; 
-const DROP_RES = /^(content-encoding|content-length|transfer-encoding|connection|keep-alive)$/i;
-const BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36";
-
-async function readBody(req) {
-  if (req.method === "GET" || req.method === "HEAD") return undefined;
-  if (req.body !== undefined && req.body !== null) {
-    if (Buffer.isBuffer(req.body) || typeof req.body === "string") return req.body;
-    return JSON.stringify(req.body);
-  }
-  const parts = [];
-  for await (const c of req) parts.push(c);
-  return Buffer.concat(parts);
-}
-
-module.exports = async (req, res) => {
-  try {
-    if (req.method !== "POST" && req.method !== "GET") { res.statusCode = 405; return res.end("method"); }
-    const want = process.env.RELAY_KEY || "";
-    if (!want || String(req.headers["x-relay-key"] || "") !== want) { res.statusCode = 403; return res.end("forbidden"); }
-    let target;
-    try { target = new URL(String(req.headers["x-relay-target"] || "")); } catch { res.statusCode = 400; return res.end("bad target"); }
-    if (target.protocol !== "https:" || !ALLOWED.test(target.hostname)) { res.statusCode = 403; return res.end("host not allowed"); }
-    
-    const headers = {};
-    for (const [k, v] of Object.entries(req.headers)) if (!DROP_REQ.test(k) && v !== undefined) headers[k] = Array.isArray(v) ? v.join(", ") : v;
-    
-    if (!headers["user-agent"] || /^(node|undici|python)/i.test(headers["user-agent"])) headers["user-agent"] = BROWSER_UA;
-    if (!headers.origin) headers["origin"] = "https://console.perplexity.ai";
-    if (!headers.referer) headers["referer"] = "https://console.perplexity.ai/";
-    if (!headers["accept-language"]) headers["accept-language"] = "en-US,en;q=0.9";
-    
-    const body = await readBody(req);
-    const ctl = new AbortController();
-    res.on("close", () => { if (!res.writableEnded) ctl.abort(); });
-    
-    // هدایت درخواست به سمت کلادفلر
-    const finalUrl = "https://pk-relay.motanjf.workers.dev";
-    headers["x-relay-key"] = process.env.RELAY_KEY; 
-    headers["x-relay-target"] = target.toString(); 
-
-    const r = await fetch(finalUrl, { method: req.method, headers, body, signal: ctl.signal });
-    res.statusCode = r.status;
-    r.headers.forEach((v, k) => { if (!DROP_RES.test(k)) res.setHeader(k, v); });
-    if (!r.body) return res.end();
-    const reader = r.body.getReader();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!res.write(value)) await new Promise((ok) => res.once("drain", ok));
-    }
-    res.end();
-  } catch (e) {
-    if (!res.headersSent) { res.statusCode = 502; res.end("relay error: " + String((e && e.message) || e).slice(0, 200)); } else { try { res.end(); } catch {} }
-  }
+export const config = {
+  runtime: 'edge',
 };
+
+export default async function handler(request) {
+  const corsHeaders = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, x-relay-key, x-relay-target, anthropic-version",
+  };
+
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders });
+  }
+
+  // ۱. بررسی رمز امنیتی RELAY_KEY
+  const relayKey = request.headers.get("x-relay-key");
+  if (process.env.RELAY_KEY && relayKey !== process.env.RELAY_KEY) {
+    return new Response(JSON.stringify({ error: "Unauthorized" }), {
+      status: 401,
+      headers: { ...corsHeaders, "Content-Type": "application/json" }
+    });
+  }
+
+  // ۲. خواندن آدرس مقصد از هدر x-relay-target
+  const target = request.headers.get("x-relay-target");
+  if (!target) {
+    return new Response("Vercel Relay is active. Send x-relay-target header.", {
+      status: 200,
+      headers: corsHeaders
+    });
+  }
+
+  let targetUrl;
+  try {
+    targetUrl = new URL(target);
+  } catch {
+    return new Response("Invalid x-relay-target URL", { status: 400, headers: corsHeaders });
+  }
+
+  // ۳. ساخت هدرهای تمیز و تزریق کلید مربوط به هر سرویس
+  const cleanHeaders = new Headers();
+  cleanHeaders.set("Content-Type", request.headers.get("Content-Type") || "application/json");
+  cleanHeaders.set("Accept", "application/json");
+
+  // الف) سرویس OpenAI
+  if (targetUrl.hostname.endsWith("openai.com")) {
+    if (process.env.OPENAI_API_KEY) {
+      cleanHeaders.set("Authorization", `Bearer ${process.env.OPENAI_API_KEY}`);
+    }
+  }
+
+  // ب) سرویس Anthropic (Claude)
+  if (targetUrl.hostname.endsWith("anthropic.com")) {
+    if (process.env.ANTHROPIC_API_KEY) {
+      cleanHeaders.set("x-api-key", process.env.ANTHROPIC_API_KEY);
+    }
+    cleanHeaders.set("anthropic-version", request.headers.get("anthropic-version") || "2023-06-01");
+  }
+
+  // ج) سرویس Perplexity
+  if (targetUrl.hostname.endsWith("perplexity.ai")) {
+    if (process.env.PPLX_RELAY_KEY) {
+      cleanHeaders.set("Authorization", `Bearer ${process.env.PPLX_RELAY_KEY}`);
+    }
+    cleanHeaders.set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+    cleanHeaders.set("Origin", "https://console.perplexity.ai");
+    cleanHeaders.set("Referer", "https://console.perplexity.ai/");
+  }
+
+  // ۴. ارسال درخواست از سرور آمریکا به مقصد و برگرداندن پاسخ
+  const response = await fetch(targetUrl.toString(), {
+    method: request.method,
+    headers: cleanHeaders,
+    body: request.method !== "GET" && request.method !== "HEAD" ? request.body : undefined,
+  });
+
+  const newResponseHeaders = new Headers(response.headers);
+  Object.entries(corsHeaders).forEach(([k, v]) => newResponseHeaders.set(k, v));
+
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: newResponseHeaders
+  });
+}
