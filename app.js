@@ -517,7 +517,7 @@
       ".btn.exp-p{background:linear-gradient(135deg,#F6652F 0%,#E8452A 52%,#D4261C 100%);box-shadow:0 12px 24px -12px rgba(224,64,38,.75),inset 0 1px 0 rgba(255,255,255,.28)}" +
       ".btn.exp-w:hover{box-shadow:0 16px 30px -12px rgba(24,90,189,.85),inset 0 1px 0 rgba(255,255,255,.3)}" +
       ".btn.exp-p:hover{box-shadow:0 16px 30px -12px rgba(224,64,38,.85),inset 0 1px 0 rgba(255,255,255,.3)}" +
-      ".es-note{margin:12px 0;border-inline-start:5px solid var(--accent);padding:12px 16px;line-height:2}" +
+      ".es-note[hidden]{display:none}.es-note{margin:12px 0;border-inline-start:5px solid var(--accent);padding:12px 16px;line-height:2}" +
       ".es-ans{display:block;width:100%;min-height:124px;margin-top:10px;overflow:hidden;resize:none;line-height:2}" +
       ".es-st-h{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}" +
       ".es-chip{display:inline-flex;align-items:center;gap:6px;flex:none;padding:3px 12px;border-radius:999px;font-size:.82rem;font-weight:800;white-space:nowrap}" +
@@ -1691,7 +1691,7 @@
     GEN.prefill = null;
     const st = { mode: "mixed", level: "medium", count: 10 };
     if (pf) {
-      if (pf.mode === "tf" || pf.mode === "mcq" || pf.mode === "mixed") st.mode = pf.mode;
+      if (pf.mode === "tf" || pf.mode === "mcq" || pf.mode === "mixed" || pf.mode === "essay") st.mode = pf.mode;
       if (pf.level === "easy" || pf.level === "medium" || pf.level === "hard") st.level = pf.level;
       if (pf.count >= 1 && pf.count <= 30) st.count = Math.floor(pf.count);
     }
@@ -1713,7 +1713,8 @@
       '<div class="tk-strip">' + COIN + '<span class="tk-strip-t">موجودی شما: <b data-tk>' + tkTxt() + '</b> پولک</span><a class="tk-strip-a" href="/tokens">خرید پولک</a></div>' +
       '<label for="topic">موضوع آزمون</label><input id="topic" type="text" maxlength="300" placeholder="مثلاً: تاریخ ایران در دوره‌ی صفوی" autocomplete="off">' +
       pick.html() +
-      '<label>مدل سؤال‌ها</label>' + seg("mode", [["tf", "درست / نادرست"], ["mcq", "تستی"], ["mixed", "مخلوط"]]) +
+      '<label>مدل سؤال‌ها</label>' + seg("mode", [["tf", "درست / نادرست"], ["mcq", "تستی"], ["mixed", "مخلوط"], ["essay", "تشریحی"]]) +
+      '<div class="card es-note" id="esAiNote" role="note"' + (st.mode === "essay" ? "" : " hidden") + '><b>سؤال‌های تشریحی خودکار تصحیح نمی‌شوند.</b> هوش مصنوعی فقط سؤال‌ها را می‌نویسد و جوابی برایشان تعیین نمی‌کند. وقتی کسی آزمون را تمام کند به‌جای نمره می‌بیند «آزمون شما فرستاده شد»؛ شما (سازنده‌ی آزمون) پاسخ‌ها را می‌خوانید و خودتان با ✓ یا ✗ تصحیح می‌کنید، و بعد از تصحیح برای شرکت‌کننده اعلان می‌آید.</div>' +
       '<label>درجه‌ی سختی</label>' + seg("level", [["easy", "آسان"], ["medium", "متوسط"], ["hard", "سخت"]]) +
       '<label for="count">تعداد سؤال</label><div class="stepper"><button type="button" id="cm" aria-label="کمتر">−</button><input id="count" type="text" inputmode="numeric" value="' + faNum(st.count) + '" aria-label="تعداد سؤال"><button type="button" id="cp" aria-label="بیشتر">+</button><span class="hint">از ۱ تا ۳۰</span></div>' +
       durHtml(["none", "auto", "set"], "none", 15) +
@@ -1738,6 +1739,7 @@
         if (!b || busy) return;
         st[g.dataset.seg] = b.dataset.v;
         g.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+        if (g.dataset.seg === "mode") { const n = document.getElementById("esAiNote"); if (n) n.hidden = st.mode !== "essay"; }
       });
     });
 
