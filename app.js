@@ -30,6 +30,14 @@
     mixed: { label: "مخلوط", desc: "ترکیبی از سؤال‌های تستی و درست/نادرست در یک آزمون.", icon: "mix", types: ["mcq", "tf"] },
   };
   const ACTIVE_MODES = ["tf", "mcq", "essay", "mixed"];
+  /* ساخت با هوش مصنوعی: سه نوع سؤال که مستقل از هم انتخاب می‌شوند؛ ترکیبشان به یک «mode» برای سرور تبدیل می‌شود */
+  const AI_TYPES = [["tf", "درست / نادرست", "خودکار تصحیح می‌شود", "check"], ["mcq", "تستی", "چهارگزینه‌ای، خودکار", "list"], ["essay", "تشریحی", "تصحیح دستی", "pen"]];
+  const AI_MODE_TYPES = { mcq: ["mcq"], tf: ["tf"], mixed: ["mcq", "tf"], essay: ["essay"], mcq_essay: ["mcq", "essay"], tf_essay: ["tf", "essay"], mixed_essay: ["mcq", "tf", "essay"] };
+  const aiModeOf = (set) => {
+    const k = (set.has("mcq") ? "m" : "") + (set.has("tf") ? "t" : ""), e = set.has("essay");
+    return !k ? (e ? "essay" : "mcq") : (k === "mt" ? "mixed" : k === "m" ? "mcq" : "tf") + (e ? "_essay" : "");
+  };
+  const hasEssayQ = (qs) => Array.isArray(qs) && qs.some((q) => q && q.type === "essay");
 
   /* بزرگ‌شدن خودکار کادرهای چندخطی (متن طولانی و فرمول در موبایل بریده نشود) */
   function grow(t) {
@@ -517,6 +525,24 @@
       ".btn.exp-p{background:linear-gradient(135deg,#F6652F 0%,#E8452A 52%,#D4261C 100%);box-shadow:0 12px 24px -12px rgba(224,64,38,.75),inset 0 1px 0 rgba(255,255,255,.28)}" +
       ".btn.exp-w:hover{box-shadow:0 16px 30px -12px rgba(24,90,189,.85),inset 0 1px 0 rgba(255,255,255,.3)}" +
       ".btn.exp-p:hover{box-shadow:0 16px 30px -12px rgba(224,64,38,.85),inset 0 1px 0 rgba(255,255,255,.3)}" +
+      ".mt-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}" +
+      ".mt-chip{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:18px 6px 12px;border:1.5px solid var(--line);border-radius:18px;background:var(--field);color:var(--text);font:inherit;cursor:pointer;text-align:center;transition:transform .22s,border-color .25s,background .25s,box-shadow .25s}" +
+      ".mt-chip:hover{transform:translateY(-2px);border-color:var(--line-2)}.mt-chip:active{transform:scale(.97)}" +
+      ".mt-chip:focus-visible{outline:3px solid var(--accent);outline-offset:2px}" +
+      ".mt-chip[aria-pressed=true]{border-color:var(--accent);background:linear-gradient(165deg,var(--ok-bg,rgba(20,104,74,.12)),transparent 75%),var(--field);box-shadow:0 14px 26px -16px var(--accent)}" +
+      ".mt-ic{width:46px;height:46px;border-radius:15px;display:grid;place-items:center;background:var(--chip,rgba(0,0,0,.05));color:var(--muted);transition:background .25s,color .25s,transform .25s}" +
+      ".mt-chip[aria-pressed=true] .mt-ic{background:var(--btn-grad);color:var(--on-accent);transform:scale(1.06)}" +
+      ".mt-ic svg{width:23px;height:23px}" +
+      ".mt-t{font-weight:800;font-size:.95rem;line-height:1.5}.mt-s{font-size:.75rem;color:var(--muted);line-height:1.6}" +
+      ".mt-ck{position:absolute;top:8px;inset-inline-start:8px;width:20px;height:20px;border-radius:50%;border:1.5px solid var(--line-2);display:grid;place-items:center;color:transparent;transition:background .25s,border-color .25s,color .25s,transform .25s;transform:scale(.9)}" +
+      ".mt-chip[aria-pressed=true] .mt-ck{background:var(--accent);border-color:var(--accent);color:var(--on-accent);transform:scale(1)}" +
+      ".mt-ck svg{width:12px;height:12px}" +
+      ".mt-hint{margin:10px 2px 0;font-size:.86rem;color:var(--muted);min-height:1.6em;transition:color .2s}.mt-hint.bad{color:var(--bad);font-weight:700}" +
+      ".mt-chip.shake{animation:mtShake .4s}@keyframes mtShake{0%,100%{transform:translateX(0)}20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}" +
+      "@media (prefers-reduced-motion:reduce){.mt-chip,.mt-ic,.mt-ck{transition:none}.mt-chip.shake{animation:none}}" +
+      "@media (max-width:380px){.mt-chip{flex-direction:row;justify-content:flex-start;text-align:start;padding:12px 14px 12px 44px;gap:12px}.mt-grid{grid-template-columns:1fr}.mt-t{flex:none}.mt-s{flex:1}.mt-ck{top:50%;margin-top:-10px;inset-inline-start:auto;inset-inline-end:12px}}" +
+      ".es-auto .es-a{opacity:.92}.es-autolbl{font-size:.82rem;font-weight:700;color:var(--muted);margin-top:6px}.es-autolbl.r-ok{color:var(--ok)}.es-autolbl.r-bad{color:var(--bad)}" +
+      ".es-q.es-auto.r-ok{border-inline-start:3px solid var(--ok)}.es-q.es-auto.r-bad{border-inline-start:3px solid var(--bad)}" +
       ".es-note[hidden]{display:none}.es-note{margin:12px 0;border-inline-start:5px solid var(--accent);padding:12px 16px;line-height:2}" +
       ".es-ans{display:block;width:100%;min-height:124px;margin-top:10px;overflow:hidden;resize:none;line-height:2}" +
       ".es-st-h{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}" +
@@ -1689,9 +1715,9 @@
     tkSync(true);
     const pf = GEN.prefill;
     GEN.prefill = null;
-    const st = { mode: "mixed", level: "medium", count: 10 };
+    const st = { types: new Set(["mcq"]), level: "medium", count: 10 };
     if (pf) {
-      if (pf.mode === "tf" || pf.mode === "mcq" || pf.mode === "mixed" || pf.mode === "essay") st.mode = pf.mode;
+      if (AI_MODE_TYPES[pf.mode]) st.types = new Set(AI_MODE_TYPES[pf.mode]);
       if (pf.level === "easy" || pf.level === "medium" || pf.level === "hard") st.level = pf.level;
       if (pf.count >= 1 && pf.count <= 30) st.count = Math.floor(pf.count);
     }
@@ -1713,8 +1739,11 @@
       '<div class="tk-strip">' + COIN + '<span class="tk-strip-t">موجودی شما: <b data-tk>' + tkTxt() + '</b> پولک</span><a class="tk-strip-a" href="/tokens">خرید پولک</a></div>' +
       '<label for="topic">موضوع آزمون</label><input id="topic" type="text" maxlength="300" placeholder="مثلاً: تاریخ ایران در دوره‌ی صفوی" autocomplete="off">' +
       pick.html() +
-      '<label>مدل سؤال‌ها</label>' + seg("mode", [["tf", "درست / نادرست"], ["mcq", "تستی"], ["mixed", "مخلوط"], ["essay", "تشریحی"]]) +
-      '<div class="card es-note" id="esAiNote" role="note"' + (st.mode === "essay" ? "" : " hidden") + '><b>سؤال‌های تشریحی خودکار تصحیح نمی‌شوند.</b> هوش مصنوعی فقط سؤال‌ها را می‌نویسد و جوابی برایشان تعیین نمی‌کند. وقتی کسی آزمون را تمام کند به‌جای نمره می‌بیند «آزمون شما فرستاده شد»؛ شما (سازنده‌ی آزمون) پاسخ‌ها را می‌خوانید و خودتان با ✓ یا ✗ تصحیح می‌کنید، و بعد از تصحیح برای شرکت‌کننده اعلان می‌آید.</div>' +
+      '<label id="mtL">نوع سؤال‌ها</label>' +
+      '<div class="mt-grid" id="mtGrid" role="group" aria-labelledby="mtL">' +
+      AI_TYPES.map((t) => '<button type="button" class="mt-chip" data-v="' + t[0] + '" aria-pressed="' + String(st.types.has(t[0])) + '"><span class="mt-ck" aria-hidden="true">' + ICONS.tick + '</span><span class="mt-ic" aria-hidden="true">' + ICONS[t[3]] + '</span><span class="mt-t">' + t[1] + '</span><span class="mt-s">' + t[2] + "</span></button>").join("") + "</div>" +
+      '<p class="mt-hint" id="mtHint" role="status" aria-live="polite"></p>' +
+      '<div class="card es-note" id="esAiNote" role="note"' + (st.types.has("essay") ? "" : " hidden") + '><b>تشریحی‌ها خودکار تصحیح نمی‌شوند.</b> خودتان با ✓ و ✗ تصحیح می‌کنید و شرکت‌کننده با اعلان باخبر می‌شود.<span id="esAiMore"></span></div>' +
       '<label>درجه‌ی سختی</label>' + seg("level", [["easy", "آسان"], ["medium", "متوسط"], ["hard", "سخت"]]) +
       '<label for="count">تعداد سؤال</label><div class="stepper"><button type="button" id="cm" aria-label="کمتر">−</button><input id="count" type="text" inputmode="numeric" value="' + faNum(st.count) + '" aria-label="تعداد سؤال"><button type="button" id="cp" aria-label="بیشتر">+</button><span class="hint">از ۱ تا ۳۰</span></div>' +
       durHtml(["none", "auto", "set"], "none", 15) +
@@ -1739,9 +1768,39 @@
         if (!b || busy) return;
         st[g.dataset.seg] = b.dataset.v;
         g.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-        if (g.dataset.seg === "mode") { const n = document.getElementById("esAiNote"); if (n) n.hidden = st.mode !== "essay"; }
       });
     });
+    /* سه نوع سؤال: هر کدام جدا روشن/خاموش می‌شود؛ دست‌کم یکی باید روشن بماند */
+    const mtSync = (warn) => {
+      const grid = document.getElementById("mtGrid");
+      if (!grid) return;
+      grid.querySelectorAll(".mt-chip").forEach((b) => b.setAttribute("aria-pressed", String(st.types.has(b.dataset.v))));
+      const names = AI_TYPES.filter((t) => st.types.has(t[0])).map((t) => t[1]);
+      const hint = document.getElementById("mtHint");
+      hint.classList.toggle("bad", !!warn);
+      hint.textContent = warn ? "دست‌کم یک نوع سؤال باید انتخاب شود." : names.length > 1 ? "آزمون ترکیبی: " + names.join(" + ") : "برای ساخت آزمون ترکیبی، چند نوع را با هم انتخاب کنید.";
+      const note = document.getElementById("esAiNote");
+      if (note) {
+        note.hidden = !st.types.has("essay");
+        const more = document.getElementById("esAiMore");
+        if (more) more.textContent = st.types.size > 1 ? " بقیه‌ی سؤال‌ها همان لحظه تصحیح می‌شود." : "";
+      }
+    };
+    $("mtGrid").addEventListener("click", (e) => {
+      const b = e.target.closest(".mt-chip");
+      if (!b || busy) return;
+      const v = b.dataset.v;
+      if (st.types.has(v)) {
+        if (st.types.size === 1) {
+          b.classList.remove("shake"); void b.offsetWidth; b.classList.add("shake");
+          mtSync(true);
+          return;
+        }
+        st.types.delete(v);
+      } else st.types.add(v);
+      mtSync(false);
+    });
+    mtSync(false);
 
     /* هزینه‌ی همین آزمون به پولک: همیشه روی صفحه و روی دکمه دیده می‌شود */
     const cost = $("tkCost"), goCost = $("goCost");
@@ -1783,7 +1842,7 @@
       const need = st.count * pick.price();
       if (tk.bal != null && tk.bal < need) return fail("پولک شما کافی نیست؛ موجودی شما " + faNum(tk.bal) + " پولک است و این آزمون " + faNum(need) + " پولک می‌خواهد. تعداد سؤال را کمتر کنید، مدل ارزان‌تر بردارید یا پولک بخرید.", buyLink);
       const wantDur = durCtl.mode();
-      const params = { mode: st.mode, level: st.level, count: st.count, topic: t, ai: pick.id(), dur_mode: wantDur, dur_min: wantDur === "set" ? okDur(durCtl.min()) : null, group: createGroup || null };
+      const params = { mode: aiModeOf(st.types), level: st.level, count: st.count, topic: t, ai: pick.id(), dur_mode: wantDur, dur_min: wantDur === "set" ? okDur(durCtl.min()) : null, group: createGroup || null };
       const sig = JSON.stringify(params);
       if (!idem || idem.sig !== sig) idem = { sig: sig, key: genKey() };
       lockUi(true);
@@ -3312,7 +3371,7 @@
     if (!again) {
       const known = quiz.questions.length > 0;
       const resume = known && quiz.remaining != null;
-      if (!resume && (!known || quiz.questions.every((q) => q && q.type === "essay"))) {
+      if (!resume && (!known || quiz.questions.some((q) => q && q.type === "essay"))) {
         let mine = null;
         try { mine = await rpc("essay_mine", { p_id: id, p_token: tokenOf() }); } catch (e) { mine = null; }
         if (token !== routeToken) return;
@@ -3342,7 +3401,7 @@
       '<h1 class="nm-h">آزمون شما فرستاده شد</h1>' +
       '<div class="nm-orn" aria-hidden="true"><i></i><b></b><i></i></div>' +
       '<p class="nm-p q">پاسخ‌های شما برای سازنده‌ی آزمون ارسال شد.</p>' +
-      '<p class="nm-p">این آزمون خودکار تصحیح نمی‌شود. وقتی سازنده‌ی آزمون آن را تصحیح کند، در همین سایت به شما خبر می‌دهیم و نتیجه را همین‌جا می‌بینید.</p>' +
+      '<p class="nm-p">' + (quiz.questions.some((q) => q && q.type !== "essay") ? "سؤال‌های تشریحی را سازنده‌ی آزمون تصحیح می‌کند؛ وقتی تصحیح شد در همین سایت به شما خبر می‌دهیم. نتیجه‌ی بخش تستی و درست/نادرست را همین الان در وضعیت آزمون می‌بینید." : "این آزمون خودکار تصحیح نمی‌شود. وقتی سازنده‌ی آزمون آن را تصحیح کند، در همین سایت به شما خبر می‌دهیم و نتیجه را همین‌جا می‌بینید.") + "</p>" +
       '<div class="actions"><button class="btn" type="button" id="esSt">دیدن وضعیت آزمون</button><a class="btn ghost" href="/">صفحه‌ی اصلی</a></div></div>';
     document.getElementById("esSt").addEventListener("click", () => { viewTake(quiz.id, token); window.scrollTo(0, 0); });
   }
@@ -3353,25 +3412,43 @@
     window.scrollTo(0, 0);
     const qs = Array.isArray(mine.questions) ? mine.questions : [];
     const subs = mine.submissions;
+    const isE = (q) => !q || !q.type || q.type === "essay";   /* سرور قدیمی نوع سؤال را نمی‌فرستد: همه تشریحی */
+    const hasAuto = qs.some((q) => !isE(q));
     const card = (s, k) => {
       const mk = Array.isArray(s.marks) ? s.marks : [];
+      const au = Array.isArray(s.auto) ? s.auto : [];
       const done = !!s.graded_at && mk.length === qs.length;
       const ans = Array.isArray(s.answers) ? s.answers : [];
-      const okN = mk.filter((m) => m === true).length;
+      const mOf = (i) => (isE(qs[i]) ? (done ? mk[i] : null) : au[i] === true || au[i] === false ? au[i] : null);
+      const okN = qs.reduce((a, q, i) => a + (mOf(i) === true ? 1 : 0), 0);
+      const autoTot = qs.filter((q) => !isE(q)).length;
+      const autoOk = qs.reduce((a, q, i) => a + (!isE(q) && au[i] === true ? 1 : 0), 0);
       return '<div class="card es-st"><div class="es-st-h"><span class="es-chip ' + (done ? "done" : "pend") + '">' + (done ? ICONS.tick + " تصحیح شد" : "در انتظار تصحیح") + '</span><span class="hint">' +
         (subs.length > 1 ? "ارسال " + faNum(subs.length - k) + " · " : "") + esc(faWhen(s.created_at)) + "</span></div>" +
-        (done ? '<p class="es-sum"><b>' + faNum(okN) + " از " + faNum(qs.length) + "</b> پاسخ شما درست تشخیص داده شد.</p>" : '<p class="hint">سازنده‌ی آزمون هنوز آن را تصحیح نکرده است؛ بعد از تصحیح، در همین سایت اعلان می‌گیرید.</p>') +
+        (done
+          ? '<p class="es-sum"><b>' + faNum(okN) + " از " + faNum(qs.length) + "</b> " + (hasAuto ? "نمره‌ی نهایی شما." : "پاسخ شما درست تشخیص داده شد.") + "</p>"
+          : hasAuto
+            ? '<p class="es-sum">بخش تستی و درست/نادرست: <b>' + faNum(autoOk) + " از " + faNum(autoTot) + '</b> درست.</p><p class="hint">سؤال‌های تشریحی هنوز تصحیح نشده است؛ بعد از تصحیح سازنده، در همین سایت اعلان می‌گیرید.</p>'
+            : '<p class="hint">سازنده‌ی آزمون هنوز آن را تصحیح نکرده است؛ بعد از تصحیح، در همین سایت اعلان می‌گیرید.</p>') +
         qs.map((q, i) => {
-          const a = String(ans[i] == null ? "" : ans[i]);
-          const m = done ? mk[i] : null;
+          const m = mOf(i);
+          let body;
+          if (isE(q)) {
+            const a = String(ans[i] == null ? "" : ans[i]);
+            body = '<div class="es-a" dir="auto">' + (a.trim() ? esc(a) : '<i class="hint">پاسخی نوشته نشده</i>') + "</div>";
+          } else {
+            const opts = Array.isArray(q.options) ? q.options : [];
+            const has = Number.isInteger(ans[i]) && ans[i] >= 0 && ans[i] < opts.length;
+            body = '<div class="es-a" dir="auto">' + (has ? esc(opts[ans[i]]) : '<i class="hint">پاسخی داده نشده</i>') + "</div>";
+          }
           return '<div class="dq ' + (m === true ? "r-ok" : m === false ? "r-bad" : "") + '"><div class="dq-top"><span class="dq-n">' + faNum(i + 1) + '</span><span class="dq-t">' + esc(q.text) + "</span>" +
-            (m === true ? '<span class="dq-s r-ok">✓ درست</span>' : m === false ? '<span class="dq-s r-bad">✗ نادرست</span>' : "") + '</div><div class="es-a" dir="auto">' + (a.trim() ? esc(a) : '<i class="hint">پاسخی نوشته نشده</i>') + "</div></div>";
+            (m === true ? '<span class="dq-s r-ok">✓ درست</span>' : m === false ? '<span class="dq-s r-bad">✗ نادرست</span>' : "") + "</div>" + body + "</div>";
         }).join("") + "</div>";
     };
     app.innerHTML =
       "<h1>" + esc(quiz.title) + "</h1>" +
       (quiz.group_name ? groupChip(quiz.group_name) : "") +
-      '<p class="muted">این آزمون تشریحی است و خودکار تصحیح نمی‌شود؛ سازنده‌ی آزمون آن را تصحیح می‌کند.</p>' +
+      '<p class="muted">' + (hasAuto ? "سؤال‌های تشریحی این آزمون را سازنده‌ی آزمون تصحیح می‌کند." : "این آزمون تشریحی است و خودکار تصحیح نمی‌شود؛ سازنده‌ی آزمون آن را تصحیح می‌کند.") + "</p>" +
       subs.slice(0, 20).map(card).join("") +
       '<div class="actions">' + (canAgain ? '<button class="btn" type="button" id="esAgain">شرکت دوباره</button>' : "") + '<a class="btn ghost" href="/">صفحه‌ی اصلی</a></div>';
     renderMath(app);
@@ -3380,7 +3457,7 @@
   }
 
   /* صفحه‌ی مدیریت: بخش تصحیح. ctx = { id, secret, qs, es } */
-  function esShell(es) {
+  function esShell(es, qs) {
     if (!es || es.error || !Array.isArray(es.submissions)) {
       return '<div class="card"><h2>تصحیح آزمون</h2><div class="err" role="alert">پاسخ‌ها بارگذاری نشد' + (es && es.error ? ": " + esc(es.error) : "") + '.</div><button class="btn ghost small" type="button" id="refresh">تلاش دوباره</button></div>';
     }
@@ -3391,7 +3468,7 @@
       '<div class="stat"><b id="esG">' + faNum(g) + "</b><span>تصحیح‌شده</span></div></div>" +
       '<div class="card"><h2>تصحیح آزمون</h2>' +
       (subs.length
-        ? '<p class="hint">پاسخ هر نفر را بخوانید و زیر هر پاسخ ✓ (درست) یا ✗ (نادرست) را بزنید. با «ثبت تصحیح»، برای همان شرکت‌کننده اعلان «آزمون شما تصحیح شد» می‌رود.</p><div id="esList"></div>'
+        ? '<p class="hint">پاسخ هر نفر را بخوانید و زیر هر پاسخ تشریحی ✓ (درست) یا ✗ (نادرست) را بزنید.' + (Array.isArray(qs) && qs.some((q) => q && q.type !== "essay") ? " سؤال‌های تستی و درست/نادرست خودکار تصحیح شده‌اند." : "") + " با «ثبت تصحیح»، برای همان شرکت‌کننده اعلان «آزمون شما تصحیح شد» می‌رود.</p>" + '<div id="esList"></div>'
         : '<p class="muted">هنوز کسی در آزمون شرکت نکرده است. وقتی کسی پاسخ بدهد، همین‌جا پاسخ‌هایش را می‌بینید و تصحیح می‌کنید.</p>') +
       '<div class="actions"><button class="btn ghost small" type="button" id="refresh">به‌روزرسانی</button></div></div>';
   }
@@ -3399,8 +3476,10 @@
     const list = box.querySelector("#esList");
     if (!list || !c.es || !Array.isArray(c.es.submissions)) return;
     const qs = c.qs, nq = qs.length, subs = c.es.submissions;
+    const isEsQ = (i) => !qs[i] || qs[i].type === "essay";
+    const ne = qs.filter((q, i) => isEsQ(i)).length;   /* فقط سؤال‌های تشریحی نشانه می‌خورند */
     const dkey = (sid) => "esDraft:" + sid;
-    const readDraft = (sid) => { try { const v = JSON.parse(sessionStorage.getItem(dkey(sid)) || "null"); return Array.isArray(v) && v.length === nq ? v : null; } catch (e) { return null; } };
+    const readDraft = (sid) => { try { const v = JSON.parse(sessionStorage.getItem(dkey(sid)) || "null"); return Array.isArray(v) && v.length === nq ? v.map((m, i) => (isEsQ(i) && (m === true || m === false) ? m : null)) : null; } catch (e) { return null; } };
     const writeDraft = (sid, m) => { try { sessionStorage.setItem(dkey(sid), JSON.stringify(m)); } catch (e) { /* بی‌اهمیت */ } };
     const dropDraft = (sid) => { try { sessionStorage.removeItem(dkey(sid)); } catch (e) { /* بی‌اهمیت */ } };
     const stats = () => {
@@ -3410,8 +3489,10 @@
     };
     subs.forEach((s, k) => {
       const ans = Array.isArray(s.answers) ? s.answers : [];
-      const saved = Array.isArray(s.marks) && s.marks.length === nq ? s.marks.map((m) => (m === true || m === false ? m : null)) : null;
+      const au = Array.isArray(s.auto) ? s.auto : [];
+      const saved = Array.isArray(s.marks) && s.marks.length === nq ? s.marks.map((m, i) => (isEsQ(i) && (m === true || m === false) ? m : null)) : null;
       const marks = (s.graded_at && saved) || readDraft(s.sid) || (saved ? saved.slice() : new Array(nq).fill(null));
+      /* نمره‌ی بخش خودکار در کارت */
       let base = s.graded_at && saved ? JSON.stringify(saved) : "";
       const wrap = el("div", { class: "es-sub" });
       const chip = el("span", { class: "es-chip" });
@@ -3425,6 +3506,19 @@
       body.hidden = true;
       const btns = [];
       qs.forEach((q, i) => {
+        if (!isEsQ(i)) {
+          /* تستی / درست‌نادرست: خودکار تصحیح شده؛ فقط نشان داده می‌شود */
+          const opts = Array.isArray(q.options) ? q.options : [];
+          const has = Number.isInteger(ans[i]) && ans[i] >= 0 && ans[i] < opts.length;
+          const r = au[i] === true ? "r-ok" : au[i] === false ? "r-bad" : "";
+          btns.push(null);
+          body.appendChild(el("div", { class: "es-q es-auto " + r }, [
+            el("div", { class: "es-qt", html: "<b>" + faNum(i + 1) + ".</b> " + esc(q.text) }),
+            has ? el("div", { class: "es-a", dir: "auto", text: opts[ans[i]] }) : el("div", { class: "es-a es-empty", text: "پاسخی داده نشده" }),
+            el("div", { class: "es-autolbl " + r, text: au[i] === true ? "✓ درست (خودکار)" : au[i] === false ? "✗ نادرست (خودکار)" : "خودکار" }),
+          ]));
+          return;
+        }
         const a = String(ans[i] == null ? "" : ans[i]);
         const ok = el("button", { class: "es-m ok", type: "button", "aria-pressed": "false", "aria-label": "پاسخ سؤال " + faNum(i + 1) + " درست است", html: ICONS.tick });
         const no = el("button", { class: "es-m no", type: "button", "aria-pressed": "false", "aria-label": "پاسخ سؤال " + faNum(i + 1) + " نادرست است", html: ICONS.cross });
@@ -3444,13 +3538,13 @@
       body.appendChild(el("div", { class: "es-foot" }, [cnt, msg, save]));
       let busy = false;
       function paint() {
-        const n = marks.filter((m) => m !== null).length;
-        btns.forEach((b, i) => { b[0].setAttribute("aria-pressed", String(marks[i] === true)); b[1].setAttribute("aria-pressed", String(marks[i] === false)); });
+        const n = marks.filter((m, i) => isEsQ(i) && m !== null).length;
+        btns.forEach((b, i) => { if (!b) return; b[0].setAttribute("aria-pressed", String(marks[i] === true)); b[1].setAttribute("aria-pressed", String(marks[i] === false)); });
         const done = !!s.graded_at;
         chip.className = "es-chip " + (done ? "done" : "pend");
         chip.innerHTML = done ? ICONS.tick + " تصحیح شد" : "در انتظار تصحیح";
-        const all = n === nq;
-        cnt.textContent = all ? "همه‌ی سؤال‌ها علامت خورد" : faNum(n) + " از " + faNum(nq) + " علامت زده شد";
+        const all = n === ne;
+        cnt.textContent = all ? "همه‌ی سؤال‌ها علامت خورد" : faNum(n) + " از " + faNum(ne) + " علامت زده شد";
         save.textContent = done ? "به‌روزرسانی تصحیح" : "ثبت تصحیح";
         save.disabled = busy || !all || (done && JSON.stringify(marks) === base);
       }
@@ -3552,14 +3646,15 @@
   function takeRun(quiz, id, token, dur) {
     const qs = quiz.questions.map((q) => ({ type: typeOf(q.type), text: String(q.text == null ? "" : q.text), options: Array.isArray(q.options) ? q.options.map(String) : [] }));
     const n = qs.length;
-    const essay = n > 0 && qs.every((q) => q.type === "essay");
-    const answers = new Array(n).fill(essay ? "" : null);
-    const isAns = (a) => (essay ? String(a == null ? "" : a).trim() !== "" : a !== null);
+    const essay = qs.some((q) => q.type === "essay");   /* آزمونی که دست‌کم یک سؤال تشریحی دارد (ممکن است با تستی و درست/نادرست ترکیب شده باشد) */
+    const allEssay = n > 0 && qs.every((q) => q.type === "essay");
+    const answers = qs.map((q) => (q.type === "essay" ? "" : null));
+    const isAnsAt = (i) => (qs[i].type === "essay" ? String(answers[i] == null ? "" : answers[i]).trim() !== "" : answers[i] !== null);
     const lastName = store.get("lastName", "");
 
     const qHtml = (q, i) => {
       const head = '<legend class="badge">سؤال ' + faNum(i + 1) + " از " + faNum(n) + "</legend>";
-      if (essay) {
+      if (q.type === "essay") {
         return head + "<h2>" + esc(q.text) + '</h2><textarea class="es-ans" name="q' + i + '" rows="4" maxlength="' + LIMITS.essayAns + '" placeholder="پاسخ خود را اینجا بنویسید…" aria-label="پاسخ سؤال ' + faNum(i + 1) + '"></textarea>';
       }
       if (q.type === "tf") {
@@ -3576,7 +3671,7 @@
       "<h1>" + esc(quiz.title) + "</h1>" +
       (quiz.group_name ? groupChip(quiz.group_name) : "") +
       (quiz.description ? '<p class="muted">' + esc(quiz.description) + "</p>" : "") +
-      (essay ? '<div class="card es-note" role="note"><b>این آزمون تشریحی است.</b> پاسخ‌ها را بنویسید؛ نمره‌ی خودکار داده نمی‌شود و سازنده‌ی آزمون خودش آن را تصحیح می‌کند.</div>' : "") +
+      (essay ? '<div class="card es-note" role="note"><b>' + (allEssay ? "این آزمون تشریحی است." : "این آزمون سؤال تشریحی دارد.") + "</b> " + (allEssay ? "پاسخ‌ها را بنویسید؛ نمره‌ی خودکار داده نمی‌شود و سازنده‌ی آزمون خودش آن را تصحیح می‌کند." : "سؤال‌های تشریحی را سازنده‌ی آزمون تصحیح می‌کند؛ بقیه‌ی سؤال‌ها همان لحظه تصحیح می‌شود.") + "</div>" : "") +
       '<div class="ap"><div class="ap-top"><span id="apTxt" role="status" aria-live="polite"></span>' +
       (dur ? '<span class="ap-time" id="tm" role="timer" aria-label="زمان باقی‌مانده">' + ICONS.clock + '<span id="tmTxt"></span></span>' : "") + '</div><div class="ap-bar"><i id="apBar"></i></div>' +
       (dur ? '<div class="ap-bar ap-tbar" aria-hidden="true"><i id="tmBar"></i></div><span class="sr-only" id="tmSr" role="status" aria-live="polite"></span>' : "") + "</div>" +
@@ -3611,7 +3706,7 @@
     window.addEventListener("authchange", onAuth);
 
     const updateProgress = () => {
-      const done = answers.filter(isAns).length;
+      const done = answers.filter((a, i) => isAnsAt(i)).length;
       document.getElementById("apTxt").textContent = faNum(done) + " از " + faNum(n) + " سؤال پاسخ داده شده";
       document.getElementById("apBar").style.setProperty("--v", n ? done / n : 0);
     };
@@ -3622,7 +3717,7 @@
     try {
       const d = JSON.parse(sessionStorage.getItem(DKEY) || "null");
       if (d && d.n === n && Array.isArray(d.a)) d.a.forEach((v, i) => {
-        if (essay) {
+        if (qs[i] && qs[i].type === "essay") {
           const ta = typeof v === "string" && v ? form.querySelector('textarea[name="q' + i + '"]') : null;
           if (ta) { ta.value = v.slice(0, LIMITS.essayAns); answers[i] = ta.value; grow(ta); }
           return;
@@ -3678,7 +3773,7 @@
       }
       nameEl.classList.remove("bad");
       const left = [];
-      answers.forEach((a, i) => { if (!isAns(a)) left.push(i); });
+      answers.forEach((a, i) => { if (!isAnsAt(i)) left.push(i); });
       form.querySelectorAll(".unanswered").forEach((c) => c.classList.remove("unanswered"));
       if (essay && !over && left.length === n) { fail("حداقل به یک سؤال پاسخ بدهید."); return; }
       if (left.length && !skipOk && !over) {
@@ -3795,7 +3890,8 @@
     const take = baseUrl() + "/q/" + id;
     const subs = Array.isArray(d.submissions) ? d.submissions : [];
     const qs = Array.isArray(d.questions) ? d.questions : [];
-    const isEssay = qs.length > 0 && qs.every((q) => q && q.type === "essay");
+    const isEssay = hasEssayQ(qs);                      /* دست‌کم یک سؤال تشریحی (خالص یا ترکیبی) */
+    const hybrid = isEssay && qs.some((q) => q && q.type !== "essay");
     const ratio = (s) => (s.total ? s.score / s.total : 0);
     const avg = subs.length ? subs.reduce((a, s) => a + ratio(s), 0) / subs.length : 0;
     const best = subs.length ? Math.max.apply(null, subs.map(ratio)) : 0;
@@ -3836,7 +3932,7 @@
       "<h1>" + esc(d.title) + "</h1>" +
       (d.group_name ? groupChip(d.group_name) + '<p class="hint" style="margin-top:-6px">این آزمون فقط برای اعضای گروه باز می‌شود.</p>' : "") +
       (okDur(d.duration) ? '<p class="dur-badge"><span class="badge">زمان آزمون: ' + fmtDur(d.duration) + "</span></p>" : "") +
-      (isNew ? '<div class="card created"><strong>آزمون ساخته شد 🎉</strong><div class="hint">' + (isEssay ? "این آزمون خودکار تصحیح نمی‌شود؛ پاسخ شرکت‌کننده‌ها را پایین همین صفحه می‌بینید و خودتان تصحیح می‌کنید. اگر سؤالی اشتباه است، با دکمه‌ی «ویرایش آزمون» اصلاحش کنید." : "اگر سؤالی یا پاسخ درستی اشتباه است، با دکمه‌ی «ویرایش آزمون» در همین صفحه اصلاحش کنید.") + '</div>' + tkNote + "</div>" : "") +
+      (isNew ? '<div class="card created"><strong>آزمون ساخته شد 🎉</strong><div class="hint">' + (isEssay ? (hybrid ? "سؤال‌های تستی و درست/نادرست خودکار تصحیح می‌شوند؛ سؤال‌های تشریحی را پایین همین صفحه خودتان تصحیح می‌کنید." : "این آزمون خودکار تصحیح نمی‌شود؛ پاسخ شرکت‌کننده‌ها را پایین همین صفحه می‌بینید و خودتان تصحیح می‌کنید.") + " اگر سؤالی اشتباه است، با دکمه‌ی «ویرایش آزمون» اصلاحش کنید." : "اگر سؤالی یا پاسخ درستی اشتباه است، با دکمه‌ی «ویرایش آزمون» در همین صفحه اصلاحش کنید.") + '</div>' + tkNote + "</div>" : "") +
       (flags.updated ? '<div class="card created"><strong>تغییرات ذخیره شد ✅</strong>' + (flags.cleared ? '<div class="hint">' + faNum(flags.cleared) + " نتیجه‌ی قبلی پاک شد.</div>" : "") + "</div>" : "") +
       '<div class="card"><h2>لینک آزمون</h2>' +
       '<div class="linkbox"><input id="l1" type="text" readonly value="' + esc(take) + '" aria-label="لینک آزمون"><button class="btn small" type="button" data-copy="#l1">کپی</button></div>' +
@@ -3848,7 +3944,7 @@
       (qs.length ? '<div class="card"><h2>دریافت آزمون برای چاپ</h2>' +
         '<div class="actions"><button class="btn small exp exp-w" type="button" id="expDocx">' + EXP_IC_W + '<span class="exp-t">فایل Word</span></button><button class="btn small exp exp-p" type="button" id="expPdf">' + EXP_IC_P + '<span class="exp-t">فایل PDF</span></button></div><p class="hint" id="expMsg" role="status" hidden></p></div>' : "") +
       filesCard +
-      (isEssay ? esShell(es) + '<div id="esRes"></div>' : "") +
+      (isEssay ? esShell(es, qs) + '<div id="esRes"></div>' : "") +
       (isEssay ? "" : '<div class="stats"><div class="stat"><b>' + faNum(subs.length) + "</b><span>شرکت‌کننده</span></div>" +
       '<div class="stat"><b>' + faNum(Math.round(avg * 100)) + "٪</b><span>میانگین</span></div>" +
       '<div class="stat"><b>' + faNum(Math.round(best * 100)) + "٪</b><span>بهترین نمره</span></div></div>" +
@@ -3867,6 +3963,16 @@
       const ans = Array.isArray(s.answers) ? s.answers : [];
       if (isEssay) {
         return qs.map((q, i) => {
+          if (q.type !== "essay") {
+            const opts = Array.isArray(q.options) ? q.options : [];
+            const has = Number.isInteger(ans[i]) && ans[i] >= 0 && ans[i] < opts.length;
+            const right = has && ans[i] === q.correct;
+            const st2 = !has ? ["r-skip", "بدون پاسخ"] : right ? ["r-ok", "درست"] : ["r-bad", "غلط"];
+            const row2 = (label, text, cls) => '<div class="dl ' + cls + '"><span class="dl-k">' + label + '</span><span class="dl-v">' + esc(text) + "</span></div>";
+            let b2 = row2("پاسخ شرکت‌کننده", has ? opts[ans[i]] : "پاسخی نداده", has ? (right ? "r-ok" : "r-bad") : "r-skip");
+            if (!right && opts[q.correct] != null) b2 += row2("پاسخ درست", opts[q.correct], "r-ok");
+            return '<div class="dq ' + st2[0] + '"><div class="dq-top"><span class="dq-n">' + faNum(i + 1) + '</span><span class="dq-t">' + esc(q.text) + '</span><span class="dq-s ' + st2[0] + '">' + st2[1] + "</span></div>" + b2 + "</div>";
+          }
           const t = ans[i] == null ? "" : String(ans[i]).trim();
           const mk = Array.isArray(s.marks) ? s.marks[i] : null;
           const state = mk === true ? ["r-ok", "درست"] : mk === false ? ["r-bad", "نادرست"] : ["r-skip", "تصحیح نشده"];
@@ -3954,8 +4060,12 @@
       const nq = qs.length;
       esRows = es.submissions.map((s) => {
         const marks = Array.isArray(s.marks) ? s.marks : [];
+        const au = Array.isArray(s.auto) ? s.auto : [];
         const done = !!s.graded_at;
-        return { name: s.name, answers: s.answers, marks: marks, pending: !done, score: marks.filter((m) => m === true).length, total: nq, created_at: s.created_at };
+        /* نمره = درست‌های خودکار (تستی/درست‌نادرست) + درست‌های تشریحی که سازنده ✓ زده */
+        const score = qs.reduce((a, q, i) => a + ((q.type === "essay" ? marks[i] : au[i]) === true ? 1 : 0), 0);
+        const autoOk = qs.reduce((a, q, i) => a + (q.type !== "essay" && au[i] === true ? 1 : 0), 0);
+        return { name: s.name, answers: s.answers, marks: marks, auto: au, pending: !done, score: score, autoOk: autoOk, total: nq, created_at: s.created_at };
       });
       const g = esRows.filter((r) => !r.pending);
       const rt = (r) => (r.total ? r.score / r.total : 0);
@@ -3963,26 +4073,28 @@
       const bestE = g.length ? Math.max.apply(null, g.map(rt)) : null;
       const pc = (v) => (v == null ? "—" : faNum(Math.round(v * 100)) + "٪");
       const qst = qs.map((q, i) => {
-        const ok = g.filter((r) => r.marks[i] === true).length;
-        const p = g.length ? Math.round((ok / g.length) * 100) : 0;
+        const isQE = q.type === "essay";
+        const src = isQE ? g : esRows;   /* تشریحی: فقط تصحیح‌شده‌ها؛ تستی/درست‌نادرست: همه‌ی شرکت‌کننده‌ها */
+        const ok = src.filter((r) => (isQE ? r.marks[i] : r.auto[i]) === true).length;
+        const p = src.length ? Math.round((ok / src.length) * 100) : 0;
         const txt = plainQ(String(q.text || ""));
         return '<div class="qstat"><div class="qs-top"><span class="qs-n">' + faNum(i + 1) + '</span><span class="qs-t">' + esc(txt.length > 90 ? txt.slice(0, 90) + "…" : txt) +
-          '</span><span class="badge">' + esc(QTYPES.essay.short) + '</span><span class="qs-p">' + faNum(p) + '٪</span></div><div class="bar" role="img" aria-label="' + faNum(p) + ' درصد درست"><i style="--w:' + (p / 100) + '"></i></div></div>';
+          '</span><span class="badge">' + esc(QTYPES[typeOf(q.type)].short) + '</span><span class="qs-p">' + faNum(p) + '٪</span></div><div class="bar" role="img" aria-label="' + faNum(p) + ' درصد درست"><i style="--w:' + (p / 100) + '"></i></div></div>';
       }).join("");
       box.innerHTML =
         '<div class="stats"><div class="stat"><b>' + faNum(esRows.length) + "</b><span>شرکت‌کننده</span></div>" +
         '<div class="stat"><b>' + pc(avgE) + "</b><span>میانگین</span></div>" +
         '<div class="stat"><b>' + pc(bestE) + "</b><span>بهترین نمره</span></div></div>" +
-        (esRows.length && esRows.length !== g.length ? '<p class="hint">میانگین، بهترین نمره و آمار سؤال‌ها فقط از پاسخ‌های تصحیح‌شده حساب می‌شود.</p>' : "") +
+        (esRows.length && esRows.length !== g.length ? '<p class="hint">میانگین و بهترین نمره فقط از پاسخ‌های تصحیح‌شده حساب می‌شود.</p>' : "") +
         '<div class="card"><h2>نتایج</h2>' +
         (esRows.length
           ? '<div style="overflow-x:auto"><table class="rtbl"><thead><tr><th>نام</th><th>نمره</th><th>زمان</th><th></th></tr></thead><tbody>' +
-            esRows.map((r, i) => '<tr class="srow"><td class="c-name">' + esc(r.name) + '</td><td class="c-score" data-l="نمره">' + (r.pending ? "در انتظار تصحیح" : faNum(r.score) + " از " + faNum(r.total)) + '</td><td class="c-time" data-l="زمان">' + esc(when(r.created_at)) +
+            esRows.map((r, i) => '<tr class="srow"><td class="c-name">' + esc(r.name) + '</td><td class="c-score" data-l="نمره">' + (r.pending ? "در انتظار تصحیح" + (hybrid ? ' <span class="hint">(تستی: ' + faNum(r.autoOk) + " از " + faNum(qs.filter((q) => q.type !== "essay").length) + ")</span>" : "") : faNum(r.score) + " از " + faNum(r.total)) + '</td><td class="c-time" data-l="زمان">' + esc(when(r.created_at)) +
               '</td><td class="det-cell"><button class="btn ghost small" type="button" data-esdet="' + i + '" aria-haspopup="dialog">مشاهده جزئیات</button></td></tr>').join("") +
             '</tbody></table></div><div class="actions"><button class="btn ghost small" type="button" id="esXlsx">دانلود اکسل</button></div>'
           : '<p class="muted">هنوز کسی شرکت نکرده است. لینک آزمون را برای دیگران بفرستید.</p>') +
         "</div>" +
-        (esRows.length && nq ? '<div class="card"><h2>آمار هر سؤال <span class="hint">(درصد پاسخ درست، از پاسخ‌های تصحیح‌شده)</span></h2>' + qst + "</div>" : "");
+        (esRows.length && nq ? '<div class="card"><h2>آمار هر سؤال <span class="hint">(درصد پاسخ درست' + (hybrid ? "؛ تشریحی‌ها از پاسخ‌های تصحیح‌شده" : "، از پاسخ‌های تصحیح‌شده") + ')</span></h2>' + qst + "</div>" : "");
       box.querySelectorAll("[data-esdet]").forEach((btn) => {
         btn.addEventListener("click", () => openDetails(esRows[Number(btn.getAttribute("data-esdet"))], btn));
       });
