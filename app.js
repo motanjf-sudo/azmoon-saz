@@ -3463,6 +3463,7 @@
           s.marks = marks.slice(); s.graded_at = new Date().toISOString(); base = JSON.stringify(marks); dropDraft(s.sid);
           msg.textContent = "ثبت شد ✓ شرکت‌کننده باخبر می‌شود";
           stats();
+          if (c.onChange) c.onChange();
         } catch (e) { msg.textContent = e.message || "ثبت نشد؛ دوباره تلاش کنید."; msg.classList.add("bad"); }
         busy = false; save.classList.remove("loading"); paint();
       });
@@ -3847,7 +3848,7 @@
       (qs.length ? '<div class="card"><h2>دریافت آزمون برای چاپ</h2>' +
         '<div class="actions"><button class="btn small exp exp-w" type="button" id="expDocx">' + EXP_IC_W + '<span class="exp-t">فایل Word</span></button><button class="btn small exp exp-p" type="button" id="expPdf">' + EXP_IC_P + '<span class="exp-t">فایل PDF</span></button></div><p class="hint" id="expMsg" role="status" hidden></p></div>' : "") +
       filesCard +
-      (isEssay ? esShell(es) : "") +
+      (isEssay ? esShell(es) + '<div id="esRes"></div>' : "") +
       (isEssay ? "" : '<div class="stats"><div class="stat"><b>' + faNum(subs.length) + "</b><span>شرکت‌کننده</span></div>" +
       '<div class="stat"><b>' + faNum(Math.round(avg * 100)) + "٪</b><span>میانگین</span></div>" +
       '<div class="stat"><b>' + faNum(Math.round(best * 100)) + "٪</b><span>بهترین نمره</span></div></div>" +
@@ -3864,6 +3865,15 @@
     /* جزئیات پاسخ هر شرکت‌کننده (فقط در سایت؛ در فایل اکسل نیست) */
     const detailHtml = (s) => {
       const ans = Array.isArray(s.answers) ? s.answers : [];
+      if (isEssay) {
+        return qs.map((q, i) => {
+          const t = ans[i] == null ? "" : String(ans[i]).trim();
+          const mk = Array.isArray(s.marks) ? s.marks[i] : null;
+          const state = mk === true ? ["r-ok", "درست"] : mk === false ? ["r-bad", "نادرست"] : ["r-skip", "تصحیح نشده"];
+          return '<div class="dq ' + state[0] + '"><div class="dq-top"><span class="dq-n">' + faNum(i + 1) + '</span><span class="dq-t">' + esc(q.text) + '</span><span class="dq-s ' + state[0] + '">' + state[1] + "</span></div>" +
+            '<div class="dl ' + (t ? "" : "r-skip") + '"><span class="dl-k">پاسخ شرکت‌کننده</span><span class="dl-v" style="white-space:pre-wrap">' + esc(t || "پاسخی نداده") + "</span></div></div>";
+        }).join("");
+      }
       return qs.map((q, i) => {
         const mine = ans[i];
         const opts = Array.isArray(q.options) ? q.options : [];
@@ -3881,7 +3891,7 @@
       if (closeModal) closeModal();
       const ov = document.createElement("div");
       ov.className = "modal";
-      ov.innerHTML = '<div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="mdT"><div class="modal-head"><h2 id="mdT">جزئیات پاسخ‌ها<span class="sub">' + esc(s.name) + " — " + faNum(s.score) + " از " + faNum(s.total) + '</span></h2><button class="btn ghost small" type="button" id="mdX">بستن</button></div><div class="modal-body">' + (qs.length ? detailHtml(s) : '<p class="muted">جزئیاتی موجود نیست.</p>') + "</div></div>";
+      ov.innerHTML = '<div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="mdT"><div class="modal-head"><h2 id="mdT">جزئیات پاسخ‌ها<span class="sub">' + esc(s.name) + " — " + (s.pending ? "در انتظار تصحیح" : faNum(s.score) + " از " + faNum(s.total)) + '</span></h2><button class="btn ghost small" type="button" id="mdX">بستن</button></div><div class="modal-body">' + (qs.length ? detailHtml(s) : '<p class="muted">جزئیاتی موجود نیست.</p>') + "</div></div>";
       document.body.appendChild(ov);
       const prevOverflow = document.body.style.overflow;
       document.body.style.overflow = "hidden";
@@ -3936,7 +3946,57 @@
       });
     });
     copyHandlers(app);
-    if (isEssay) esMount(app, { id: id, secret: secret, qs: qs, es: es });
+    /* آمار آزمون تشریحی (شرکت‌کننده، میانگین، بهترین نمره، جدول نتایج، آمار هر سؤال): فقط پاسخ‌های تصحیح‌شده در نمره و درصدها حساب می‌شوند */
+    let esRows = [];
+    const renderEsRes = () => {
+      const box = document.getElementById("esRes");
+      if (!box || !es || !Array.isArray(es.submissions)) return;
+      const nq = qs.length;
+      esRows = es.submissions.map((s) => {
+        const marks = Array.isArray(s.marks) ? s.marks : [];
+        const done = !!s.graded_at;
+        return { name: s.name, answers: s.answers, marks: marks, pending: !done, score: marks.filter((m) => m === true).length, total: nq, created_at: s.created_at };
+      });
+      const g = esRows.filter((r) => !r.pending);
+      const rt = (r) => (r.total ? r.score / r.total : 0);
+      const avgE = g.length ? g.reduce((a, r) => a + rt(r), 0) / g.length : null;
+      const bestE = g.length ? Math.max.apply(null, g.map(rt)) : null;
+      const pc = (v) => (v == null ? "—" : faNum(Math.round(v * 100)) + "٪");
+      const qst = qs.map((q, i) => {
+        const ok = g.filter((r) => r.marks[i] === true).length;
+        const p = g.length ? Math.round((ok / g.length) * 100) : 0;
+        const txt = plainQ(String(q.text || ""));
+        return '<div class="qstat"><div class="qs-top"><span class="qs-n">' + faNum(i + 1) + '</span><span class="qs-t">' + esc(txt.length > 90 ? txt.slice(0, 90) + "…" : txt) +
+          '</span><span class="badge">' + esc(QTYPES.essay.short) + '</span><span class="qs-p">' + faNum(p) + '٪</span></div><div class="bar" role="img" aria-label="' + faNum(p) + ' درصد درست"><i style="--w:' + (p / 100) + '"></i></div></div>';
+      }).join("");
+      box.innerHTML =
+        '<div class="stats"><div class="stat"><b>' + faNum(esRows.length) + "</b><span>شرکت‌کننده</span></div>" +
+        '<div class="stat"><b>' + pc(avgE) + "</b><span>میانگین</span></div>" +
+        '<div class="stat"><b>' + pc(bestE) + "</b><span>بهترین نمره</span></div></div>" +
+        (esRows.length && esRows.length !== g.length ? '<p class="hint">میانگین، بهترین نمره و آمار سؤال‌ها فقط از پاسخ‌های تصحیح‌شده حساب می‌شود.</p>' : "") +
+        '<div class="card"><h2>نتایج</h2>' +
+        (esRows.length
+          ? '<div style="overflow-x:auto"><table class="rtbl"><thead><tr><th>نام</th><th>نمره</th><th>زمان</th><th></th></tr></thead><tbody>' +
+            esRows.map((r, i) => '<tr class="srow"><td class="c-name">' + esc(r.name) + '</td><td class="c-score" data-l="نمره">' + (r.pending ? "در انتظار تصحیح" : faNum(r.score) + " از " + faNum(r.total)) + '</td><td class="c-time" data-l="زمان">' + esc(when(r.created_at)) +
+              '</td><td class="det-cell"><button class="btn ghost small" type="button" data-esdet="' + i + '" aria-haspopup="dialog">مشاهده جزئیات</button></td></tr>').join("") +
+            '</tbody></table></div><div class="actions"><button class="btn ghost small" type="button" id="esXlsx">دانلود اکسل</button></div>'
+          : '<p class="muted">هنوز کسی شرکت نکرده است. لینک آزمون را برای دیگران بفرستید.</p>') +
+        "</div>" +
+        (esRows.length && nq ? '<div class="card"><h2>آمار هر سؤال <span class="hint">(درصد پاسخ درست، از پاسخ‌های تصحیح‌شده)</span></h2>' + qst + "</div>" : "");
+      box.querySelectorAll("[data-esdet]").forEach((btn) => {
+        btn.addEventListener("click", () => openDetails(esRows[Number(btn.getAttribute("data-esdet"))], btn));
+      });
+      const xb = box.querySelector("#esXlsx");
+      if (xb) xb.addEventListener("click", () => {
+        const rows = [["نام", "نمره", "از", "وضعیت", "زمان"]].concat(esRows.map((r) => [r.name, r.pending ? "" : r.score, r.total, r.pending ? "در انتظار تصحیح" : "تصحیح شده", r.created_at]));
+        const blob = new Blob([makeXlsx(rows)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob); a.download = "results-" + id + ".xlsx";
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      });
+    };
+    if (isEssay) { esMount(app, { id: id, secret: secret, qs: qs, es: es, onChange: renderEsRes }); renderEsRes(); }
     renderMath(app);
     document.getElementById("refresh").addEventListener("click", () => viewManage(id, secret, false, token));
     const share = document.getElementById("shareBtn");
