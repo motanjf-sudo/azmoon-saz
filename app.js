@@ -12,23 +12,24 @@
   const cfg = window.AZMOON_CONFIG || {};
   const app = document.getElementById("app");
   const BASE_TITLE = "پازمونک";
-  const LIMITS = { title: 200, desc: 2000, text: 500, opt: 300, questions: 100, minOpts: 2, maxOpts: 8 };
+  const LIMITS = { title: 200, desc: 2000, text: 500, opt: 300, questions: 100, minOpts: 2, maxOpts: 8, essayText: 1500, essayAns: 8000 };
 
   /* نوع سؤال‌ها (فیلد type هر سؤال که به سرور می‌رود) */
   const QTYPES = {
     mcq: { short: "تستی" },
     tf: { short: "درست/نادرست" },
+    essay: { short: "تشریحی" },
   };
 
   /* مدل‌های آزمون در صفحه‌ی انتخاب. هر مدل فقط نوع سؤال‌های خودش را می‌پذیرد.
-     essay هنوز فعال نیست و فقط با برچسب «به‌زودی» نمایش داده می‌شود. */
+     essay آزمون تشریحی است (تصحیح دستی توسط سازنده). */
   const MODES = {
     tf: { label: "درست / نادرست", desc: "یک جمله می‌نویسید و مشخص می‌کنید درست است یا نادرست.", icon: "check", types: ["tf"] },
     mcq: { label: "تستی", desc: "چندگزینه‌ای؛ هر چند گزینه که بخواهید (۲ تا ۸) و یک پاسخ درست.", icon: "list", types: ["mcq"] },
-    essay: { label: "تشریحی", desc: "پاسخ‌های نوشتاری و باز.", icon: "pen", soon: true },
+    essay: { label: "تشریحی", desc: "پاسخ‌ها نوشتاری است و خودکار تصحیح نمی‌شود؛ خودتان با ✓ یا ✗ تصحیح می‌کنید.", icon: "pen", types: ["essay"] },
     mixed: { label: "مخلوط", desc: "ترکیبی از سؤال‌های تستی و درست/نادرست در یک آزمون.", icon: "mix", types: ["mcq", "tf"] },
   };
-  const ACTIVE_MODES = ["tf", "mcq", "mixed"];
+  const ACTIVE_MODES = ["tf", "mcq", "essay", "mixed"];
 
   /* بزرگ‌شدن خودکار کادرهای چندخطی (متن طولانی و فرمول در موبایل بریده نشود) */
   function grow(t) {
@@ -67,7 +68,7 @@
   const FA = "۰۱۲۳۴۵۶۷۸۹";
   const faNum = (n) => String(n).replace(/\d/g, (d) => FA[d]);
   /* هر نوع ناشناخته (مثلاً آزمون‌های قدیمی) چندگزینه‌ای حساب می‌شود */
-  const typeOf = (t) => (t === "tf" ? "tf" : "mcq");
+  const typeOf = (t) => (t === "tf" ? "tf" : t === "essay" ? "essay" : "mcq");
 
   function randomSecret() {
     const a = new Uint8Array(24);
@@ -516,6 +517,34 @@
       ".btn.exp-p{background:linear-gradient(135deg,#F6652F 0%,#E8452A 52%,#D4261C 100%);box-shadow:0 12px 24px -12px rgba(224,64,38,.75),inset 0 1px 0 rgba(255,255,255,.28)}" +
       ".btn.exp-w:hover{box-shadow:0 16px 30px -12px rgba(24,90,189,.85),inset 0 1px 0 rgba(255,255,255,.3)}" +
       ".btn.exp-p:hover{box-shadow:0 16px 30px -12px rgba(224,64,38,.85),inset 0 1px 0 rgba(255,255,255,.3)}" +
+      ".es-note{margin:12px 0;border-inline-start:5px solid var(--accent);padding:12px 16px;line-height:2}" +
+      ".es-ans{display:block;width:100%;min-height:124px;margin-top:10px;overflow:hidden;resize:none;line-height:2}" +
+      ".es-st-h{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}" +
+      ".es-chip{display:inline-flex;align-items:center;gap:6px;flex:none;padding:3px 12px;border-radius:999px;font-size:.82rem;font-weight:800;white-space:nowrap}" +
+      ".es-chip svg{width:14px;height:14px}" +
+      ".es-chip.pend{background:var(--field);color:var(--muted);border:1px solid var(--line-2)}" +
+      ".es-chip.done{background:var(--ok-bg,#dcfce7);color:var(--ok,#15803d);border:1px solid var(--ok,#15803d)}" +
+      ".es-sum{font-weight:700;margin:6px 0 12px}" +
+      ".es-st .dq{margin-top:10px}" +
+      ".es-a{white-space:pre-wrap;line-height:2;padding:8px 12px;border-radius:10px;background:var(--field);margin-top:6px;overflow-wrap:anywhere}" +
+      ".es-empty{color:var(--muted);font-style:italic}" +
+      ".es-sub{border:1px solid var(--line-2);border-radius:14px;margin:10px 0;overflow:hidden}" +
+      ".es-sub-h{display:flex;align-items:center;gap:10px;width:100%;padding:12px 14px;background:transparent;border:0;color:inherit;font:inherit;cursor:pointer;text-align:start}" +
+      ".es-nm{font-weight:800;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}" +
+      ".es-tm{color:var(--muted);font-size:.82rem;white-space:nowrap}" +
+      ".es-chev{display:inline-flex;flex:none;transition:transform .2s}.es-chev svg{width:18px;height:18px}" +
+      ".es-sub-h[aria-expanded=true] .es-chev{transform:rotate(180deg)}" +
+      ".es-sub-b{padding:2px 14px 14px;border-top:1px solid var(--line-2)}.es-sub-b[hidden]{display:none}" +
+      ".es-q{margin-top:14px}.es-qt{font-weight:700;line-height:1.9}" +
+      ".es-mk{display:flex;gap:12px;margin-top:10px}" +
+      ".es-m{width:48px;height:48px;border-radius:50%;border:2px solid var(--line-2);background:var(--field);color:var(--muted);display:grid;place-items:center;cursor:pointer;padding:0;transition:background .15s,border-color .15s,color .15s,transform .15s}" +
+      ".es-m svg{width:22px;height:22px}.es-m:active{transform:scale(.92)}" +
+      ".es-m.ok:hover,.es-m.ok[aria-pressed=true]{border-color:var(--ok,#15803d);color:var(--ok,#15803d)}" +
+      ".es-m.no:hover,.es-m.no[aria-pressed=true]{border-color:var(--bad,#b91c1c);color:var(--bad,#b91c1c)}" +
+      ".es-m.ok[aria-pressed=true]{background:var(--ok-bg,#dcfce7)}.es-m.no[aria-pressed=true]{background:var(--bad-bg,#fee2e2)}" +
+      ".es-foot{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:18px}" +
+      ".es-cnt{color:var(--muted);font-size:.9rem}.es-msg{flex:1;min-width:0;font-size:.88rem;font-weight:700;color:var(--accent)}.es-msg.bad{color:var(--bad)}" +
+      ".es-foot .btn{margin-inline-start:auto}" +
       ".att-card{padding-top:16px}.att-plain{padding:0;margin-top:14px}.att-plain .att-head{margin-top:2px}" +
       ".att-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}" +
       ".att-head label{margin:0}" +
@@ -813,8 +842,9 @@
       durInit = okDur(edit.duration);
       edit.questions.slice(0, LIMITS.questions).forEach((s) => {
         if (!s) return;
-        const q = newQ(s.type === "tf" ? "tf" : "mcq");
-        q.text = String(s.text || "").slice(0, LIMITS.text);
+        const qt0 = s.type === "essay" ? "essay" : s.type === "tf" ? "tf" : "mcq";
+        const q = newQ(qt0);
+        q.text = String(s.text || "").slice(0, qt0 === "essay" ? LIMITS.essayText : LIMITS.text);
         const c = Number.isInteger(s.correct) ? s.correct : null;
         if (q.type === "tf") q.tf = c === 0 || c === 1 ? c : null;
         else {
@@ -834,7 +864,7 @@
           if (!s) return;
           const t = allowed.indexOf(s.type) >= 0 ? s.type : allowed[0];
           const q = newQ(t);
-          q.text = String(s.text || "").slice(0, LIMITS.text);
+          q.text = String(s.text || "").slice(0, t === "essay" ? LIMITS.essayText : LIMITS.text);
           if (Array.isArray(s.options) && s.options.length >= LIMITS.minOpts) q.options = s.options.slice(0, LIMITS.maxOpts).map((o) => String(o).slice(0, LIMITS.opt));
           q.correct = Number.isInteger(s.correct) && s.correct >= 0 && s.correct < q.options.length ? s.correct : null;
           q.tf = s.tf === 0 || s.tf === 1 ? s.tf : null;
@@ -848,8 +878,11 @@
       '<a class="back" href="' + backHref + '">' + ICONS.back + (edit ? " بازگشت به نتایج و لینک‌ها" : " بازگشت به انتخاب مدل") + "</a>" +
       (edit ? "<h1>ویرایش آزمون</h1>" : "<h1>ساخت آزمون</h1>" + (createGroup ? '<div id="grpChipBox">' + groupChip(groupName(createGroup)) + "</div>" : "")) +
       (edit
-        ? '<p class="muted">سؤال‌ها، گزینه‌ها و پاسخ درست را تغییر دهید. لینک آزمون همان می‌ماند.</p>'
-        : '<p class="muted">مدل انتخابی: <span class="badge">' + esc(M.label) + "</span> — سؤال‌ها را بنویسید و پاسخ درست را مشخص کنید. پیش‌نویس شما خودکار ذخیره می‌شود.</p>") +
+        ? '<p class="muted">' + (mode === "essay" ? "متن سؤال‌ها را تغییر دهید. لینک آزمون همان می‌ماند." : "سؤال‌ها، گزینه‌ها و پاسخ درست را تغییر دهید. لینک آزمون همان می‌ماند.") + "</p>"
+        : mode === "essay"
+          ? '<p class="muted">مدل انتخابی: <span class="badge">' + esc(M.label) + "</span> — فقط متن سؤال‌ها را بنویسید؛ پاسخ درست را مشخص نمی‌کنید. پیش‌نویس شما خودکار ذخیره می‌شود.</p>" +
+            '<div class="card es-note" role="note"><b>این آزمون خودکار تصحیح نمی‌شود.</b> وقتی کسی در آزمون شرکت کند، پاسخ‌هایش را در صفحه‌ی نتایج می‌بینید و خودتان با ✓ یا ✗ تصحیح می‌کنید؛ بعد از تصحیح برای شرکت‌کننده اعلان می‌آید.</div>'
+          : '<p class="muted">مدل انتخابی: <span class="badge">' + esc(M.label) + "</span> — سؤال‌ها را بنویسید و پاسخ درست را مشخص کنید. پیش‌نویس شما خودکار ذخیره می‌شود.</p>") +
       (edit && nSubs > 0
         ? '<div class="card warn-card" role="alert"><strong>⚠️ این آزمون تا الان ' + faNum(nSubs) + " شرکت‌کننده داشته است.</strong>" +
           "<p>با ذخیره‌ی تغییرات، <b>همه‌ی نتایج قبلی برای همیشه پاک می‌شوند</b>، چون با سؤال‌های جدید قابل مقایسه نیستند. اگر نمی‌خواهید نتایج از بین برود، ویرایش نکنید.</p>" +
@@ -922,6 +955,10 @@
     function buildAnswers(card, q) {
       const box = card.querySelector(".q-answers");
       box.innerHTML = "";
+      if (q.type === "essay") {
+        box.appendChild(el("div", { class: "hint", text: "پاسخ را شرکت‌کننده می‌نویسد و شما بعداً تصحیح می‌کنید؛ اینجا پاسخی وارد نمی‌شود." }));
+        return;
+      }
       if (q.type === "tf") {
         const grp = el("div", { class: "tf", role: "radiogroup", "aria-label": "پاسخ درست را انتخاب کنید" });
         [["0", "درست", "tick", "tf-true"], ["1", "نادرست", "cross", "tf-false"]].forEach((o) => {
@@ -1030,7 +1067,7 @@
       }
       head.push(el("div", { class: "q-tools" }, [mvUp, mvDown, rm]));
       card.appendChild(el("div", { class: "q-head" }, head));
-      const ta = el("textarea", { class: "qtext", id: "qt" + q.id, maxlength: String(LIMITS.text), "aria-label": "متن سؤال" });
+      const ta = el("textarea", { class: "qtext", id: "qt" + q.id, maxlength: String(q.type === "essay" ? LIMITS.essayText : LIMITS.text), "aria-label": "متن سؤال" });
       ta.value = q.text;
       autoGrow(ta);
       ta.addEventListener("input", () => { q.text = ta.value; ta.classList.remove("bad"); clearInvalid(card); touch(); });
@@ -1082,6 +1119,7 @@
         const n = faNum(i + 1);
         const fail = (field, m) => ({ card: card, el: field, msg: m });
         if (!q.text.trim()) return fail(card.querySelector(".qtext"), "متن سؤال " + n + " را بنویسید.");
+        if (q.type === "essay") continue;
         if (q.type === "tf") {
           if (q.tf == null) return fail(card.querySelector(".tf input"), "پاسخ درست سؤال " + n + " را مشخص کنید.");
           continue;
@@ -1103,6 +1141,7 @@
     function serialize() {
       return questions.map((q) => {
         const text = q.text.trim();
+        if (q.type === "essay") return { type: "essay", text: text };
         if (q.type === "tf") return { type: "tf", text: text, options: ["درست", "نادرست"], correct: q.tf };
         return { type: "mcq", text: text, options: q.options.map((o) => o.trim()), correct: q.correct };
       });
@@ -1199,7 +1238,8 @@
     let d;
     try { d = await rpc("get_results", { p_id: id, p_secret: secret }); } catch (e) { if (token !== routeToken) return; return showError(e.message, () => viewEdit(id, secret, token)); }
     if (token !== routeToken) return;
-    const c = viewBuild("mixed", false, {
+    const essayQ = Array.isArray(d.questions) && d.questions.length > 0 && d.questions.every((x) => x && x.type === "essay");
+    const c = viewBuild(essayQ ? "essay" : "mixed", false, {
       id: id,
       secret: secret,
       title: d.title,
@@ -3253,7 +3293,7 @@
     return faNum((h ? h + ":" + p(m) : p(m)) + ":" + p(x));
   };
 
-  async function viewTake(id, token) {
+  async function viewTake(id, token, again) {
     attCss();
     setTitle();
     app.innerHTML = '<p class="muted">در حال بارگذاری…</p>';
@@ -3266,11 +3306,200 @@
     let att = null;
     try { att = await rpc("quiz_attempts", { p_id: id, p_token: tokenOf() }); } catch (e) { att = null; }
     if (token !== routeToken) return;
+    /* آزمون تشریحی: اگر قبلاً پاسخ فرستاده‌اید، وضعیت و نتیجه‌ی تصحیح نشان داده می‌شود (آزمونِ زمان‌دار تا شروع نشده سؤالی نمی‌فرستد، پس نوعش از سرور پرسیده می‌شود) */
+    if (!again) {
+      const known = quiz.questions.length > 0;
+      const resume = known && quiz.remaining != null;
+      if (!resume && (!known || quiz.questions.every((q) => q && q.type === "essay"))) {
+        let mine = null;
+        try { mine = await rpc("essay_mine", { p_id: id, p_token: tokenOf() }); } catch (e) { mine = null; }
+        if (token !== routeToken) return;
+        if (mine && mine.essay && Array.isArray(mine.submissions) && mine.submissions.length) {
+          return essayStatus(quiz, mine, !(att && okAtt(att.max) && Number(att.used) >= att.max), id, token);
+        }
+      }
+    }
     if (att && okAtt(att.max) && Number(att.used) >= att.max) return takeExhausted(quiz, att);
     const dur = okDur(quiz.duration);
     /* آزمون زمان‌دار تا وقتی شروع نشده، سؤالی نمی‌فرستد؛ بعد از بارگذاری دوباره‌ی صفحه، همان آزمونِ در حال انجام ادامه پیدا می‌کند */
     if (dur && !(quiz.questions.length && quiz.remaining != null)) return takeIntro(quiz, id, token, dur);
     return takeRun(quiz, id, token, dur);
+  }
+
+
+  /* ---------- آزمون تشریحی: صفحه‌ی ارسال، وضعیت و تصحیح ---------- */
+  const faWhen = (v) => { const t = new Date(v); return isNaN(t) ? "" : t.toLocaleDateString("fa-IR") + " — " + t.toLocaleTimeString("fa-IR", { hour: "2-digit", minute: "2-digit" }); };
+
+  function showEssaySent(quiz, token, note) {
+    setTitle(quiz.title);
+    window.scrollTo(0, 0);
+    app.innerHTML =
+      (note ? '<div class="warn" role="status">' + esc(note) + "</div>" : "") +
+      '<div class="card nomore es-sent" role="status">' +
+      '<div class="nm-seal" aria-hidden="true">' + ICONS.tick + "</div>" +
+      '<h1 class="nm-h">آزمون شما فرستاده شد</h1>' +
+      '<div class="nm-orn" aria-hidden="true"><i></i><b></b><i></i></div>' +
+      '<p class="nm-p q">پاسخ‌های شما برای سازنده‌ی آزمون ارسال شد.</p>' +
+      '<p class="nm-p">این آزمون خودکار تصحیح نمی‌شود. وقتی سازنده‌ی آزمون آن را تصحیح کند، در همین سایت به شما خبر می‌دهیم و نتیجه را همین‌جا می‌بینید.</p>' +
+      '<div class="actions"><button class="btn" type="button" id="esSt">دیدن وضعیت آزمون</button><a class="btn ghost" href="/">صفحه‌ی اصلی</a></div></div>';
+    document.getElementById("esSt").addEventListener("click", () => { viewTake(quiz.id, token); window.scrollTo(0, 0); });
+  }
+
+  /* وضعیت آزمون تشریحی برای شرکت‌کننده: در انتظار تصحیح، یا نتیجه‌ی تصحیح (✓ / ✗ برای هر پاسخ) */
+  function essayStatus(quiz, mine, canAgain, id, token) {
+    setTitle(quiz.title);
+    window.scrollTo(0, 0);
+    const qs = Array.isArray(mine.questions) ? mine.questions : [];
+    const subs = mine.submissions;
+    const card = (s, k) => {
+      const mk = Array.isArray(s.marks) ? s.marks : [];
+      const done = !!s.graded_at && mk.length === qs.length;
+      const ans = Array.isArray(s.answers) ? s.answers : [];
+      const okN = mk.filter((m) => m === true).length;
+      return '<div class="card es-st"><div class="es-st-h"><span class="es-chip ' + (done ? "done" : "pend") + '">' + (done ? ICONS.tick + " تصحیح شد" : "در انتظار تصحیح") + '</span><span class="hint">' +
+        (subs.length > 1 ? "ارسال " + faNum(subs.length - k) + " · " : "") + esc(faWhen(s.created_at)) + "</span></div>" +
+        (done ? '<p class="es-sum"><b>' + faNum(okN) + " از " + faNum(qs.length) + "</b> پاسخ شما درست تشخیص داده شد.</p>" : '<p class="hint">سازنده‌ی آزمون هنوز آن را تصحیح نکرده است؛ بعد از تصحیح، در همین سایت اعلان می‌گیرید.</p>') +
+        qs.map((q, i) => {
+          const a = String(ans[i] == null ? "" : ans[i]);
+          const m = done ? mk[i] : null;
+          return '<div class="dq ' + (m === true ? "r-ok" : m === false ? "r-bad" : "") + '"><div class="dq-top"><span class="dq-n">' + faNum(i + 1) + '</span><span class="dq-t">' + esc(q.text) + "</span>" +
+            (m === true ? '<span class="dq-s r-ok">✓ درست</span>' : m === false ? '<span class="dq-s r-bad">✗ نادرست</span>' : "") + '</div><div class="es-a" dir="auto">' + (a.trim() ? esc(a) : '<i class="hint">پاسخی نوشته نشده</i>') + "</div></div>";
+        }).join("") + "</div>";
+    };
+    app.innerHTML =
+      "<h1>" + esc(quiz.title) + "</h1>" +
+      (quiz.group_name ? groupChip(quiz.group_name) : "") +
+      '<p class="muted">این آزمون تشریحی است و خودکار تصحیح نمی‌شود؛ سازنده‌ی آزمون آن را تصحیح می‌کند.</p>' +
+      subs.slice(0, 20).map(card).join("") +
+      '<div class="actions">' + (canAgain ? '<button class="btn" type="button" id="esAgain">شرکت دوباره</button>' : "") + '<a class="btn ghost" href="/">صفحه‌ی اصلی</a></div>';
+    renderMath(app);
+    const ag = document.getElementById("esAgain");
+    if (ag) ag.addEventListener("click", () => { viewTake(id, token, true); window.scrollTo(0, 0); });
+  }
+
+  /* صفحه‌ی مدیریت: بخش تصحیح. ctx = { id, secret, qs, es } */
+  function esShell(es) {
+    if (!es || es.error || !Array.isArray(es.submissions)) {
+      return '<div class="card"><h2>تصحیح آزمون</h2><div class="err" role="alert">پاسخ‌ها بارگذاری نشد' + (es && es.error ? ": " + esc(es.error) : "") + '.</div><button class="btn ghost small" type="button" id="refresh">تلاش دوباره</button></div>';
+    }
+    const subs = es.submissions;
+    const g = subs.filter((s) => s.graded_at).length;
+    return '<div class="stats"><div class="stat"><b id="esN">' + faNum(subs.length) + "</b><span>شرکت‌کننده</span></div>" +
+      '<div class="stat"><b id="esP">' + faNum(subs.length - g) + "</b><span>در انتظار تصحیح</span></div>" +
+      '<div class="stat"><b id="esG">' + faNum(g) + "</b><span>تصحیح‌شده</span></div></div>" +
+      '<div class="card"><h2>تصحیح آزمون</h2>' +
+      (subs.length
+        ? '<p class="hint">پاسخ هر نفر را بخوانید و زیر هر پاسخ ✓ (درست) یا ✗ (نادرست) را بزنید. با «ثبت تصحیح»، برای همان شرکت‌کننده اعلان «آزمون شما تصحیح شد» می‌رود.</p><div id="esList"></div>'
+        : '<p class="muted">هنوز کسی در آزمون شرکت نکرده است. وقتی کسی پاسخ بدهد، همین‌جا پاسخ‌هایش را می‌بینید و تصحیح می‌کنید.</p>') +
+      '<div class="actions"><button class="btn ghost small" type="button" id="refresh">به‌روزرسانی</button></div></div>';
+  }
+  function esMount(box, c) {
+    const list = box.querySelector("#esList");
+    if (!list || !c.es || !Array.isArray(c.es.submissions)) return;
+    const qs = c.qs, nq = qs.length, subs = c.es.submissions;
+    const dkey = (sid) => "esDraft:" + sid;
+    const readDraft = (sid) => { try { const v = JSON.parse(sessionStorage.getItem(dkey(sid)) || "null"); return Array.isArray(v) && v.length === nq ? v : null; } catch (e) { return null; } };
+    const writeDraft = (sid, m) => { try { sessionStorage.setItem(dkey(sid), JSON.stringify(m)); } catch (e) { /* بی‌اهمیت */ } };
+    const dropDraft = (sid) => { try { sessionStorage.removeItem(dkey(sid)); } catch (e) { /* بی‌اهمیت */ } };
+    const stats = () => {
+      const g = subs.filter((s) => s.graded_at).length;
+      const set = (id, v) => { const e = box.querySelector("#" + id); if (e) e.textContent = faNum(v); };
+      set("esN", subs.length); set("esP", subs.length - g); set("esG", g);
+    };
+    const firstPending = subs.findIndex((s) => !s.graded_at);
+    subs.forEach((s, k) => {
+      const ans = Array.isArray(s.answers) ? s.answers : [];
+      const saved = Array.isArray(s.marks) && s.marks.length === nq ? s.marks.map((m) => (m === true || m === false ? m : null)) : null;
+      const marks = (s.graded_at && saved) || readDraft(s.sid) || (saved ? saved.slice() : new Array(nq).fill(null));
+      let base = s.graded_at && saved ? JSON.stringify(saved) : "";
+      const wrap = el("div", { class: "es-sub" });
+      const chip = el("span", { class: "es-chip" });
+      const head = el("button", { class: "es-sub-h", type: "button", "aria-expanded": String(k === firstPending) }, [
+        el("span", { class: "es-nm", text: s.name || "بدون نام" }),
+        el("span", { class: "es-tm", text: faWhen(s.created_at) }),
+        chip,
+        el("span", { class: "es-chev", html: ICONS.down }),
+      ]);
+      const body = el("div", { class: "es-sub-b" });
+      body.hidden = k !== firstPending;
+      const btns = [];
+      qs.forEach((q, i) => {
+        const a = String(ans[i] == null ? "" : ans[i]);
+        const ok = el("button", { class: "es-m ok", type: "button", "aria-pressed": "false", "aria-label": "پاسخ سؤال " + faNum(i + 1) + " درست است", html: ICONS.tick });
+        const no = el("button", { class: "es-m no", type: "button", "aria-pressed": "false", "aria-label": "پاسخ سؤال " + faNum(i + 1) + " نادرست است", html: ICONS.cross });
+        btns.push([ok, no]);
+        ok.addEventListener("click", () => { marks[i] = marks[i] === true ? null : true; paint(); writeDraft(s.sid, marks); });
+        no.addEventListener("click", () => { marks[i] = marks[i] === false ? null : false; paint(); writeDraft(s.sid, marks); });
+        const qa = el("div", { class: "es-q" }, [
+          el("div", { class: "es-qt", html: "<b>" + faNum(i + 1) + ".</b> " + esc(q.text) }),
+          a.trim() ? el("div", { class: "es-a", dir: "auto", text: a }) : el("div", { class: "es-a es-empty", text: "پاسخی نوشته نشده" }),
+          el("div", { class: "es-mk", role: "group", "aria-label": "تصحیح سؤال " + faNum(i + 1) }, [ok, no]),
+        ]);
+        body.appendChild(qa);
+      });
+      const cnt = el("span", { class: "es-cnt", role: "status", "aria-live": "polite" });
+      const save = el("button", { class: "btn small", type: "button" });
+      const msg = el("span", { class: "es-msg", role: "status", "aria-live": "polite" });
+      body.appendChild(el("div", { class: "es-foot" }, [cnt, msg, save]));
+      let busy = false;
+      function paint() {
+        const n = marks.filter((m) => m !== null).length;
+        btns.forEach((b, i) => { b[0].setAttribute("aria-pressed", String(marks[i] === true)); b[1].setAttribute("aria-pressed", String(marks[i] === false)); });
+        const done = !!s.graded_at;
+        chip.className = "es-chip " + (done ? "done" : "pend");
+        chip.innerHTML = done ? ICONS.tick + " تصحیح شد" : "در انتظار تصحیح";
+        const all = n === nq;
+        cnt.textContent = all ? "همه‌ی سؤال‌ها علامت خورد" : faNum(n) + " از " + faNum(nq) + " علامت زده شد";
+        save.textContent = done ? "به‌روزرسانی تصحیح" : "ثبت تصحیح";
+        save.disabled = busy || !all || (done && JSON.stringify(marks) === base);
+      }
+      head.addEventListener("click", () => { const open = head.getAttribute("aria-expanded") !== "true"; head.setAttribute("aria-expanded", String(open)); body.hidden = !open; });
+      save.addEventListener("click", async () => {
+        if (save.disabled) return;
+        busy = true; save.classList.add("loading"); msg.textContent = ""; msg.classList.remove("bad"); paint();
+        try {
+          await rpc("essay_grade", { p_id: c.id, p_secret: c.secret, p_sid: s.sid, p_marks: marks.slice() });
+          s.marks = marks.slice(); s.graded_at = new Date().toISOString(); base = JSON.stringify(marks); dropDraft(s.sid);
+          msg.textContent = "ثبت شد ✓ شرکت‌کننده باخبر می‌شود";
+          stats();
+        } catch (e) { msg.textContent = e.message || "ثبت نشد؛ دوباره تلاش کنید."; msg.classList.add("bad"); }
+        busy = false; save.classList.remove("loading"); paint();
+      });
+      paint();
+      wrap.appendChild(head); wrap.appendChild(body);
+      list.appendChild(wrap);
+    });
+  }
+
+  /* اعلان تصحیح: وقتی سازنده آزمونِ تشریحی شما را تصحیح کند، همان‌جا که دعوت گروه می‌آید یک پیام می‌آید */
+  const gr = { busy: false, seen: null, fails: 0 };
+  function gradeToast(title, id) {
+    const box = document.getElementById("toasts");
+    if (!box) return;
+    const t = el("div", { class: "toast inv-toast", role: "alert" });
+    t.appendChild(el("span", { text: "آزمون «" + title + "» تصحیح شد" }));
+    t.appendChild(el("a", { href: "/q/" + encodeURIComponent(id), text: "مشاهده", onclick: () => t.remove() }));
+    t.appendChild(el("button", { type: "button", "aria-label": "بستن", html: ICONS.cross, onclick: () => t.remove() }));
+    box.appendChild(t);
+    setTimeout(() => t.remove(), 15000);
+  }
+  async function pollGrades() {
+    if (gr.busy || gr.fails >= 3 || !auth.get()) return;
+    gr.busy = true;
+    try {
+      const list = await rpc("essay_notices", { p_token: tokenOf() });
+      if (!auth.get()) return;
+      gr.fails = 0;
+      const cur = auth.get() || {};
+      const key = "seenGrade_" + (cur.phone || cur.email);
+      if (!gr.seen) gr.seen = new Set(store.get(key, []));
+      const fresh = (Array.isArray(list) ? list : []).filter((x) => x && x.sid && !gr.seen.has(x.sid + "|" + x.graded_at));
+      if (fresh.length) {
+        fresh.forEach((x) => gr.seen.add(x.sid + "|" + x.graded_at));
+        store.set(key, Array.from(gr.seen).slice(-100));
+        fresh.slice(0, 3).forEach((x) => gradeToast(String(x.title || "").slice(0, 60), x.quiz_id));
+      }
+    } catch (e) { gr.fails++; } finally { gr.busy = false; }
   }
 
   /* صفحه‌ی پایان فرصت‌ها: وقتی کسی همه‌ی دفعات مجاز آزمون را استفاده کرده است */
@@ -3321,11 +3550,16 @@
   function takeRun(quiz, id, token, dur) {
     const qs = quiz.questions.map((q) => ({ type: typeOf(q.type), text: String(q.text == null ? "" : q.text), options: Array.isArray(q.options) ? q.options.map(String) : [] }));
     const n = qs.length;
-    const answers = new Array(n).fill(null);
+    const essay = n > 0 && qs.every((q) => q.type === "essay");
+    const answers = new Array(n).fill(essay ? "" : null);
+    const isAns = (a) => (essay ? String(a == null ? "" : a).trim() !== "" : a !== null);
     const lastName = store.get("lastName", "");
 
     const qHtml = (q, i) => {
       const head = '<legend class="badge">سؤال ' + faNum(i + 1) + " از " + faNum(n) + "</legend>";
+      if (essay) {
+        return head + "<h2>" + esc(q.text) + '</h2><textarea class="es-ans" name="q' + i + '" rows="4" maxlength="' + LIMITS.essayAns + '" placeholder="پاسخ خود را اینجا بنویسید…" aria-label="پاسخ سؤال ' + faNum(i + 1) + '"></textarea>';
+      }
       if (q.type === "tf") {
         return head + "<h2>" + esc(q.text) + '</h2><div class="tf" role="radiogroup">' +
           [0, 1].map((j) =>
@@ -3340,6 +3574,7 @@
       "<h1>" + esc(quiz.title) + "</h1>" +
       (quiz.group_name ? groupChip(quiz.group_name) : "") +
       (quiz.description ? '<p class="muted">' + esc(quiz.description) + "</p>" : "") +
+      (essay ? '<div class="card es-note" role="note"><b>این آزمون تشریحی است.</b> پاسخ‌ها را بنویسید؛ نمره‌ی خودکار داده نمی‌شود و سازنده‌ی آزمون خودش آن را تصحیح می‌کند.</div>' : "") +
       '<div class="ap"><div class="ap-top"><span id="apTxt" role="status" aria-live="polite"></span>' +
       (dur ? '<span class="ap-time" id="tm" role="timer" aria-label="زمان باقی‌مانده">' + ICONS.clock + '<span id="tmTxt"></span></span>' : "") + '</div><div class="ap-bar"><i id="apBar"></i></div>' +
       (dur ? '<div class="ap-bar ap-tbar" aria-hidden="true"><i id="tmBar"></i></div><span class="sr-only" id="tmSr" role="status" aria-live="polite"></span>' : "") + "</div>" +
@@ -3347,10 +3582,11 @@
       '<div class="card" id="nameCard"><div id="nameAcc" class="name-acc" hidden></div>' +
       '<div id="nameField"><label for="name">نام شما</label><input id="name" type="text" maxlength="100" autocomplete="name"></div></div>' +
       qs.map((q, i) => '<fieldset class="card qcard" data-i="' + i + '">' + qHtml(q, i) + "</fieldset>").join("") +
-      '<div id="msg"></div><button class="btn" type="submit" id="submitBtn">ثبت پاسخ‌ها</button></form>';
+      '<div id="msg"></div><button class="btn" type="submit" id="submitBtn">' + (essay ? "ارسال پاسخ‌ها" : "ثبت پاسخ‌ها") + "</button></form>";
 
     renderMath(app);
     const form = document.getElementById("f");
+    form.querySelectorAll("textarea.es-ans").forEach(autoGrow);
     const nameEl = document.getElementById("name");
     const msg = document.getElementById("msg");
     nameEl.value = lastName;
@@ -3373,7 +3609,7 @@
     window.addEventListener("authchange", onAuth);
 
     const updateProgress = () => {
-      const done = answers.filter((a) => a !== null).length;
+      const done = answers.filter(isAns).length;
       document.getElementById("apTxt").textContent = faNum(done) + " از " + faNum(n) + " سؤال پاسخ داده شده";
       document.getElementById("apBar").style.setProperty("--v", n ? done / n : 0);
     };
@@ -3384,6 +3620,11 @@
     try {
       const d = JSON.parse(sessionStorage.getItem(DKEY) || "null");
       if (d && d.n === n && Array.isArray(d.a)) d.a.forEach((v, i) => {
+        if (essay) {
+          const ta = typeof v === "string" && v ? form.querySelector('textarea[name="q' + i + '"]') : null;
+          if (ta) { ta.value = v.slice(0, LIMITS.essayAns); answers[i] = ta.value; grow(ta); }
+          return;
+        }
         const r = Number.isInteger(v) ? form.querySelector('input[name="q' + i + '"][value="' + v + '"]') : null;
         if (r) { r.checked = true; answers[i] = v; }
       });
@@ -3404,6 +3645,17 @@
       }
     });
 
+    form.addEventListener("input", (e) => {
+      const t = e.target;
+      if (!essay || !t || !t.classList || !t.classList.contains("es-ans")) return;
+      const m = /^q(\d+)$/.exec(t.name);
+      if (!m) return;
+      answers[Number(m[1])] = t.value;
+      const c = form.querySelector('.qcard[data-i="' + m[1] + '"]');
+      if (c) c.classList.remove("unanswered");
+      updateProgress();
+      saveDraft();
+    });
     let skipOk = false, sending = false, over = false, tmId = 0;
     const stopTimer = () => { clearInterval(tmId); };
     const fail = (t) => { msg.innerHTML = '<div class="err" role="alert">' + esc(t) + "</div>"; };
@@ -3424,8 +3676,9 @@
       }
       nameEl.classList.remove("bad");
       const left = [];
-      answers.forEach((a, i) => { if (a === null) left.push(i); });
+      answers.forEach((a, i) => { if (!isAns(a)) left.push(i); });
       form.querySelectorAll(".unanswered").forEach((c) => c.classList.remove("unanswered"));
+      if (essay && !over && left.length === n) { fail("حداقل به یک سؤال پاسخ بدهید."); return; }
       if (left.length && !skipOk && !over) {
         skipOk = true;
         left.forEach((i) => { const c = form.querySelector('.qcard[data-i="' + i + '"]'); if (c) c.classList.add("unanswered"); });
@@ -3439,12 +3692,13 @@
       btn.disabled = true;
       btn.classList.add("loading");
       try {
-        const r = await rpc("submit_quiz", { p_id: id, p_name: name, p_answers: answers, p_token: tokenOf() });
+        const r = await rpc(essay ? "essay_submit" : "submit_quiz", { p_id: id, p_name: name, p_answers: answers, p_token: tokenOf() });
         stopTimer();
         dropDraft();
         if (token !== routeToken) return;
         if (!accName() && name !== "بدون نام") store.set("lastName", name);
-        showResult(quiz, qs, answers, r, token, over ? "زمان آزمون تمام شد و پاسخ‌های شما خودکار ثبت شد." : "");
+        if (essay) showEssaySent(quiz, token, over ? "زمان آزمون تمام شد و پاسخ‌های شما خودکار ثبت شد." : "");
+        else showResult(quiz, qs, answers, r, token, over ? "زمان آزمون تمام شد و پاسخ‌های شما خودکار ثبت شد." : "");
       } catch (err) {
         sending = false;
         if (token !== routeToken) return;
@@ -3486,7 +3740,7 @@
         if (left <= 0 && !over) {
           over = true;
           stopTimer();
-          form.querySelectorAll("input[type=radio]").forEach((r) => { r.disabled = true; });
+          form.querySelectorAll("input[type=radio],textarea").forEach((r) => { r.disabled = true; });
           msg.innerHTML = '<div class="warn" role="alert">زمان آزمون تمام شد؛ در حال ثبت پاسخ‌های شما…</div>';
           send(true);
         }
@@ -3539,6 +3793,7 @@
     const take = baseUrl() + "/q/" + id;
     const subs = Array.isArray(d.submissions) ? d.submissions : [];
     const qs = Array.isArray(d.questions) ? d.questions : [];
+    const isEssay = qs.length > 0 && qs.every((q) => q && q.type === "essay");
     const ratio = (s) => (s.total ? s.score / s.total : 0);
     const avg = subs.length ? subs.reduce((a, s) => a + ratio(s), 0) / subs.length : 0;
     const best = subs.length ? Math.max.apply(null, subs.map(ratio)) : 0;
@@ -3551,6 +3806,11 @@
     let attSet = null;
     try { const as = await rpc("quiz_settings", { p_id: id, p_secret: secret }); if (as && typeof as === "object" && "max_attempts" in as) attSet = as; } catch (e) { /* قابلیت نصب نیست */ }
     if (token !== routeToken) return;
+    let es = null;
+    if (isEssay) {
+      try { es = await rpc("essay_list", { p_id: id, p_secret: secret }); } catch (e) { es = { error: e.message }; }
+      if (token !== routeToken) return;
+    }
     const fSize = (n) => n >= 1048576 ? faNum((n / 1048576).toFixed(1).replace(/\.0$/, "")) + " مگابایت" : faNum(Math.max(1, Math.round(n / 1024))) + " کیلوبایت";
     const filesCard = qfiles.length
       ? '<div class="card"><h2>این آزمون با این فایل‌ها ساخته شده</h2>' +
@@ -3574,7 +3834,7 @@
       "<h1>" + esc(d.title) + "</h1>" +
       (d.group_name ? groupChip(d.group_name) + '<p class="hint" style="margin-top:-6px">این آزمون فقط برای اعضای گروه باز می‌شود.</p>' : "") +
       (okDur(d.duration) ? '<p class="dur-badge"><span class="badge">زمان آزمون: ' + fmtDur(d.duration) + "</span></p>" : "") +
-      (isNew ? '<div class="card created"><strong>آزمون ساخته شد 🎉</strong><div class="hint">اگر سؤالی یا پاسخ درستی اشتباه است، با دکمه‌ی «ویرایش آزمون» در همین صفحه اصلاحش کنید.</div>' + tkNote + "</div>" : "") +
+      (isNew ? '<div class="card created"><strong>آزمون ساخته شد 🎉</strong><div class="hint">' + (isEssay ? "این آزمون خودکار تصحیح نمی‌شود؛ پاسخ شرکت‌کننده‌ها را پایین همین صفحه می‌بینید و خودتان تصحیح می‌کنید. اگر سؤالی اشتباه است، با دکمه‌ی «ویرایش آزمون» اصلاحش کنید." : "اگر سؤالی یا پاسخ درستی اشتباه است، با دکمه‌ی «ویرایش آزمون» در همین صفحه اصلاحش کنید.") + '</div>' + tkNote + "</div>" : "") +
       (flags.updated ? '<div class="card created"><strong>تغییرات ذخیره شد ✅</strong>' + (flags.cleared ? '<div class="hint">' + faNum(flags.cleared) + " نتیجه‌ی قبلی پاک شد.</div>" : "") + "</div>" : "") +
       '<div class="card"><h2>لینک آزمون</h2>' +
       '<div class="linkbox"><input id="l1" type="text" readonly value="' + esc(take) + '" aria-label="لینک آزمون"><button class="btn small" type="button" data-copy="#l1">کپی</button></div>' +
@@ -3586,7 +3846,8 @@
       (qs.length ? '<div class="card"><h2>دریافت آزمون برای چاپ</h2>' +
         '<div class="actions"><button class="btn small exp exp-w" type="button" id="expDocx">' + EXP_IC_W + '<span class="exp-t">فایل Word</span></button><button class="btn small exp exp-p" type="button" id="expPdf">' + EXP_IC_P + '<span class="exp-t">فایل PDF</span></button></div><p class="hint" id="expMsg" role="status" hidden></p></div>' : "") +
       filesCard +
-      '<div class="stats"><div class="stat"><b>' + faNum(subs.length) + "</b><span>شرکت‌کننده</span></div>" +
+      (isEssay ? esShell(es) : "") +
+      (isEssay ? "" : '<div class="stats"><div class="stat"><b>' + faNum(subs.length) + "</b><span>شرکت‌کننده</span></div>" +
       '<div class="stat"><b>' + faNum(Math.round(avg * 100)) + "٪</b><span>میانگین</span></div>" +
       '<div class="stat"><b>' + faNum(Math.round(best * 100)) + "٪</b><span>بهترین نمره</span></div></div>" +
       '<div class="card"><h2>نتایج</h2>' +
@@ -3596,7 +3857,7 @@
           '</tbody></table></div><div class="actions"><button class="btn ghost small" type="button" id="xlsx">دانلود اکسل</button><button class="btn ghost small" type="button" id="refresh">به‌روزرسانی</button></div>'
         : '<p class="muted">هنوز کسی شرکت نکرده است. لینک آزمون را برای دیگران بفرستید.</p><button class="btn ghost small" type="button" id="refresh">به‌روزرسانی</button>') +
       "</div>" +
-      (subs.length && qs.length ? '<div class="card"><h2>آمار هر سؤال <span class="hint">(درصد پاسخ درست)</span></h2>' + qstat + "</div>" : "") +
+      (subs.length && qs.length ? '<div class="card"><h2>آمار هر سؤال <span class="hint">(درصد پاسخ درست)</span></h2>' + qstat + "</div>" : "")) +
       '<div class="actions"><a class="btn ghost" href="' + (d.group_id && GROUP_ID_RE.test(d.group_id) ? "/g/" + d.group_id : "/") + '">' + ICONS.back + (d.group_id ? " بازگشت به گروه" : " بازگشت به صفحه‌ی اصلی") + "</a></div>";
 
     /* جزئیات پاسخ هر شرکت‌کننده (فقط در سایت؛ در فایل اکسل نیست) */
@@ -3674,6 +3935,7 @@
       });
     });
     copyHandlers(app);
+    if (isEssay) esMount(app, { id: id, secret: secret, qs: qs, es: es });
     renderMath(app);
     document.getElementById("refresh").addEventListener("click", () => viewManage(id, secret, false, token));
     const share = document.getElementById("shareBtn");
@@ -3782,7 +4044,7 @@
       const tf = typeOf(q.type) === "tf";
       let opts = Array.isArray(q.options) ? q.options.map((o) => String(o == null ? "" : o)) : [];
       if (tf && opts.length < 2) opts = ["درست", "نادرست"];
-      return { tf, text: String(q.text == null ? "" : q.text), opts };
+      return { tf, es: typeOf(q.type) === "essay", text: String(q.text == null ? "" : q.text), opts };
     }),
   });
   const prnFileName = (t) => (String(t || "").replace(/[\\/:*?"<>|\u0000-\u001F]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "azmoon");
@@ -3929,6 +4191,8 @@
       if (q.tf) {
         const line = q.opts.slice(0, 2).map((o, j) => PRN_LETTERS[j] + ") " + o).join("          ");
         body.push(para(run(line, { sz: 24, rtl: true }), { after: 200 }));
+      } else if (q.es) {
+        for (let k = 0; k < 4; k++) body.push(para(run("………………………………………………………………………………………………………………", { sz: 24, rtl: true }), { after: k === 3 ? 200 : 60 }));
       } else {
         q.opts.forEach((o, j) => {
           const last = j === q.opts.length - 1;
@@ -3964,6 +4228,7 @@
     h += '<p class="who">نام و نام‌خانوادگی: ………………………………… &nbsp;&nbsp; تاریخ: …………………… &nbsp;&nbsp; نمره: ………………</p>';
     P.qs.forEach((q, i) => {
       h += '<div class="q"><div class="qt"><b>' + faNum(i + 1) + ".</b> " + fmt(q.text) + "</div>";
+      if (q.es) { h += '<div class="es-lines"></div></div>'; return; }
       h += '<div class="opts' + (q.tf ? " tf" : "") + '">' + q.opts.map((o, j) => '<div class="o"><span class="l">' + PRN_LETTERS[j] + ")</span> " + fmt(o) + "</div>").join("") + "</div></div>";
     });
     const box = document.createElement("div");
@@ -3987,6 +4252,7 @@
       ".who{margin:0 0 7mm;padding-bottom:3mm;border-bottom:1.5px solid #000;font-size:11pt}" +
       ".q{break-inside:avoid;page-break-inside:avoid;margin:0 0 5mm}.qt{font-weight:700;margin-bottom:1mm}" +
       ".o{padding-inline-start:0}.tf .o{display:inline-block;margin-inline-end:16mm}.l{display:inline-block;min-width:1.6em}" +
+      ".es-lines{height:32mm;background:repeating-linear-gradient(to bottom,transparent 0,transparent 9.2mm,#777 9.2mm,#777 9.5mm)}" +
       ".katex{font-size:1.05em;direction:ltr;unicode-bidi:isolate}";
     doc.head.appendChild(st);
     document.querySelectorAll("style").forEach((s) => { if (/KaTeX_Main/.test(s.textContent || "")) doc.head.appendChild(doc.importNode(s, true)); });
@@ -5803,6 +6069,7 @@
   async function pollInvites() {
     if (inv.busy || !auth.get() || document.hidden) return;
     inv.busy = true;
+    pollGrades();
     try {
       const r = await gcall("groups_mine");
       if (!auth.get()) return;
@@ -5826,6 +6093,8 @@
     clearInterval(inv.timer);
     inv.timer = 0;
     inv.seen = null;
+    gr.seen = null;
+    gr.fails = 0;
     const g = document.getElementById("grpBtn");
     if (g) g.hidden = !auth.get();
     adminSync();
