@@ -3408,7 +3408,6 @@
       const set = (id, v) => { const e = box.querySelector("#" + id); if (e) e.textContent = faNum(v); };
       set("esN", subs.length); set("esP", subs.length - g); set("esG", g);
     };
-    const firstPending = subs.findIndex((s) => !s.graded_at);
     subs.forEach((s, k) => {
       const ans = Array.isArray(s.answers) ? s.answers : [];
       const saved = Array.isArray(s.marks) && s.marks.length === nq ? s.marks.map((m) => (m === true || m === false ? m : null)) : null;
@@ -3416,14 +3415,14 @@
       let base = s.graded_at && saved ? JSON.stringify(saved) : "";
       const wrap = el("div", { class: "es-sub" });
       const chip = el("span", { class: "es-chip" });
-      const head = el("button", { class: "es-sub-h", type: "button", "aria-expanded": String(k === firstPending) }, [
+      const head = el("button", { class: "es-sub-h", type: "button", "aria-expanded": "false" }, [
         el("span", { class: "es-nm", text: s.name || "بدون نام" }),
         el("span", { class: "es-tm", text: faWhen(s.created_at) }),
         chip,
         el("span", { class: "es-chev", html: ICONS.down }),
       ]);
       const body = el("div", { class: "es-sub-b" });
-      body.hidden = k !== firstPending;
+      body.hidden = true;
       const btns = [];
       qs.forEach((q, i) => {
         const a = String(ans[i] == null ? "" : ans[i]);
