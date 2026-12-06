@@ -5942,6 +5942,7 @@
       '<div class="page-head"><h1>پنل مدیریت</h1><button class="btn small ghost" id="admRef" type="button">' + REFRESH + " بروزرسانی</button></div>" +
       '<p class="muted">فهرست کاربرانی که در پازمونک ثبت‌نام کرده‌اند؛ تازه‌ترین‌ها بالاتر.</p>' +
       '<div class="adm-st" id="admSt" aria-live="polite"></div>' +
+      '<div class="adm-st" id="admQz" aria-live="polite" style="grid-template-columns:repeat(3,minmax(0,1fr))" hidden></div>' +
       '<div class="card adm-card"><div class="adm-search"><input type="text" id="admQ" inputmode="search" autocomplete="off" spellcheck="false" maxlength="80" placeholder="جستجو بر اساس نام، شماره یا ایمیل" aria-label="جستجو"></div>' +
       '<div id="admErr" class="err" role="alert" hidden></div>' +
       '<div id="admList" aria-live="polite"><p class="muted">در حال بارگذاری…</p></div>' +
@@ -5953,6 +5954,15 @@
     const drawStats = (st) => {
       const it = [["کل کاربران", st.total], ["امروز", st.today], ["۷ روز اخیر", st.week], ["با شماره‌ی موبایل", st.phone], ["با ایمیل", st.email]];
       $("admSt").innerHTML = it.map((x) => "<div><b>" + faNum(x[1] || 0) + "</b><span>" + x[0] + "</span></div>").join("");
+    };
+    /* تعداد آزمون‌های ساخته‌شده (جدا از فهرست کاربران؛ اگر تابعش روی سرور نصب نباشد، پنهان می‌ماند) */
+    const loadQz = async () => {
+      let r;
+      try { r = await rpc("admin_quiz_stats", { p_token: tokenOf() }); } catch (e) { return; }
+      if (!ok() || !r || r.ok !== true || !$("admQz")) return;
+      const it = [["آزمون‌های ساخته‌شده", r.total], ["آزمون‌های امروز", r.today], ["آزمون‌های ۷ روز اخیر", r.week]];
+      $("admQz").innerHTML = it.map((x) => "<div><b>" + faNum(x[1] || 0) + "</b><span>" + x[0] + "</span></div>").join("");
+      $("admQz").hidden = false;
     };
     const rowHtml = (u, i) => {
       const d = fmtD(u.created_at);
@@ -6156,9 +6166,10 @@
       const v = cleanName(en(e.target.value));
       timer = setTimeout(() => { if (v === q) return; q = v; page = 0; load(); }, 300);
     });
-    $("admRef").addEventListener("click", () => { load(); loadPay(); });
+    $("admRef").addEventListener("click", () => { load(); loadPay(); loadQz(); });
     load();
     loadPay();
+    loadQz();
     return () => { clearTimeout(timer); seq++; };
   }
 
