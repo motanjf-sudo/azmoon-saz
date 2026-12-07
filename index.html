@@ -48,6 +48,8 @@
   <script>
     /* Apply the saved theme before first paint to avoid a flash */
     try { var t = localStorage.getItem('theme'); if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+    /* بدون انیمیشن ورودی: همه‌چیز از همان ابتدا سر جای خودش است (فقط حرکت‌های ملایم و دائمی می‌مانند) */
+    document.documentElement.classList.add('hero-done');
   </script>
   <style>
   /* =====================================================================
@@ -270,8 +272,7 @@
   html.hero-done .hv-ring .fgc{animation:none;stroke-dashoffset:8}
   /* stagger entrance for whatever app.js renders */
   /* فقط بار اولِ دیدنِ هر بخش (کلاس fx را app.js می‌گذارد)؛ تعویض تب و بازکشیدنِ دوباره بی‌انیمیشن است */
-  #app.fx > *,#app.fx > form:not(.card) > *,#app.fx tbody tr{animation:rise .75s var(--ease) calc(var(--i,0)*70ms) backwards}
-  #app.fx > form:not(.card){animation:none}
+  /* انیمیشن ورودیِ محتوای صفحه‌ها برداشته شد */
   #app > *:nth-child(1),#app > form:not(.card) > *:nth-child(1){--i:0}
   #app > *:nth-child(2),#app > form:not(.card) > *:nth-child(2){--i:1}
   #app > *:nth-child(3),#app > form:not(.card) > *:nth-child(3){--i:2}
