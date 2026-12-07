@@ -1505,6 +1505,10 @@
           GEN.hide.add(cur.id);
           genMarkSeen(cur);
           genDockPaint();
+        } else if (e.target.closest("a[data-r]")) {
+          GEN.prefill = { topic: cur.topic || "", count: cur.count, mode: cur.mode, level: cur.level };
+          GEN.hide.add(cur.id);
+          genMarkSeen(cur);
         } else if (e.target.closest("a[data-q]")) {
           tkLast = { used: cur.spent || 0, bal: tk.bal };
           GEN.hide.add(cur.id);
@@ -1517,7 +1521,7 @@
     el.classList.toggle("up", !!FJ.pill);
     const orb = '<span class="gd-o ' + (pick.kind === "run" ? "run" : pick.kind === "bad" ? "bad" : "") + '" aria-hidden="true">' + (pick.kind === "ok" ? "✓" : pick.kind === "bad" ? "!" : "") + "</span>";
     const text = pick.kind === "run" ? (pick.n > 1 ? "در حال ساخت " + faNum(pick.n) + " آزمون…" : "در حال ساخت آزمون…") : pick.kind === "ok" ? "آزمونت آماده شد" : "ساخت آزمون انجام نشد";
-    const link = pick.kind === "ok" && j.quiz ? '<a href="/q/' + encodeURIComponent(j.quiz) + '" data-q>مشاهده‌ی آزمون</a>' : '<a href="/gen/' + encodeURIComponent(j.id) + '">مشاهده</a>';
+    const link = pick.kind === "ok" && j.quiz ? '<a href="/q/' + encodeURIComponent(j.quiz) + '" data-q>مشاهده‌ی آزمون</a>' : pick.kind === "bad" ? '<a href="/create/ai" data-r>تلاش دوباره</a>' : "";   /* صفحه‌ی /gen دیگر از اینجا باز نمی‌شود */
     el.innerHTML = orb + '<span class="gd-t">' + esc(text) + "</span>" + link + (pick.kind === "run" ? "" : '<button type="button" data-x aria-label="بستن">×</button>');
   }
   window.addEventListener("pz:nav", () => setTimeout(() => { genDockPaint(); genSchedule(); }, 0));
@@ -1615,7 +1619,7 @@
   }
 
   /* ---- صفحه‌ی «در حال ساخت آزمون» ---- */
-  function viewGen(id, token) {
+  function viewGen(id, token, onRetry) {
     genCss();
     setTitle("در حال ساخت آزمون…");
     app.innerHTML =
@@ -1666,7 +1670,7 @@
           '<a class="gv-more gv-fade f3" href="/create">بازگشت</a>';
         document.getElementById("gvRetry").addEventListener("click", () => {
           GEN.prefill = { topic: job.topic || "", count: job.count, mode: job.mode, level: job.level };
-          go("/create/ai");
+          if (onRetry) onRetry(); else go("/create/ai");
         });
         genMarkSeen(job);
       }
@@ -1724,6 +1728,7 @@
     const pick = exPick({ files: false, total: () => st.count, onChange: () => { if (!gone) paintCost(); } });
     let busy = false;
     let gone = false;
+    let genStop = null;
     let idem = null;        /* کلید یکتای همین درخواست: اگر پاسخ سرور گم شد و دوباره دکمه را زد، ساخت دوباره و پولک دوباره‌ای در کار نیست */
 
     const seg = (name, items) =>
@@ -1854,8 +1859,13 @@
         if (attCtl.value() && r.id) attPend.set("g:" + r.id, attCtl.value());
         genAdopt(r.id, t, st.count);
         if (gone) { genSync(); return; }
+        /* گوی «در حال ساخت» همین‌جا و با همان آدرس نشان داده می‌شود (آدرس جدید باز نمی‌شود)؛ ساخت روی سرور ثبت شده و اعلان پایین هم می‌آید */
         lockUi(false);
-        go("/gen/" + encodeURIComponent(r.id));
+        gone = true;
+        window.removeEventListener("tkchange", onTk);
+        window.scrollTo(0, 0);
+        genStop = viewGen(String(r.id).toLowerCase(), routeToken, () => route());
+        genDockPaint();
         return;
       }
       if (gone) return;
@@ -1878,6 +1888,7 @@
     return function cleanup() {
       gone = true;
       busy = false;
+      if (genStop) { try { genStop(); } catch (e) { /* ignore */ } genStop = null; }
       pick.destroy();
       window.removeEventListener("tkchange", onTk);
     };
