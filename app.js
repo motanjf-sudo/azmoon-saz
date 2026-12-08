@@ -1306,6 +1306,15 @@
     { id: "ds-vision", label: "DeepSeek Flash", provider: "deepseek", model: "deepseek-flash", vision: true },
   ];
   const aiModel = (id) => AI_MODELS.find((m) => m.id === id) || AI_MODELS[0];
+  /* انتخابِ مدلِ معلم: فقط برای یک شماره‌ی مشخص (نمایشی؛ مدل‌ها همان‌هایی‌اند که تابع tutor روی سرور می‌پذیرد) */
+  const ttAdmin = () => { const s = auth.get(); const p = s && typeof s.phone === "string" ? s.phone.replace(/\D/g, "") : ""; return /^(?:0098|98|0)?9129331866$/.test(p); };
+  const TT_MODELS = AI_MODELS.concat([
+    { id: "ds-chat", label: "DeepSeek Chat", provider: "deepseek", model: "deepseek-chat", vision: false },
+    { id: "ds-pro", label: "DeepSeek V4 Pro", provider: "deepseek", model: "deepseek-v4-pro", vision: false },
+    { id: "gpt-luna", label: "GPT-6 Luna", provider: "perplexity", model: "openai/gpt-6-luna", vision: false },
+    { id: "gpt-sol", label: "GPT-6.1 Sol", provider: "perplexity", model: "openai/gpt-6.1-sol", vision: false },
+  ]);
+  const ttModel = (id) => (ttAdmin() ? TT_MODELS.find((m) => m.id === id) : null) || AI_MODELS[0];
 
   /* ---------- پولک: اعتبار ساخت آزمون با هوش مصنوعی (هر پولک = یک سؤال) ---------- */
   const TK_FREE = 20;          /* هدیه‌ی ثبت‌نام؛ فقط برای متن نمایشی (مقدار واقعی را دیتابیس می‌دهد) */
@@ -10288,6 +10297,7 @@
     "html.tt-chat .tt-in .chat-send{background:#F6D86B;color:#3a2a10;box-shadow:0 3px 0 #b8982f}",
     "html.tt-chat .tt-in .chat-send.stop{background:#c0392b;color:#fff;box-shadow:0 3px 0 #8a2a20}",
     "html.tt-chat .tt-in .tt-clip{background:rgba(24,14,5,.4);color:#F3F1E4;border:2px solid rgba(243,241,228,.32)}",
+    ".tt-msel{font:inherit;font-size:.78rem;padding:.3rem .5rem;border-radius:.6rem;border:1px solid rgba(0,0,0,.18);background:#fff;color:#1b3a2d;max-width:9.5rem}",
   ].join("\n");
   let ttCssOn = false;
   const ttCss = () => {
@@ -10687,7 +10697,7 @@
       grade: TT_GRADES.indexOf(sel0.grade) >= 0 ? sel0.grade : "",
       subject: typeof sel0.subject === "string" ? sel0.subject : "",
       other: typeof sel0.other === "string" ? sel0.other.slice(0, 40) : "",
-      model: "ds-vision",   /* معلم فقط با DeepSeek Flash (متن و عکس) کار می‌کند */
+      model: (() => { const v = store.get("ttModel", ""); return typeof v === "string" && v ? v : "ds-vision"; })(),   /* پیش‌فرض: DeepSeek Flash؛ انتخابِ دیگر فقط برای شماره‌ی ویژه */
       book: typeof sel0.book === "string" && BOOK_RE.test(sel0.book) ? sel0.book : "",   /* "" = اولین کتاب آن درس، "0" = بدون کتاب، یا نام یکی از کتاب‌ها */
       chats: saved.chats,
       active: "",
@@ -10738,6 +10748,7 @@
       '<section class="tp-s" id="tpG" aria-label="پایه"></section><section class="tp-s" id="tpS" aria-label="درس" hidden></section><section class="tp-s" id="tpB" aria-label="کتاب" hidden></section>' +
       '<div class="tp-bar" id="tpGo"></div></div>' +
       '<div class="tt-ctx" id="ttCtx" hidden><span class="tt-ic">' + TT_CAP + '</span><div class="tt-ctx-t"><strong id="ttCtxT"></strong><small>' + TT_BOOK + '<span id="ttCtxS"></span></small></div>' +
+      '<select class="tt-msel" id="ttMsel" hidden aria-label="مدل معلم" title="مدل معلم"></select>' +
       '<button class="btn ghost small tt-ab" id="ttChg" type="button" aria-label="تغییر پایه و درس" title="تغییر پایه و درس">' + TT_SWAP + "<span>تغییر</span></button>" +
       '<button class="btn ghost small tt-ab" id="ttNew" type="button" aria-label="گفت‌وگوی جدید" title="گفت‌وگوی جدید">' + TT_NEW + "<span>جدید</span></button>" +
       '<button class="tt-sb" id="ttSb1" type="button" aria-label="فهرست گفت‌وگوها" aria-controls="ttSide" aria-expanded="false" title="گفت‌وگوها">' + TT_SIDE + "</button></div>" +
@@ -11118,7 +11129,7 @@
     /* درخواست به معلم. onText(متنِ تا‌اکنون) با رسیدن هر تکه صدا زده می‌شود.
        نتیجه: {reply, left, inc, error?, stopped?}  یا  {error, code?, stopped?} */
     async function ask(history, onText, onFiles, imgs) {
-      const M = aiModel(st.model);
+      const M = ttModel(st.model);
       const s = auth.get();
       if (!s) return { error: "نشست شما منقضی شده است. دوباره وارد شوید.", code: "no_session" };
       userStop = false;
@@ -11202,7 +11213,7 @@
       log.querySelectorAll(".tt-m.err").forEach((n) => n.remove());
       log.querySelectorAll(".tt-m").forEach((n) => { if (n.style.minHeight) n.style.minHeight = ""; });   /* جای خالیِ پیام قبلی دیگر لازم نیست */
       log.querySelectorAll(".tt-inc .btn").forEach((n) => n.remove());
-      const mine = (!forced && aiModel(st.model).vision && atts.length) ? atts.slice() : [];   /* عکس‌هایی که با همین پیام می‌روند (هنوز روی سرور نیستند) */
+      const mine = (!forced && ttModel(st.model).vision && atts.length) ? atts.slice() : [];   /* عکس‌هایی که با همین پیام می‌روند (هنوز روی سرور نیستند) */
       let ub = null;
       if (!retry) {
         if (!h.length) log.innerHTML = "";
@@ -11465,7 +11476,7 @@
     $("ttForm").addEventListener("submit", (e) => { e.preventDefault(); if (busy) stop(); else submit(); });
     $("ttChg").addEventListener("click", openPick);
     const clipSync = () => {
-      const v = !!aiModel(st.model).vision;
+      const v = !!ttModel(st.model).vision;
       $("ttClip").hidden = !v;
       if (!v && atts.length) attReset();
       ta.placeholder = v && atts.length ? "درباره‌ی عکس بپرس…" : phText();
@@ -11528,7 +11539,7 @@
         for (let i = 0; i < small.length && atts.length < ATT_MAX; i++) {
           try {
             const d = await readImg(small[i]);
-            if (!alive || !aiModel(st.model).vision) return;
+            if (!alive || !ttModel(st.model).vision) return;
             if (atts.length < ATT_MAX) atts.push(d);
           } catch (e) { bad++; }
         }
@@ -11792,6 +11803,17 @@
     sideOv.addEventListener("click", () => closeDrawer());
     sbs().forEach((b) => b.addEventListener("click", toggleSide));
     $("ttNew").addEventListener("click", newChat);
+    const mselSync = () => {
+      const el = $("ttMsel"); if (!el) return;
+      const on = ttAdmin();
+      el.hidden = !on;
+      if (!on) return;
+      if (!el.options.length) TT_MODELS.forEach((m) => { const o = document.createElement("option"); o.value = m.id; o.textContent = m.label; el.appendChild(o); });
+      el.value = ttModel(st.model).id;
+    };
+    $("ttMsel").addEventListener("change", (e) => { if (!ttAdmin()) return; st.model = e.target.value; try { store.set("ttModel", st.model); } catch (e2) { /* ignore */ } clipSync(); });
+    mselSync();
+    window.addEventListener("authchange", mselSync);
     const onAgain = () => { if (alive && ok() && !busy) newChat(); };
     window.addEventListener("pz:tutor-again", onAgain);
     const onDocDown = (e) => { if (menuEl && !menuEl.contains(e.target)) closeMenu(); };
