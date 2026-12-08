@@ -30,6 +30,15 @@ alter table public.support_msgs enable row level security;
 revoke all on table public.support_msgs from public, anon, authenticated;
 revoke all on sequence public.support_msgs_id_seq from public, anon, authenticated;
 
+-- who may answer support messages: admins, and the phone numbers listed here
+create or replace function public.support_agent(p_uid uuid)
+returns boolean language sql security definer set search_path = public stable as $$
+  select p_uid is not null and (public.is_admin(p_uid) or exists (
+    select 1 from users where id = p_uid
+      and right(regexp_replace(coalesce(phone, ''), '\D', '', 'g'), 10) in ('9129331866')))
+$$;
+revoke all on function public.support_agent(uuid) from public;
+
 -- user: read my conversation (only messages after p_after); marks support replies as seen
 create or replace function public.support_list(p_token text, p_after bigint default 0)
 returns jsonb language plpgsql security definer set search_path = public as $$
@@ -71,7 +80,7 @@ create or replace function public.admin_support_threads(p_token text, p_limit in
 returns jsonb language plpgsql security definer set search_path = public stable as $$
 declare me uuid := session_uid(p_token); rows jsonb;
 begin
-  if not public.is_admin(me) then raise exception 'forbidden'; end if;
+  if not public.support_agent(me) then raise exception 'forbidden'; end if;
   select coalesce(jsonb_agg(jsonb_build_object('uid', t.uid, 'name', u.name, 'phone', u.phone, 'email', u.email,
            'last', m.body, 't', m.created_at, 'a', m.from_admin, 'un', t.un) order by t.mid desc), '[]'::jsonb)
     into rows
@@ -88,7 +97,7 @@ create or replace function public.admin_support_thread(p_token text, p_uid uuid,
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare me uuid := session_uid(p_token); r jsonb;
 begin
-  if not public.is_admin(me) then raise exception 'forbidden'; end if;
+  if not public.support_agent(me) then raise exception 'forbidden'; end if;
   update support_msgs set seen = true where support_msgs.uid = p_uid and not from_admin and not seen;
   select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'a', s.from_admin, 'b', s.body, 't', s.created_at) order by s.id), '[]'::jsonb)
     into r from (select * from support_msgs m where m.uid = p_uid and m.id > coalesce(p_after, 0) order by m.id desc limit 300) s;
@@ -100,7 +109,7 @@ create or replace function public.admin_support_reply(p_token text, p_uid uuid, 
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare me uuid := session_uid(p_token); b text := btrim(coalesce(p_body, '')); nid bigint; ts timestamptz;
 begin
-  if not public.is_admin(me) then raise exception 'forbidden'; end if;
+  if not public.support_agent(me) then raise exception 'forbidden'; end if;
   if char_length(b) < 1 or char_length(b) > 1000 then raise exception 'پیام نباید خالی یا بیش از ۱۰۰۰ نویسه باشد.'; end if;
   if not exists (select 1 from users where id = p_uid) then raise exception 'کاربر پیدا نشد.'; end if;
   update support_msgs set seen = true where support_msgs.uid = p_uid and not from_admin and not seen;
