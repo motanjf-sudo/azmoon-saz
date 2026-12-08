@@ -94,8 +94,7 @@ grant execute on function public.tutor_chats_list(text, jsonb) to anon, authenti
 grant execute on function public.tutor_chat_put(text, jsonb) to anon, authenticated;
 commit;
 PZSQL_END
-chmod 644 "$T/m.sql"
-su postgres -c "psql -q -v ON_ERROR_STOP=1 -d $DB -f $T/m.sql" >/dev/null 2>"$T/err" || { echo "ERR: database update failed:"; cat "$T/err"; exit 1; }
+su postgres -c "psql -q -v ON_ERROR_STOP=1 -d $DB" < "$T/m.sql" >/dev/null 2>"$T/err" || { echo "ERR: database update failed:"; cat "$T/err"; exit 1; }
 echo "OK"
 
 echo "[3/3] checking"
