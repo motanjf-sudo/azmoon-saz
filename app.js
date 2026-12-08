@@ -9039,7 +9039,7 @@
             token: s.token, grade: st.grade === "عمومی" ? "" : st.grade, subject: subjName(), book: curBook() ? curBook().slug : undefined, provider: M.provider, model: M.model, stream: true, chat: st.active,
             images: (M.vision && imgs && imgs.length) ? imgs.map((x) => x.u) : undefined,
             thumbs: (M.vision && imgs && imgs.length) ? imgs.map((x) => x.t) : undefined,
-            messages: history.slice(-16).map((m, i, arr) => { const o = { role: m.r === "u" ? "user" : "assistant", content: m.c }; if (m.r === "u" && i === arr.length - 1 && String(m.c).trim() !== "ادامه بده") o.content = m.c + TT_BOARD_RULES + (!(M.vision && imgs && imgs.length) && arr.slice(0, -1).some((x) => x.r === "u" && ((x.f && x.f.length) || x.im)) ? TT_NOIMG : ""); if (m.r === "u" && m.f && m.f.length) o.files = m.f; return o; }),
+            messages: history.slice(-16).map((m, i, arr) => { const o = { role: m.r === "u" ? "user" : "assistant", content: m.c }; if (m.r === "u" && i === arr.length - 1 && String(m.c).trim() !== "ادامه بده") o.content = m.c + TT_BOARD_RULES + (!(M.vision && imgs && imgs.length) && arr.slice(0, -1).some((x) => x.r === "u" && ((x.f && x.f.length) || x.im)) ? TT_NOIMG : ""); if (m.r === "u" && m.f && m.f.length && i === arr.length - 1) o.files = m.f; return o; })   /* شناسه‌ی عکسِ پیام‌های قبلی فرستاده نمی‌شود؛ فقط برای خودِ آخرین پیام (مثلاً «تلاش دوباره») */,
           }),
         });
       } catch (e) {
