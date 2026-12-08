@@ -8086,6 +8086,7 @@
     "CODEs: tri(A,B,C,base=,h=,ab=,bc=,ca=) tri_right(A,B,C,ab=,bc=,ca=) tri_eq(A,B,C,side=) tri_iso(A,B,C,base=,h=,leg=) square(A,B,C,D,side=,diag=1) rect(A,B,C,D,w=,h=) rhombus(A,B,C,D,side=,diag=1) parallelogram(A,B,C,D,base=,h=,side=) trapezoid(A,B,C,D,b1=,b2=,h=,leg=) circle(O,r=) or circle(O,d=) sector(O,r=,deg=) angle(P,V,Q,deg=) parallel(d1,d2,t,mark=alt|corr|co,a1=,a2=) segment(A,B,len=) coord(P(2,3),Q(-1,2)) graph_line(m=,b=,label=) graph_parabola(a=,b=,c=,label=) graph_sin() numline(min=,max=,P(2),seg=1..4) frac(3,4) frac_bar(3,4) table(cols=3,c1,c2,...) bars(name=value,...) pie(name=value,...) cube(side=) box(w=,h=,d=) cylinder(r=,h=) cone(r=,h=,l=) sphere(r=) colop(+,123,456,579) circuit(V=,R=) lever(F1=,d1=,F2=,d2=) cycle(a,b,c,d) atom(p=,e=) flow(a,b,c) forces(up=,down=,left=,right=) venn(A,B,ab=) timeline(year=event,...) clock(h=,m=)\n" +
     "Format rules: the line must start with [[fig and the CODE must come right after it, then (args), then | and the caption, then ]]. Example: [[fig tri_right(A,B,C,ab=3,bc=4,ca=5) | two sides 3 and 4, hypotenuse 5]]. Never write the figure title before the code.\n" +
     "Values are plain label text (for example base=6 cm). Use only these codes and never invent others. Do not put LaTeX in a figure line.";
+  const TT_NOIMG = "\n\n[No photo is attached to this message. Photos from earlier messages are no longer visible to you; rely only on their text. Answer only this message and do not answer earlier questions again.]";
   const TT_BD = { board: true, anim: false }, TT_BD_A = { board: true, anim: true };
   const ttBoardMark = (r) => { if (r && r.querySelector && r.querySelector(".tt-fig")) r.classList.add("has-fig"); };
 
@@ -8351,10 +8352,10 @@
   const TT_FID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
   const ttCleanMsgs = (a) => (Array.isArray(a) ? a : []).filter((m) => m && (m.r === "u" || m.r === "a") && typeof m.c === "string" && m.c)
     .map((m) => {
-      if (m.r === "a") return m.p ? { r: "a", c: m.c.slice(0, 9000), p: 1 } : { r: "a", c: m.c.slice(0, 9000) };
+      if (m.r === "a") return m.p ? { r: "a", c: m.c.slice(0, 60000), p: 1 } : { r: "a", c: m.c.slice(0, 60000) };
       const f = Array.isArray(m.f) ? m.f.filter((x) => typeof x === "string" && TT_FID.test(x)).slice(0, 5) : [];   /* شناسه‌ی عکس‌های پیوست (خودِ عکس‌ها فقط روی سرورند) */
-      return f.length ? { r: "u", c: m.c.slice(0, 9000), f: f } : { r: "u", c: m.c.slice(0, 9000) };
-    }).slice(-40);
+      return f.length ? { r: "u", c: m.c.slice(0, 60000), f: f } : { r: "u", c: m.c.slice(0, 60000) };
+    }).slice(-400);
   const ttCleanChat = (c) => {
     if (!c || typeof c !== "object" || typeof c.id !== "string" || !/^[a-z0-9]{4,40}$/.test(c.id)) return null;
     return {
@@ -8580,7 +8581,7 @@
     setTitle("معلم هوشمند");
     const ok = () => token === routeToken;
     const SIDEKEY = "tutor:side";
-    const MAX_CHATS = 100, MAX_MSGS = 40;
+    const MAX_CHATS = 300, MAX_MSGS = 400;
     const uid = ttUid;
     const BOOK_RE = TT_BOOK_RE;
     const provTitle = ttProv;
@@ -9018,7 +9019,7 @@
             token: s.token, grade: st.grade === "عمومی" ? "" : st.grade, subject: subjName(), book: curBook() ? curBook().slug : undefined, provider: M.provider, model: M.model, stream: true, chat: st.active,
             images: (M.vision && imgs && imgs.length) ? imgs.map((x) => x.u) : undefined,
             thumbs: (M.vision && imgs && imgs.length) ? imgs.map((x) => x.t) : undefined,
-            messages: history.slice(-16).map((m, i, arr) => { const o = { role: m.r === "u" ? "user" : "assistant", content: m.c }; if (m.r === "u" && i === arr.length - 1 && String(m.c).trim() !== "ادامه بده") o.content = m.c + TT_BOARD_RULES; if (m.r === "u" && m.f && m.f.length) o.files = m.f; return o; }),
+            messages: history.slice(-16).map((m, i, arr) => { const o = { role: m.r === "u" ? "user" : "assistant", content: m.c }; if (m.r === "u" && i === arr.length - 1 && String(m.c).trim() !== "ادامه بده") o.content = m.c + TT_BOARD_RULES + (!(M.vision && imgs && imgs.length) && arr.slice(0, -1).some((x) => x.r === "u" && ((x.f && x.f.length) || x.im)) ? TT_NOIMG : ""); if (m.r === "u" && m.f && m.f.length) o.files = m.f; return o; }),
           }),
         });
       } catch (e) {
@@ -9099,6 +9100,7 @@
         ub = ms.length ? ms[ms.length - 1] : null;
       }
       const um = h[h.length - 1];   /* پیامِ کاربر که الان جواب می‌گیرد */
+      if (mine.length) um.im = 1;   /* این پیام عکس داشته: در پیام‌های بعدی به مدل گفته می‌شود عکس‌های قبلی دیده نمی‌شود */
       if (firstMsg) nameChat(chat, text);   /* همان لحظه‌ی اولین پیام، نام‌گذاری شروع می‌شود (موازی با پاسخ) */
       persist();
       renderSide();
@@ -9271,6 +9273,8 @@
         if (f.length) { um.f = f; persist(); }
         if (mine.length && key === st.active) { atts = []; attDraw(); clipSync(); }
       }, mine);
+      /* عکسِ پیوست فقط با همین پیام می‌رود: اگر درخواست تمام شد (حتی اگر سرور رویدادِ «ذخیره شد» نفرستاد) از کادرِ نوشتن پاک می‌شود؛ در خطا برای «تلاش دوباره» می‌ماند */
+      if (mine.length && key === st.active && (r.reply || (!r.error && !r.stopped))) { atts = []; attDraw(); clipSync(); }
       if (alive && ok() && live && !r.stopped) { await drain(); if (FADE && alive && ok() && !userStop) await sleep(FADE); } else flushNow();
       stopHook = null;
       if (timer) { clearTimeout(timer); timer = 0; }
