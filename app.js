@@ -1311,8 +1311,10 @@
   const TT_MODELS = AI_MODELS.concat([
     { id: "ds-chat", label: "DeepSeek Chat", provider: "deepseek", model: "deepseek-chat", vision: false },
     { id: "ds-pro", label: "DeepSeek V4 Pro", provider: "deepseek", model: "deepseek-v4-pro", vision: false },
-    { id: "gpt-luna", label: "GPT-6 Luna", provider: "perplexity", model: "openai/gpt-6-luna", vision: false },
-    { id: "gpt-sol", label: "GPT-6.1 Sol", provider: "perplexity", model: "openai/gpt-6.1-sol", vision: false },
+    { id: "gpt-astra", label: "GPT-6.2 Astra", provider: "openai", model: "gpt-6.2-astra", vision: false },
+    { id: "gpt-sol", label: "GPT-6.2 Sol", provider: "openai", model: "gpt-6.2-sol", vision: false },
+    { id: "gpt-terra", label: "GPT-6.1 Terra", provider: "openai", model: "gpt-6.1-terra", vision: false },
+    { id: "gpt-luna", label: "GPT-6 Luna", provider: "openai", model: "gpt-6-luna", vision: false },
   ]);
   const ttModel = (id) => (ttAdmin() ? TT_MODELS.find((m) => m.id === id) : null) || AI_MODELS[0];
 
