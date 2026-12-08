@@ -4656,6 +4656,8 @@
     shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.4 3 8 7.5 9.5 4.5-1.5 7.5-5.1 7.5-9.5V6z"/><path d="m9 12 2.2 2.2L15.5 10"/></svg>',
     user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c.7-3.6 3.6-5.6 7.5-5.6s6.8 2 7.5 5.6"/></svg>',
     theme: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/></svg>',
+    chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.7 7.1L4 20.5l1.5-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 11.5h7M8.5 14.5h4"/></svg>',
+    doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>',
     out: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H6.5A1.5 1.5 0 0 0 5 5.5v13A1.5 1.5 0 0 0 6.5 20H10"/><path d="M15 8l4 4-4 4M19 12H9.5"/></svg>',
   };
   let menuClose = null;
@@ -4682,8 +4684,9 @@
     if (s) {
       if (visible("grpBtn")) html += item("/groups", MENU_IC.users, "گروه‌ها", gcount ? '<b class="dr-badge">' + esc(gcount) + "</b>" : "");
       html += item("/tokens", COIN, "پولک‌های من", '<b class="dr-bal">' + tkTxt() + "</b>") + item("/wallet", MENU_IC.wallet, "بخش مالی");
-      if (visible("admBtn")) html += item("/admin", MENU_IC.shield, "پنل مدیریت");
+      if (visible("admBtn")) html += item("/admin", MENU_IC.shield, "پنل مدیریت", '<b class="dr-badge" id="drAdmB" hidden></b>');
     }
+    html += item("/support", MENU_IC.chat, "پشتیبانی", '<b class="dr-badge" id="drSupB" hidden></b>') + item("/terms", MENU_IC.doc, "قوانین و مقررات");
     html += '</nav><div class="dr-foot">';
     if (s) {
       html += btn("drEdit", MENU_IC.user, "ویرایش پروفایل");
@@ -4746,6 +4749,221 @@
     on("drTheme", (e) => { const t = document.getElementById("themeBtn"); if (t) { window.__pzThemeSrc = e.currentTarget; t.click(); } });
     on("drOut", (e) => { close(true); doLogout(e.currentTarget); });
     setTimeout(() => { if (!done) { const f = dr.querySelector(".dr-item"); if (f) f.focus({ preventScroll: true }); } }, 60);
+    /* تعداد پیام‌های خوانده‌نشده‌ی پشتیبانی (برای کاربر) و صندوق مدیر */
+    if (s) {
+      const badge = (id, n) => { const b = $(id); if (b && !done && n > 0) { b.textContent = faNum(n > 99 ? "99+" : n); b.hidden = false; } };
+      rpc("support_unread", { p_token: tokenOf() }).then((r) => badge("drSupB", r && r.n)).catch(() => {});
+      if ($("drAdmB")) rpc("admin_support_threads", { p_token: tokenOf(), p_limit: 1 }).then((r) => badge("drAdmB", r && r.unread)).catch(() => {});
+    }
+  }
+
+  /* ---------- قوانین و مقررات ---------- */
+  const TERMS_INTRO = "با ثبت‌نام و استفاده از پازمونک (pazmoonak.com)، شما این قوانین را می‌پذیرید. این متن حقوق و وظایف شما و پازمونک را روشن می‌کند. لطفاً پیش از استفاده آن را بخوانید. اگر با بخشی از آن موافق نیستید، از سایت استفاده نکنید.";
+  /* هر بخش: [عنوان، ...بلوک‌ها]؛ بلوک رشته = پاراگراف، بلوک آرایه = فهرست. (متن ثابت و امن است) */
+  const TERMS = [
+    ["پازمونک چیست؟", "پازمونک یک سرویس آنلاین برای ساخت آزمون با کمک هوش مصنوعی است. می‌توانید از روی موضوع، متن یا فایل درسی خود آزمون بسازید، به آن پاسخ بدهید و نتیجه را ببینید. این خدمات به مدل‌های هوش مصنوعی متصل است."],
+    ["حساب کاربری", [
+      "ورود با شماره‌ی موبایل یا ایمیل انجام می‌شود. هر شماره و هر ایمیل یک حساب مستقل است.",
+      "حساب‌ها فقط از سوی صاحب آن‌ها قابل اتصال به هم هستند و پازمونک در اتصال یا غیرفعال‌کردن آن‌ها دخالت نمی‌کند.",
+      "نگه‌داشتن امنیت حساب و دستگاه خود با شماست. اگر استفاده‌ی غیرمجاز دیدید، سریع به پشتیبانی خبر دهید.",
+      "فروش، انتقال یا اشتراک‌گذاری حساب با دیگران ممنوع است و ممکن است به مسدود شدن حساب بینجامد.",
+      "اگر حساب خود را حذف کنید، دیگر قابل بازیابی نیست."]],
+    ["پولک", [
+      "پولک واحد مصرف داخلی پازمونک است و فقط داخل سایت کاربرد دارد. ارزش پولی بیرون از سایت ندارد و قابل تبدیل به پول یا انتقال به دیگران نیست.",
+      "هر آزمون به‌ازای هر سؤال پولک مصرف می‌کند. با مدل پایه، هر سؤال ۱ پولک است. مدل‌های قوی‌تر برای هر سؤال ۲ تا ۸ پولک می‌گیرند. پردازش فایل‌ها هم ممکن است هزینه‌ی جدا داشته باشد.",
+      "مقدار پولک لازم و موجودی شما پیش از شروع ساخت آزمون نمایش داده می‌شود و پولک فقط بابت کاری کم می‌شود که انجام شده است.",
+      "پولک‌ها تاریخ انقضا ندارند و با هر خرید به موجودی شما اضافه می‌شوند.",
+      "قیمت پولک پلکانی است: هر چه تعداد بیشتر باشد، نرخ هر پولک کمتر می‌شود. جدول قیمت در صفحه‌ی خرید است. پازمونک می‌تواند قیمت‌ها را تغییر دهد. تغییر فقط روی خریدهای بعدی اثر دارد."]],
+    ["پرداخت", [
+      "پرداخت از طریق درگاه بانکی انجام می‌شود. اطلاعات کارت بانکی شما فقط در صفحه‌ی بانک وارد می‌شود و پازمونک آن را نمی‌بیند و نگه نمی‌دارد.",
+      "پس از پرداخت موفق، پولک به‌صورت خودکار به حساب شما اضافه می‌شود. کد پیگیری پرداخت را نگه دارید.",
+      "اگر پولی از حساب شما کم شده ولی پولک اضافه نشد، ابتدا چند دقیقه صبر کنید. بعد با پشتیبانی تماس بگیرید. اگر پرداخت ناموفق بماند، بانک مبلغ را طبق قوانین خودش (معمولاً تا ۷۲ ساعت) برمی‌گرداند."]],
+    ["بازگشت وجه", "پولک یک خدمات دیجیتال است که پس از اضافه‌شدن به حساب مصرف می‌شود. بنابراین پولکِ خرج‌شده قابل بازگشت نیست. در این موارد پشتیبانی بررسی می‌کند:",
+      ["مبلغ کم شده ولی پولک اضافه نشده است؛", "پرداخت تکراری انجام شده است؛", "در ساخت آزمون خطای فنی پیش آمده و پولک بی‌نتیجه کم شده است."]],
+    ["هوش مصنوعی و دقت پاسخ‌ها", [
+      "سؤال‌ها، پاسخ‌ها و تحلیل‌ها را هوش مصنوعی می‌سازد. ممکن است گاهی اشتباه، ناقص یا نامناسب باشند.",
+      "پازمونک صحت کامل خروجی را تضمین نمی‌کند. آزمون‌ها و پاسخ‌نامه‌ها را پیش از تکیه روی آن‌ها بررسی کنید، به‌ویژه برای امتحان‌های مهم.",
+      "پازمونک ابزار کمک‌آموزشی است و جای معلم، کتاب درسی یا متخصص را نمی‌گیرد."]],
+    ["حریم خصوصی و داده‌ها", [
+      "شماره‌ی موبایل، ایمیل و اطلاعات حساب شما فقط برای ارائه‌ی خدمات و پشتیبانی استفاده می‌شود و فروخته نمی‌شود.",
+      "برای ساخت آزمون، موضوع، متن و فایلی که وارد می‌کنید به سرویس‌دهنده‌ی مدل هوش مصنوعیِ انتخاب‌شده فرستاده می‌شود. پس اطلاعات شخصی، محرمانه یا حساس (مثل رمز، شماره‌ی کارت و مدارک هویتی) را وارد نکنید.",
+      "آزمون‌ها و نتایج شما برای نمایش در حساب خودتان نگه داشته می‌شوند. حذف آن‌ها از بخش‌های مربوطه در دست شماست.",
+      "پازمونک اطلاعات را مگر در موارد لازم برای ارائه‌ی خدمات یا الزام قانونی به دیگران نمی‌دهد."]],
+    ["محتوایی که وارد می‌کنید", [
+      "محتوایی که بارگذاری می‌کنید باید متعلق به شما باشد یا حق استفاده از آن را داشته باشید. مسئولیت قانونی آن با شماست.",
+      "آزمون‌هایی که می‌سازید برای استفاده‌ی شما و کاربردهای آموزشی است. پازمونک بر محتوای شخصی شما ادعای مالکیت ندارد.",
+      "نام، لوگو، طراحی و کد پازمونک متعلق به پازمونک است و کپی یا استفاده‌ی غیرمجاز از آن‌ها ممنوع است."]],
+    ["استفاده‌ی ممنوع", "موارد زیر ممنوع است:", [
+      "ساخت یا ارسال محتوای مغایر با قانون یا اخلاق عمومی، توهین‌آمیز، تهدیدآمیز، نژادپرستانه یا مستهجن؛",
+      "نقض حقوق دیگران، از جمله کپی‌رایت؛",
+      "تلاش برای دسترسی غیرمجاز، دور زدن محدودیت‌ها، فشار بیش از حد به سرور یا حمله‌ی سایبری؛",
+      "استفاده‌ی خودکار انبوه (ربات و اسکریپت) بدون اجازه؛",
+      "هرگونه سوءاستفاده از پولک یا پرداخت."],
+      "نقض این موارد می‌تواند به محدود یا مسدود شدن حساب و پیگیری قانونی بینجامد. در صورت مسدود شدن به دلیل نقض قوانین، بازگشت پولک انجام نمی‌شود."],
+    ["محدودیت مسئولیت", "پازمونک تلاش می‌کند سرویس همیشه در دسترس باشد، اما ممکن است قطعی سرور، اینترنت، بانک یا سرویس مدل‌های هوش مصنوعی باعث وقفه شود. در این حالت پازمونک مسئول خسارت‌های غیرمستقیم نیست. مسئولیت پازمونک در هر حال بیشتر از مبلغ پرداختیِ شما بابت همان خدمت نخواهد بود. نتیجه‌ی امتحان یا هر تصمیم مبتنی بر خروجی سایت با خود کاربر است."],
+    ["تغییر قوانین و خدمات", "پازمونک ممکن است خدمات، قیمت‌ها و این قوانین را تغییر دهد. تغییرات مهم در همین صفحه اعلام می‌شود. ادامه‌ی استفاده از سایت پس از تغییر، پذیرش آن است."],
+    ["قانون حاکم", "این قوانین تابع قوانین جمهوری اسلامی ایران است. در صورت اختلاف، ابتدا از راه پشتیبانی گفتگو می‌کنیم و در صورت نرسیدن به نتیجه، مراجع قانونی صالح بررسی می‌کنند."],
+    ["تماس با ما", 'برای پرسش، مشکل پرداخت یا گزارش سوءاستفاده، از <a href="/support">بخش پشتیبانی</a> داخل سایت پیام بدهید یا با شماره‌ی <a class="tm-tel" href="tel:+982126378190">۰۲۱-۲۶۳۷۸۱۹۰</a> تماس بگیرید.'],
+  ];
+  function viewTerms() {
+    setTitle("قوانین و مقررات");
+    let h = '<div class="tm-logo"><a href="/" aria-label="پازمونک، صفحه‌ی اصلی"><img src="/logo/mark.png" width="45" height="32" alt=""><span>پازمونک</span></a></div>' +
+      '<article class="tm-doc"><h1>قوانین و مقررات</h1><p class="tm-intro">' + esc(TERMS_INTRO) + "</p>";
+    TERMS.forEach((s, i) => {
+      h += '<section class="tm-sec"><h2><span class="tm-n" aria-hidden="true">' + faNum(i + 1) + "</span>" + esc(s[0]) + "</h2>";
+      s.slice(1).forEach((b) => {
+        if (Array.isArray(b)) h += "<ul>" + b.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul>";
+        else h += "<p>" + (/<a /.test(b) ? b : esc(b)) + "</p>";
+      });
+      h += "</section>";
+    });
+    app.innerHTML = h + "</article>";
+    return null;
+  }
+
+  /* ---------- پشتیبانی: گفتگوی کاربر با تیم پشتیبانی ---------- */
+  const SUP_MAX = 1000;
+  const supTime = (v) => {
+    const t = new Date(v);
+    if (isNaN(t)) return "";
+    try {
+      const same = new Date().toDateString() === t.toDateString();
+      return (same ? "" : t.toLocaleDateString("fa-IR", { timeZone: "Asia/Tehran", month: "long", day: "numeric" }) + " · ") + t.toLocaleTimeString("fa-IR", { timeZone: "Asia/Tehran", hour: "2-digit", minute: "2-digit" });
+    } catch (e) { return ""; }
+  };
+  const supMsg = (m, mine, who) => '<div class="sp-m ' + (mine ? "me" : "sup") + '" data-id="' + esc(m.id) + '">' + (mine ? "" : '<b class="sp-who">' + esc(who) + "</b>") + '<div class="sp-b">' + esc(m.b) + '</div><time class="sp-t">' + esc(supTime(m.t)) + "</time></div>";
+  /* گفتگوی مشترک: دو حالت کاربر و مدیر. api = { load(after), send(text) } */
+  function supChat(box, api, opt) {
+    box.innerHTML =
+      '<div class="sp-log" id="spLog" role="log" aria-live="polite" aria-label="پیام‌ها"><p class="muted sp-load">در حال بارگذاری…</p></div>' +
+      '<div class="err sp-err" id="spErr" role="alert" hidden></div>' +
+      '<form class="sp-form" id="spForm" autocomplete="off"><textarea id="spTx" rows="1" maxlength="' + SUP_MAX + '" placeholder="' + esc(opt.placeholder) + '" aria-label="متن پیام"></textarea>' +
+      '<button class="btn sp-send" id="spSend" type="submit" aria-label="ارسال پیام"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 10 14"/><path d="M21 3l-7 18-4-7-7-4z"/></svg></button></form>';
+    const $ = (id) => box.querySelector("#" + id);
+    const log = $("spLog"), tx = $("spTx"), form = $("spForm"), errEl = $("spErr"), sendB = $("spSend");
+    let alive = true, last = 0, sending = false, loaded = false, timer = 0, busyPoll = false;
+    const ids = new Set();
+    const showErr = (m) => { errEl.hidden = !m; errEl.textContent = m || ""; };
+    const near = () => log.scrollHeight - log.scrollTop - log.clientHeight < 90;
+    const toEnd = () => { log.scrollTop = log.scrollHeight; };
+    const draw = (msgs, first, noTrack) => {
+      const stick = first || near();
+      const fresh = (msgs || []).filter((m) => m && !ids.has(m.id));
+      if (first) log.innerHTML = "";
+      if (!fresh.length) { if (first) log.innerHTML = '<p class="sp-empty">' + esc(opt.empty) + "</p>"; return false; }
+      const em = log.querySelector(".sp-empty"); if (em) em.remove();
+      let html = "";
+      fresh.forEach((m) => { ids.add(m.id); if (!noTrack && typeof m.id === "number" && m.id > last) last = m.id; html += supMsg(m, opt.asAdmin ? !!m.a : !m.a, opt.who); });
+      log.insertAdjacentHTML("beforeend", html);
+      if (stick) toEnd();
+      return true;
+    };
+    const poll = async (first) => {
+      if (!alive || busyPoll || sending) return;
+      busyPoll = true;
+      try {
+        const r = await api.load(last);
+        if (!alive) return;
+        loaded = true;
+        if (r && r.ok) { draw(r.msgs, first); if (opt.onLoad) opt.onLoad(r); }
+        showErr("");
+      } catch (e) {
+        if (!alive) return;
+        if (first && !loaded) { log.innerHTML = '<p class="muted sp-load">' + esc(e.message || "بارگذاری ممکن نشد.") + ' <button type="button" class="btn small ghost" id="spRe">دوباره</button></p>'; const b = $("spRe"); if (b) b.addEventListener("click", () => { log.innerHTML = '<p class="muted sp-load">در حال بارگذاری…</p>'; poll(true); }); }
+      } finally { busyPoll = false; }
+    };
+    const fit = () => { tx.style.height = "auto"; tx.style.height = Math.min(tx.scrollHeight, 140) + "px"; };
+    const submit = async () => {
+      const text = tx.value.replace(/\s+$/g, "").replace(/^\s+/g, "");
+      if (!text || sending || !alive) return;
+      sending = true; sendB.disabled = true; showErr("");
+      try {
+        const r = await api.send(text);
+        if (!alive) return;
+        const m = { id: r && r.id ? r.id : "t" + Date.now(), a: !!opt.asAdmin, b: text, t: (r && r.t) || new Date().toISOString() };
+        tx.value = ""; fit();
+        draw([m], false, true); toEnd();
+        tx.focus({ preventScroll: true });
+      } catch (e) {
+        if (alive) showErr(e.message || "ارسال نشد. دوباره تلاش کنید.");
+      } finally { sending = false; if (alive) sendB.disabled = false; }
+    };
+    form.addEventListener("submit", (e) => { e.preventDefault(); submit(); });
+    tx.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); submit(); } });
+    tx.addEventListener("input", fit);
+    fit();
+    const tick = () => { if (!document.hidden) poll(false); };
+    timer = setInterval(tick, 5000);
+    const vis = () => { if (!document.hidden) poll(false); };
+    document.addEventListener("visibilitychange", vis);
+    poll(true);
+    return function () { alive = false; clearInterval(timer); document.removeEventListener("visibilitychange", vis); };
+  }
+
+  function viewSupport(token) {
+    setTitle("پشتیبانی");
+    app.innerHTML =
+      '<a class="back" href="/">' + ICONS.back + " صفحه‌ی اصلی</a>" +
+      '<div class="page-head"><h1>پشتیبانی</h1></div>' +
+      '<p class="muted sp-lead">سؤال یا مشکل خود را بنویسید. پاسخ تیم پشتیبانی همین‌جا نمایش داده می‌شود و هر وقت برگردید، گفتگو همین‌جاست.</p>' +
+      '<div class="card sp-box" id="spBox"></div>' +
+      '<p class="muted sp-tel">تماس تلفنی: <a class="tm-tel" href="tel:+982126378190">۰۲۱-۲۶۳۷۸۱۹۰</a></p>';
+    const stop = supChat(document.getElementById("spBox"), {
+      load: (after) => rpc("support_list", { p_token: tokenOf(), p_after: after || 0 }),
+      send: (text) => rpc("support_send", { p_token: tokenOf(), p_body: text }),
+    }, { placeholder: "پیام خود را بنویسید…", empty: "هنوز پیامی ندارید. سؤال خود را بنویسید و ارسال کنید.", who: "پشتیبانی پازمونک" });
+    return stop;
+  }
+
+  /* پنل مدیریت: صندوق پیام‌های پشتیبانی */
+  function viewAdminSupport(token) {
+    setTitle("پیام‌های پشتیبانی");
+    if (!auth.get()) { go("/signup", true); return null; }
+    const ok = () => token === routeToken;
+    const REFRESH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>';
+    app.innerHTML =
+      '<a class="back" href="/admin">' + ICONS.back + " پنل مدیریت</a>" +
+      '<div class="page-head"><h1>پیام‌های پشتیبانی</h1><button class="btn small ghost" id="spaRef" type="button">' + REFRESH + " بروزرسانی</button></div>" +
+      '<div id="spaBody" aria-live="polite"><p class="muted">در حال بارگذاری…</p></div>';
+    let stopChat = null, timer = 0, curUid = "";
+    const body = () => document.getElementById("spaBody");
+    const fail = (e) => { if (/forbidden|دسترسی مجاز نیست/.test(e.message || "")) { go("/", true); return true; } return false; };
+    const who = (r) => cleanName(r.name) || showPhone(r.phone || r.email || "") || "کاربر";
+    const drawList = (r) => {
+      const rows = r.rows || [];
+      const b = body(); if (!b) return;
+      b.innerHTML = rows.length
+        ? '<div class="card adm-card spa-list">' + rows.map((u) =>
+          '<button type="button" class="spa-row' + (u.un > 0 ? " un" : "") + '" data-u="' + esc(u.uid) + '" data-n="' + esc(who(u)) + '"><span class="spa-av" aria-hidden="true">' + esc(gInitial(who(u))) + '</span><span class="spa-mid"><b>' + esc(who(u)) + '</b><small>' + esc((u.a ? "شما: " : "") + String(u.last || "").slice(0, 80)) + '</small></span><span class="spa-end"><time>' + esc(supTime(u.t)) + "</time>" + (u.un > 0 ? '<i class="spa-b">' + faNum(u.un) + "</i>" : "") + "</span></button>").join("") + "</div>"
+        : '<p class="muted adm-empty">هنوز پیامی نیامده است.</p>';
+      b.querySelectorAll(".spa-row").forEach((x) => x.addEventListener("click", () => openThread(x.dataset.u, x.dataset.n)));
+    };
+    const loadList = async () => {
+      try {
+        const r = await rpc("admin_support_threads", { p_token: tokenOf(), p_limit: 60 });
+        if (!ok() || curUid) return;
+        if (!r || r.ok !== true) { go("/", true); return; }
+        drawList(r);
+      } catch (e) {
+        if (!ok() || curUid) return;
+        if (fail(e)) return;
+        const b = body(); if (b) b.innerHTML = '<div class="err" role="alert">' + esc(e.message || "بارگذاری ممکن نشد.") + "</div>";
+      }
+    };
+    const openThread = (uid, name) => {
+      curUid = uid;
+      const b = body(); if (!b) return;
+      b.innerHTML = '<button type="button" class="back spa-back" id="spaBack">' + ICONS.back + " همه‌ی گفتگوها</button><h2 class=\"spa-h\">" + esc(name) + '</h2><div class="card sp-box" id="spBox"></div>';
+      document.getElementById("spaBack").addEventListener("click", () => { if (stopChat) { stopChat(); stopChat = null; } curUid = ""; b.innerHTML = '<p class="muted">در حال بارگذاری…</p>'; loadList(); });
+      stopChat = supChat(document.getElementById("spBox"), {
+        load: (after) => rpc("admin_support_thread", { p_token: tokenOf(), p_uid: uid, p_after: after || 0 }),
+        send: (text) => rpc("admin_support_reply", { p_token: tokenOf(), p_uid: uid, p_body: text }),
+      }, { placeholder: "پاسخ را بنویسید…", empty: "پیامی نیست.", asAdmin: true, who: name });
+    };
+    document.getElementById("spaRef").addEventListener("click", () => { if (!curUid) loadList(); });
+    loadList();
+    timer = setInterval(() => { if (!document.hidden && !curUid) loadList(); }, 12000);
+    return () => { clearInterval(timer); if (stopChat) stopChat(); };
   }
 
   /* ---------- بخش مالی: خریدها و مصرف پولک ---------- */
@@ -5955,6 +6173,7 @@
       '<a class="back" href="/">' + ICONS.back + " بازگشت به صفحه‌ی اصلی</a>" +
       '<div class="page-head"><h1>پنل مدیریت</h1><button class="btn small ghost" id="admRef" type="button">' + REFRESH + " بروزرسانی</button></div>" +
       '<p class="muted">فهرست کاربرانی که در پازمونک ثبت‌نام کرده‌اند؛ تازه‌ترین‌ها بالاتر.</p>' +
+      '<a class="card adm-card spa-link" href="/admin/support"><span class="spa-ic" aria-hidden="true">' + MENU_IC.chat + '</span><b>پیام‌های پشتیبانی</b><i class="spa-b" id="admSupB" hidden></i></a>' +
       '<div class="adm-st" id="admSt" aria-live="polite"></div>' +
       '<div class="adm-st" id="admQz" aria-live="polite" style="grid-template-columns:repeat(3,minmax(0,1fr))" hidden></div>' +
       '<div class="card adm-card"><div class="adm-search"><input type="text" id="admQ" inputmode="search" autocomplete="off" spellcheck="false" maxlength="80" placeholder="جستجو بر اساس نام، شماره یا ایمیل" aria-label="جستجو"></div>' +
@@ -6180,10 +6399,12 @@
       const v = cleanName(en(e.target.value));
       timer = setTimeout(() => { if (v === q) return; q = v; page = 0; load(); }, 300);
     });
-    $("admRef").addEventListener("click", () => { load(); loadPay(); loadQz(); });
+    const loadSupB = () => rpc("admin_support_threads", { p_token: tokenOf(), p_limit: 1 }).then((r) => { const b = $("admSupB"); if (b && ok() && r && r.unread > 0) { b.textContent = faNum(r.unread); b.hidden = false; } }).catch(() => {});
+    $("admRef").addEventListener("click", () => { load(); loadPay(); loadQz(); loadSupB(); });
     load();
     loadPay();
     loadQz();
+    loadSupB();
     return () => { clearTimeout(timer); seq++; };
   }
 
@@ -7199,7 +7420,8 @@
     const grp = /^(groups|g\/)/.test(target);
     const tut = target === "tutor";
     const tok = target === "tokens" || target === "wallet";
-    setTitle(tut ? "ورود برای معلم هوشمند" : tok ? "ورود برای خرید پولک" : grp ? "ورود برای گروه‌ها" : take ? "ورود برای شرکت در آزمون" : "ورود برای ساخت آزمون");
+    const sup = target === "support";
+    setTitle(sup ? "ورود برای پشتیبانی" : tut ? "ورود برای معلم هوشمند" : tok ? "ورود برای خرید پولک" : grp ? "ورود برای گروه‌ها" : take ? "ورود برای شرکت در آزمون" : "ورود برای ساخت آزمون");
     viewHome();                               /* پس‌زمینه‌ی تار: صفحه‌ی اصلی */
     gateOn = true;
     document.documentElement.classList.add("gate-on");
@@ -7211,8 +7433,8 @@
     g.innerHTML =
       '<div class="gate-box" role="dialog" aria-modal="true" aria-labelledby="gateT" aria-describedby="gateD">' +
       '<div class="gate-ic">' + LOCK_ICON + "</div>" +
-      '<h2 id="gateT">' + (tut ? "برای استفاده از معلم هوشمند وارد شوید" : tok ? "برای خرید پولک وارد شوید" : grp ? "برای دیدن گروه‌ها وارد شوید" : take ? "برای شرکت در آزمون وارد شوید" : "برای ساخت آزمون وارد شوید") + "</h2>" +
-      '<p id="gateD">' + (tut ? "معلم هوشمند" : tok ? "خرید پولک" : grp ? "گروه‌ها" : take ? "شرکت در آزمون" : "ساخت آزمون") + " فقط برای کاربران ثبت‌نام‌شده است. ثبت‌نام با شماره‌ی موبایل یا ایمیل است و کمتر از یک دقیقه طول می‌کشد." + (take ? " بعد از ورود، مستقیم به همین آزمون برمی‌گردید." : "") + "</p>" +
+      '<h2 id="gateT">' + (sup ? "برای گفتگو با پشتیبانی وارد شوید" : tut ? "برای استفاده از معلم هوشمند وارد شوید" : tok ? "برای خرید پولک وارد شوید" : grp ? "برای دیدن گروه‌ها وارد شوید" : take ? "برای شرکت در آزمون وارد شوید" : "برای ساخت آزمون وارد شوید") + "</h2>" +
+      '<p id="gateD">' + (sup ? "گفتگو با پشتیبانی" : tut ? "معلم هوشمند" : tok ? "خرید پولک" : grp ? "گروه‌ها" : take ? "شرکت در آزمون" : "ساخت آزمون") + " فقط برای کاربران ثبت‌نام‌شده است. ثبت‌نام با شماره‌ی موبایل یا ایمیل است و کمتر از یک دقیقه طول می‌کشد." + (take ? " بعد از ورود، مستقیم به همین آزمون برمی‌گردید." : "") + "</p>" +
       '<a class="btn wide" id="gateGo" href="/signup' + (/^create/.test(target) ? "" : "?next=" + target) + '">ثبت‌نام / ورود</a>' +
       '<a class="gate-back" href="/">بازگشت به صفحه‌ی اصلی</a></div>';
     document.body.appendChild(g);
@@ -8915,7 +9137,7 @@
     } else if (parts[0] === "signup") {
       const nx = ((/(^|&)next=([^&]*)/.exec(query) || [])[2] || "");
       /* بعد از ثبت‌نام/ورود همیشه به خانه می‌رود؛ فقط لینک مستقیم یک آزمون (q/…) یا نتایجش (m/…) بعد از ورود باز می‌شود */
-      signupNext = /^((q|m)\/[A-Za-z0-9_-]{1,64}|wallet|tokens)$/.test(nx) ? nx : "";
+      signupNext = /^((q|m)\/[A-Za-z0-9_-]{1,64}|wallet|tokens|support)$/.test(nx) ? nx : "";
       cleanup = viewSignup();
     } else if (parts[0] === "tutor") {
       if (!TUTOR_ON) go("/", true);
@@ -8924,8 +9146,12 @@
       cleanup = auth.get() ? viewTokens(token) : viewGate("tokens", token);
     } else if (parts[0] === "wallet") {
       cleanup = auth.get() ? viewWallet(token) : viewGate("wallet", token);
+    } else if (parts[0] === "terms") {
+      cleanup = viewTerms();
+    } else if (parts[0] === "support") {
+      cleanup = auth.get() ? viewSupport(token) : viewGate("support", token);
     } else if (parts[0] === "admin") {
-      cleanup = viewAdmin(token);
+      cleanup = parts[1] === "support" ? viewAdminSupport(token) : viewAdmin(token);
     } else if (parts[0] === "account") {
       cleanup = viewAccount();
     } else if (parts[0] === "create" && !auth.get()) {
