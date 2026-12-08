@@ -3056,7 +3056,7 @@
 
   /* ---------- پرداخت پولک (درگاه زیبال) ---------- */
   /* درگاه موقتاً خاموش است: برای روشن‌کردن دوباره فقط همین را false کنید */
-  const PAY_OFF = true;
+  const PAY_OFF = false;
   const payFlag = {
     get() { try { return localStorage.getItem("pz.pay") || ""; } catch (e) { return ""; } },
     set(v) { try { localStorage.setItem("pz.pay", v); } catch (e) { /* ignore */ } },
@@ -3086,6 +3086,7 @@
       '<a class="back" href="/">' + ICONS.back + " بازگشت به صفحه‌ی اصلی</a>" +
       '<div class="page-head"><h1>خرید پولک</h1><a class="btn small ghost" href="/wallet">' + MENU_IC.wallet + " بخش مالی</a></div>" +
       '<p class="tkp-lead"><b>هر پولک = یک سؤال در هر آزمون</b><br>یعنی ۱۰ پولک = یک آزمون ۱۰ سؤاله، یا ۱۰ تا آزمون ۱ سؤاله.<small> (این برای مدل پایه است؛ مدل‌های قوی‌تر برای هر سؤال ۲ تا ۸ پولک می‌گیرند.)</small></p>' +
+      '<p class="tkp-notes">پولک‌ها تاریخ انقضا ندارند. اگر آزمون را از روی فایل بسازید، پردازش فایل هزینه‌ی جداگانه دارد.</p>' +
       '<div class="card tkp-res" id="tkRes" role="status" aria-live="polite" hidden></div>' +
       '<div class="card tkp-buy"><h2 class="tkp-h">چند پولک می‌خواهید؟</h2>' +
       '<div class="tkp-step"><button type="button" class="tkp-sb" id="tkM" aria-label="یک پولک کمتر">−</button>' +
