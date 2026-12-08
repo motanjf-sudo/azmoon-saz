@@ -111,7 +111,7 @@
     to = String(to || "/");
     if (to.charAt(0) !== "/") to = "/" + to;
     if (genLockHash !== null) return;
-    if (to === curPath()) { window.scrollTo({ top: 0, behavior: reduceMotion() ? "auto" : "smooth" }); return; }
+    if (to === curPath()) { if (to === "/tutor") window.dispatchEvent(new Event("pz:tutor-again")); window.scrollTo({ top: 0, behavior: reduceMotion() ? "auto" : "smooth" }); return; }
     try { history[replace ? "replaceState" : "pushState"](null, "", to); } catch (e) { location.assign(to); return; }
     window.dispatchEvent(new Event("pz:nav"));
     route();
@@ -8146,7 +8146,7 @@
     "html.tt-chat .tt-logw{border-radius:9px 9px 0 0;overflow:hidden;box-shadow:0 0 0 2px rgba(22,10,2,.85),0 0 0 3px rgba(255,226,186,.20),0 3px 10px 3px rgba(0,0,0,.38)}",
     "html.tt-chat .tt-logw::after{content:\"\";position:absolute;inset:0;pointer-events:none;z-index:2;border-radius:inherit;box-shadow:inset 0 0 90px rgba(0,0,0,.66),inset 0 -26px 28px -18px rgba(255,255,240,.10),inset 0 -26px 28px -18px rgba(255,255,240,.10),inset 0 1px 0 rgba(255,255,255,.18),inset 0 0 0 1px rgba(0,0,0,.45)}",
     "html.tt-chat .tt-log{color:#F3F1E4;font-size:1.02rem;gap:20px;padding:20px max(16px,3.2%) 28px;background:url(\"data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='300'%20height='300'%3E%3Cfilter%20id='n'%20x='0'%20y='0'%20width='100%25'%20height='100%25'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='.9'%20numOctaves='3'%20seed='3'%20stitchTiles='stitch'/%3E%3CfeColorMatrix%20values='0%200%200%200%201%20%200%200%200%200%201%20%200%200%200%200%201%20%200%200%200%201.1%20-.35'/%3E%3C/filter%3E%3Crect%20width='100%25'%20height='100%25'%20filter='url%28%23n%29'%20opacity='0.12'/%3E%3C/svg%3E\"),linear-gradient(112deg,transparent 0 30%,rgba(255,255,230,.085) 38%,rgba(255,255,230,.02) 52%,transparent 60%),radial-gradient(65% 32% at 15% 8%,rgba(255,255,235,.13),transparent 70%),radial-gradient(120% 95% at 30% 6%,#316049 0,#244C3C 52%,#16301F 100%)}",
-    "html.tt-chat .tt-down{z-index:3;background:#244a3b;border-color:rgba(243,241,228,.45);color:#F3F1E4}",
+    "html.tt-chat .tt-down{z-index:3;inset-inline:auto;left:16px;right:auto;margin:0;bottom:14px;width:38px;height:38px;border:0;background:rgba(17,40,32,.95);color:#F3F1E4;box-shadow:0 3px 10px rgba(0,0,0,.5)}",
     "html.tt-chat .tt-m.me{justify-content:flex-start}",
     "html.tt-chat .tt-m.me .tt-b{background:transparent;color:#F3F1E4;border:2px solid rgba(243,241,228,.55);border-radius:14px 16px 12px 15px/15px 12px 16px 13px;padding:6px 16px;max-width:min(78%,640px);line-height:1.9}",
     "html.tt-chat .tt-m.me:not(:first-child){padding-top:18px;margin-top:2px;border-top:2px dashed rgba(243,241,228,.16)}",
@@ -8600,11 +8600,15 @@
     const chatById = (id) => { for (let i = 0; i < st.chats.length; i++) if (st.chats[i].id === id) return st.chats[i]; return null; };
     const curChat = () => chatById(st.active);
     const newChatObj = (g, sj, bk) => ({ id: uid(), title: "", ai: false, man: false, seq: 0, grade: g || "", subj: sj || "", book: bk || "", t: Date.now(), msgs: [] });
-    /* گفت‌وگوی فعال: آخرین گفت‌وگوی بازشده، وگرنه تازه‌ترین؛ اگر هیچ گفت‌وگویی نیست یکی تازه ساخته می‌شود */
+    /* هر بار که وارد معلم هوشمند می‌شوی، یک گفت‌وگوی تازه باز می‌شود (با پایه و درسِ آخرین گفت‌وگو)؛ گفت‌وگوهای قبلی در فهرستِ کنار می‌مانند.
+       اگر همین الان یک گفت‌وگوی خالی هست، همان استفاده می‌شود تا گفت‌وگوی خالیِ تکراری ساخته نشود. */
     {
-      let a = saved.active && chatById(saved.active);
-      if (!a && st.chats.length) a = st.chats.slice().sort((x, y) => y.t - x.t)[0];
-      if (!a) { a = newChatObj(); st.chats.push(a); }
+      const byT = st.chats.slice().sort((x, y) => y.t - x.t);
+      const base = byT.filter((c) => c.grade && c.subj)[0] || null;
+      let a = byT.filter((c) => !c.msgs.length)[0] || null;
+      if (!a) { a = newChatObj(base ? base.grade : "", base ? base.subj : "", base ? base.book : ""); st.chats.push(a); }
+      else if (!(a.grade && a.subj) && base) { a.grade = base.grade; a.subj = base.subj; a.book = base.book; }
+      a.t = Date.now();
       st.active = a.id;
       if (a.grade && a.subj) { st.grade = a.grade; st.subject = a.subj; st.other = ""; st.book = a.book; }
     }
@@ -8645,7 +8649,7 @@
       '<div class="tt-box" id="ttBox" hidden><div class="tt-logw"><div class="tt-log" id="ttLog" role="log" aria-live="polite" aria-relevant="additions" tabindex="0" aria-label="گفت‌وگو با معلم"></div>' +
       '<button class="tt-down" id="ttDown" type="button" aria-label="رفتن به پایین گفت‌وگو" title="رفتن به پایین" hidden>' + TT_SVG('<path d="M12 5v14M6 13l6 6 6-6"/>', 2.4) + "</button></div>" +
       '<div class="tt-att" id="ttAttBox" hidden><div class="tt-ats" id="ttAts"></div><span id="ttAttT">عکس‌ها با فرستادن پیام روی حساب شما ذخیره می‌شود.</span></div>' +
-      '<form class="chat-in tt-in" id="ttForm" autocomplete="off"><button class="tt-clip" type="button" id="ttClip" aria-label="پیوست عکس" title="پیوست عکس" hidden>' + TT_IMG + '</button><input type="file" id="ttFile" accept="image/*" multiple hidden><textarea id="ttTa" rows="1" maxlength="2000" dir="auto" enterkeyhint="send" placeholder="سؤالت را بنویس…" aria-label="سؤال شما"></textarea>' +
+      '<form class="chat-in tt-in" id="ttForm" autocomplete="off"><button class="tt-clip" type="button" id="ttClip" aria-label="پیوست عکس" title="پیوست عکس" hidden>' + TT_IMG + '</button><input type="file" id="ttFile" accept="image/*" multiple hidden><textarea id="ttTa" rows="1" maxlength="2000" dir="auto" enterkeyhint="send" placeholder="سوالت رو بنویس..." aria-label="سؤال شما"></textarea>' +
       '<button class="chat-send" type="submit" id="ttSend" aria-label="ارسال" disabled>' + CI.send + "</button></form></div></section>";
 
     const $ = (id) => document.getElementById(id);
@@ -8781,7 +8785,7 @@
       if (e.target && e.target.id === "ttOther") { st.other = e.target.value.slice(0, 40); persist(); renderB(); renderGo(); const so = $("tpS").querySelector(".tp-h b"); if (so) { so.innerHTML = subjReady() ? TT_CHECK : "۲"; so.className = subjReady() ? "ok" : ""; } }
     });
 
-    const phText = () => (curBook() ? "سؤالت یا شماره‌ی صفحه را بنویس…" : "سؤالت را بنویس…");
+    const phText = () => (curBook() ? "سوالت یا شماره‌ی صفحه رو بنویس..." : "سوالت رو بنویس...");
     const applyCfg = () => {
       const chat = mode === "chat";
       pickEl.hidden = chat; $("ttCtx").hidden = !chat; box.hidden = !chat;
@@ -8949,11 +8953,27 @@
     const downBtn = $("ttDown");
     function downSync() {
       if (!downBtn || !log) return;
-      const far = log.scrollHeight - log.scrollTop - log.clientHeight > 140;
+      const far = log.scrollHeight - log.scrollTop - log.clientHeight > Math.max(320, log.clientHeight * 0.85);   /* فقط وقتی حدود یک صفحه متن پایین‌تر هست */
       downBtn.hidden = !(far && mode === "chat" && hist().length > 0);
     }
     log.addEventListener("scroll", downSync, { passive: true });
     downBtn.addEventListener("click", () => { try { log.scrollTo({ top: log.scrollHeight, behavior: reduceMotion() ? "auto" : "smooth" }); } catch (e) { scrollEnd(); } });
+    /* باز کردنِ یک گفت‌وگو: یک‌ضرب می‌رود به آخر؛ چون فرمول‌ها، شکل‌ها و عکس‌ها بعد از چیدن اندازه‌شان عوض می‌شود، تا حدود ۲ ثانیه ته‌ماندن را نگه می‌داریم، مگر اینکه خودت اسکرول کنی */
+    let pinRO = null, pinT = 0, pinTs = [], pinEvs = null;
+    const pinStop = () => {
+      if (pinRO) { try { pinRO.disconnect(); } catch (e) { /* ignore */ } pinRO = null; }
+      clearTimeout(pinT); pinTs.forEach(clearTimeout); pinTs = [];
+      if (pinEvs) { pinEvs.forEach((ev) => log.removeEventListener(ev, pinStop)); pinEvs = null; }
+    };
+    function pinEnd() {
+      pinStop();
+      scrollEnd();
+      pinEvs = ["wheel", "touchstart", "pointerdown", "keydown"];
+      pinEvs.forEach((ev) => log.addEventListener(ev, pinStop, { passive: true }));
+      if (window.ResizeObserver) { pinRO = new ResizeObserver(() => { if (pinRO) scrollEnd(); }); log.querySelectorAll(".tt-m").forEach((n) => pinRO.observe(n)); }
+      pinTs = [60, 250, 700, 1400].map((ms) => setTimeout(() => { if (pinEvs) scrollEnd(); }, ms));
+      pinT = setTimeout(pinStop, 2200);
+    }
 
     function renderLog() {
       log.innerHTML = "";
@@ -8968,7 +8988,7 @@
       }
       h.forEach((m, i) => log.appendChild(bubble(m.r === "u" ? "user" : "ai", m.c, "", m.r === "a" && m.p && i === h.length - 1 ? { btn: true } : null, m.r === "u" && m.f ? m.f.map((id) => ({ id: id })) : null)));
       ttFitSoon(log);
-      scrollEnd(); downSync();
+      pinEnd(); downSync();
     }
 
     function autosize() {
@@ -9677,6 +9697,8 @@
     sideOv.addEventListener("click", () => closeDrawer());
     sbs().forEach((b) => b.addEventListener("click", toggleSide));
     $("ttNew").addEventListener("click", newChat);
+    const onAgain = () => { if (alive && ok() && !busy) newChat(); };
+    window.addEventListener("pz:tutor-again", onAgain);
     const onDocDown = (e) => { if (menuEl && !menuEl.contains(e.target)) closeMenu(); };
     const onDocKey = (e) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
@@ -9734,6 +9756,7 @@
       try { if (ctl) ctl.abort(); } catch (e) { /* ignore */ }
       window.removeEventListener("resize", onResize);
       if (window.visualViewport) { window.visualViewport.removeEventListener("resize", onResize); window.visualViewport.removeEventListener("scroll", fit); }
+      pinStop(); window.removeEventListener("pz:tutor-again", onAgain);
       document.documentElement.classList.remove("tt-page", "tt-side-on", "tt-chat", "tt-nofx");
       if (ttRo) { try { ttRo.disconnect(); } catch (e) { /* ignore */ } }
       document.documentElement.style.removeProperty("--vvh"); document.documentElement.style.removeProperty("--vvt");
