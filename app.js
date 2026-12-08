@@ -9459,7 +9459,7 @@
     sideOv.className = "ts-ov";
     document.body.appendChild(sideOv);
     document.body.appendChild(side);
-    let collapsed = store.get(SIDEKEY, "") === "1";   /* فقط در حالت عریض */
+    let collapsed = false;   /* فقط در حالت عریض؛ هر بار که وارد می‌شوی باز است (بستنش فقط برای همین دفعه است) */
     let drawer = false;                               /* فقط در حالت باریک */
     let renaming = "", menuEl = null;
     const isOpen = () => (wide.matches ? !collapsed : drawer);
@@ -9482,7 +9482,7 @@
       if (!noFocus) { const b = visibleSb(); if (b) { try { b.focus({ preventScroll: true }); } catch (e) { /* ignore */ } } }
     }
     function toggleSide() {
-      if (wide.matches) { collapsed = !collapsed; store.set(SIDEKEY, collapsed ? "1" : "0"); applySide(); fit(); return; }
+      if (wide.matches) { collapsed = !collapsed; applySide(); fit(); return; }
       drawer = !drawer;
       applySide();
       if (drawer) { try { $("tsNew").focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
