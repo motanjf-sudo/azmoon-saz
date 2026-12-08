@@ -3055,6 +3055,8 @@
   }
 
   /* ---------- پرداخت پولک (درگاه زیبال) ---------- */
+  /* درگاه موقتاً خاموش است: برای روشن‌کردن دوباره فقط همین را false کنید */
+  const PAY_OFF = true;
   const payFlag = {
     get() { try { return localStorage.getItem("pz.pay") || ""; } catch (e) { return ""; } },
     set(v) { try { localStorage.setItem("pz.pay", v); } catch (e) { /* ignore */ } },
@@ -3128,8 +3130,8 @@
       lim("m", mBtn, n <= TK_MIN_BUY);
       lim("p", pBtn, n >= TK_MAX_BUY);
       if (!paying) {
-        payB.disabled = !ok;
-        put("pay", payB, ok ? ICONS.spark + " پرداخت " + fmtN(tkPrice(n)) + " تومان" : "تعداد پولک را وارد کنید", "innerHTML");
+        payB.disabled = PAY_OFF || !ok;
+        put("pay", payB, PAY_OFF ? "درگاه پرداخت به‌زودی درست می‌شود" : ok ? ICONS.spark + " پرداخت " + fmtN(tkPrice(n)) + " تومان" : "تعداد پولک را وارد کنید", "innerHTML");
       }
       const ti = tkTier(Math.max(n, 1));
       rows.forEach((r, i) => flag("row" + i, r, "on", i === ti));
@@ -3212,7 +3214,7 @@
     };
     let goTimer = 0;
     $("tkPay").addEventListener("click", async () => {
-      if (paying || n < TK_MIN_BUY) return;
+      if (PAY_OFF || paying || n < TK_MIN_BUY) return;
       const count = n, total = tkPrice(n);
       paying = true;
       showErr("");
@@ -3285,6 +3287,7 @@
         if (again) again.addEventListener("click", () => resolveOrder(order, true));
       }
     };
+    if (PAY_OFF) showRes("warn", WARN, "درگاه پرداخت به‌زودی درست می‌شود", "فعلاً خرید پولک ممکن نیست. به‌زودی دوباره فعال می‌شود.");
     const qs = new URLSearchParams(location.search);
     const pm = qs.get("pay");
     if (pm !== null) {
