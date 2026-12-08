@@ -4752,7 +4752,8 @@
     /* تعداد پیام‌های خوانده‌نشده‌ی پشتیبانی (برای کاربر) و صندوق مدیر */
     if (s) {
       const badge = (id, n) => { const b = $(id); if (b && !done && n > 0) { b.textContent = faNum(n > 99 ? "99+" : n); b.hidden = false; } };
-      rpc("support_unread", { p_token: tokenOf() }).then((r) => badge("drSupB", r && r.n)).catch(() => {});
+      if (isSupAgent()) rpc("admin_support_threads", { p_token: tokenOf(), p_limit: 1 }).then((r) => badge("drSupB", r && r.unread)).catch(() => {});
+      else rpc("support_unread", { p_token: tokenOf() }).then((r) => badge("drSupB", r && r.n)).catch(() => {});
       if ($("drAdmB")) rpc("admin_support_threads", { p_token: tokenOf(), p_limit: 1 }).then((r) => badge("drAdmB", r && r.unread)).catch(() => {});
     }
   }
@@ -4823,6 +4824,28 @@
 
   /* ---------- پشتیبانی: گفتگوی کاربر با تیم پشتیبانی ---------- */
   const SUP_MAX = 1000;
+  /* شماره‌هایی که در بخش پشتیبانی به‌جای گفتگو، صندوق پیام‌ها را می‌بینند (سرور هم همین را بررسی می‌کند) */
+  const SUP_AGENTS = ["9129331866"];
+  const isSupAgent = () => { const a = auth.get(); const d = String((a && a.phone) || "").replace(/\D/g, ""); return d.length >= 10 && SUP_AGENTS.indexOf(d.slice(-10)) >= 0; };
+  /* گفتگو تا ته صفحه کشیده می‌شود (بدون جای خالی زیرش) */
+  function supFull(box) {
+    const root = document.documentElement;
+    root.classList.add("sp-full");
+    const fit = () => {
+      if (!box.isConnected) return;
+      const vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
+      const top = box.getBoundingClientRect().top + (window.pageYOffset || 0);
+      box.style.height = Math.max(300, Math.floor(vh - top - 12)) + "px";
+    };
+    window.scrollTo(0, 0);
+    fit();
+    requestAnimationFrame(() => { fit(); requestAnimationFrame(fit); });
+    const t1 = setTimeout(fit, 250), t2 = setTimeout(fit, 900);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit).catch(() => {});
+    window.addEventListener("resize", fit);
+    if (window.visualViewport) window.visualViewport.addEventListener("resize", fit);
+    return function () { clearTimeout(t1); clearTimeout(t2); root.classList.remove("sp-full"); window.removeEventListener("resize", fit); if (window.visualViewport) window.visualViewport.removeEventListener("resize", fit); };
+  }
   const supTime = (v) => {
     const t = new Date(v);
     if (isNaN(t)) return "";
@@ -4906,26 +4929,26 @@
       '<a class="back" href="/">' + ICONS.back + " صفحه‌ی اصلی</a>" +
       '<div class="page-head"><h1>پشتیبانی</h1></div>' +
       '<p class="muted sp-lead">سؤال یا مشکل خود را بنویسید. پاسخ تیم پشتیبانی همین‌جا نمایش داده می‌شود و هر وقت برگردید، گفتگو همین‌جاست.</p>' +
-      '<div class="card sp-box" id="spBox"></div>' +
-      '<p class="muted sp-tel">تماس تلفنی: <a class="tm-tel" href="tel:+982126378190">۰۲۱-۲۶۳۷۸۱۹۰</a></p>';
-    const stop = supChat(document.getElementById("spBox"), {
+      '<div class="card sp-box" id="spBox"></div>';
+    const unfit = supFull(document.getElementById("spBox"));
+    const stop0 = supChat(document.getElementById("spBox"), {
       load: (after) => rpc("support_list", { p_token: tokenOf(), p_after: after || 0 }),
       send: (text) => rpc("support_send", { p_token: tokenOf(), p_body: text }),
     }, { placeholder: "پیام خود را بنویسید…", empty: "هنوز پیامی ندارید. سؤال خود را بنویسید و ارسال کنید.", who: "پشتیبانی پازمونک" });
-    return stop;
+    return function () { stop0(); unfit(); };
   }
 
   /* پنل مدیریت: صندوق پیام‌های پشتیبانی */
-  function viewAdminSupport(token) {
-    setTitle("پیام‌های پشتیبانی");
+  function viewAdminSupport(token, agent) {
+    setTitle(agent ? "پشتیبانی" : "پیام‌های پشتیبانی");
     if (!auth.get()) { go("/signup", true); return null; }
     const ok = () => token === routeToken;
     const REFRESH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>';
     app.innerHTML =
-      '<a class="back" href="/admin">' + ICONS.back + " پنل مدیریت</a>" +
-      '<div class="page-head"><h1>پیام‌های پشتیبانی</h1><button class="btn small ghost" id="spaRef" type="button">' + REFRESH + " بروزرسانی</button></div>" +
+      (agent ? '<a class="back" href="/">' + ICONS.back + " صفحه‌ی اصلی</a>" : '<a class="back" href="/admin">' + ICONS.back + " پنل مدیریت</a>") +
+      '<div class="page-head"><h1>' + (agent ? "پشتیبانی" : "پیام‌های پشتیبانی") + '</h1><button class="btn small ghost" id="spaRef" type="button">' + REFRESH + " بروزرسانی</button></div>" +
       '<div id="spaBody" aria-live="polite"><p class="muted">در حال بارگذاری…</p></div>';
-    let stopChat = null, timer = 0, curUid = "";
+    let stopChat = null, unfit = null, timer = 0, curUid = "";
     const body = () => document.getElementById("spaBody");
     const fail = (e) => { if (/forbidden|دسترسی مجاز نیست/.test(e.message || "")) { go("/", true); return true; } return false; };
     const who = (r) => cleanName(r.name) || showPhone(r.phone || r.email || "") || "کاربر";
@@ -4954,7 +4977,8 @@
       curUid = uid;
       const b = body(); if (!b) return;
       b.innerHTML = '<button type="button" class="back spa-back" id="spaBack">' + ICONS.back + " همه‌ی گفتگوها</button><h2 class=\"spa-h\">" + esc(name) + '</h2><div class="card sp-box" id="spBox"></div>';
-      document.getElementById("spaBack").addEventListener("click", () => { if (stopChat) { stopChat(); stopChat = null; } curUid = ""; b.innerHTML = '<p class="muted">در حال بارگذاری…</p>'; loadList(); });
+      unfit = supFull(document.getElementById("spBox"));
+      document.getElementById("spaBack").addEventListener("click", () => { if (stopChat) { stopChat(); stopChat = null; } if (unfit) { unfit(); unfit = null; } curUid = ""; b.innerHTML = '<p class="muted">در حال بارگذاری…</p>'; loadList(); });
       stopChat = supChat(document.getElementById("spBox"), {
         load: (after) => rpc("admin_support_thread", { p_token: tokenOf(), p_uid: uid, p_after: after || 0 }),
         send: (text) => rpc("admin_support_reply", { p_token: tokenOf(), p_uid: uid, p_body: text }),
@@ -4963,7 +4987,7 @@
     document.getElementById("spaRef").addEventListener("click", () => { if (!curUid) loadList(); });
     loadList();
     timer = setInterval(() => { if (!document.hidden && !curUid) loadList(); }, 12000);
-    return () => { clearInterval(timer); if (stopChat) stopChat(); };
+    return () => { clearInterval(timer); if (stopChat) stopChat(); if (unfit) unfit(); };
   }
 
   /* ---------- بخش مالی: خریدها و مصرف پولک ---------- */
@@ -9149,7 +9173,7 @@
     } else if (parts[0] === "terms") {
       cleanup = viewTerms();
     } else if (parts[0] === "support") {
-      cleanup = auth.get() ? viewSupport(token) : viewGate("support", token);
+      cleanup = !auth.get() ? viewGate("support", token) : isSupAgent() ? viewAdminSupport(token, true) : viewSupport(token);
     } else if (parts[0] === "admin") {
       cleanup = parts[1] === "support" ? viewAdminSupport(token) : viewAdmin(token);
     } else if (parts[0] === "account") {
