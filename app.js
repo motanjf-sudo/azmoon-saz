@@ -3085,7 +3085,7 @@
     app.innerHTML =
       '<a class="back" href="/">' + ICONS.back + " بازگشت به صفحه‌ی اصلی</a>" +
       '<div class="page-head"><h1>خرید پولک</h1><a class="btn small ghost" href="/wallet">' + MENU_IC.wallet + " بخش مالی</a></div>" +
-      '<p class="tkp-lead"><b>۱ پولک = ۱ سؤال آزمون با مدل پایه</b><small> (مدل‌های قوی‌تر ۲ تا ۸ پولک برای هر سؤال)</small></p>' +
+      '<p class="tkp-lead"><b>هر پولک = یک سؤال در هر آزمون</b><br>یعنی ۱۰ پولک = یک آزمون ۱۰ سؤاله، یا ۱۰ تا آزمون ۱ سؤاله.<small> (این برای مدل پایه است؛ مدل‌های قوی‌تر برای هر سؤال ۲ تا ۸ پولک می‌گیرند.)</small></p>' +
       '<div class="card tkp-res" id="tkRes" role="status" aria-live="polite" hidden></div>' +
       '<div class="card tkp-buy"><h2 class="tkp-h">چند پولک می‌خواهید؟</h2>' +
       '<div class="tkp-step"><button type="button" class="tkp-sb" id="tkM" aria-label="یک پولک کمتر">−</button>' +
