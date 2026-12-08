@@ -7543,35 +7543,36 @@
     "عملیات_ستونی": "colop", "مدار": "circuit", "اهرم": "lever", "چرخه": "cycle", "اتم": "atom", "فلوچارت": "flow", "نیروها": "forces", "ون": "venn", "خط_زمان": "timeline", "ساعت": "clock",
   };
   const TT_KEY_ALIAS = { "قاعده": "base", "ارتفاع": "h", "شعاع": "r", "قطر": "d", "ضلع": "side", "عرض": "w", "طول": "w", "زاویه": "deg", "ولتاژ": "v", "مقاومت": "r" };
-  /* خطِ شکل را به {code,args,cap} تبدیل می‌کند؛ اگر خطِ شکل نبود null */
+  /* نامِ کد (لاتین یا فارسی) را به کدِ اصلی برمی‌گرداند؛ ناشناخته: "" */
+  const ttFigKey = (code) => {
+    const c = String(code || "").replace(/[\u200c\s]+/g, "_").replace(/^_+|_+$/g, "");
+    const k = (TT_FIG_ALIAS[c] || c).toLowerCase();
+    return Object.prototype.hasOwnProperty.call(TT_SHAPES, k) ? k : "";
+  };
+  /* خطِ شکل را به {code,args,cap} تبدیل می‌کند. فرمتِ اصلی:  [[fig کد(آرگومان‌ها) | توضیح]]
+     اگر مدل کمی فرق بنویسد (بدون fig، عنوان قبل از کد، «:» به‌جای «|») هم شکل شناخته می‌شود.
+     نتیجه: شکل → {code,args,cap}؛ خطِ شکل‌مانندِ خراب → {bad:true}؛ خطِ معمولی → null */
   function ttFigParse(line) {
-    if (line.length > 700) return { bad: true };
-    const m = /^\s*(?:[-*•>]\s*)?`?\[\[\s*(?:fig|figure|shape|شکل)\s*[:：]?\s*/i.exec(line);
-    if (!m) return null;
-    let rest = line.slice(m[0].length);
-    const mc = /^[^\s(|｜\]]+/.exec(rest);
-    if (!mc) return { bad: true };
-    const code = mc[0];
-    rest = rest.slice(code.length).replace(/^\s+/, "");
-    let args = "";
-    if (rest.charAt(0) === "(") {
-      let depth = 0, i = 0;
-      for (; i < rest.length; i++) {
-        const c = rest.charAt(i);
-        if (c === "(") depth++;
-        else if (c === ")") { depth--; if (!depth) break; }
-      }
-      if (depth) return { bad: true };
-      args = rest.slice(1, i);
-      rest = rest.slice(i + 1).replace(/^\s+/, "");
+    if (line.length > 700) return /^\s*(?:[-*•>]\s*)?`?\[\[/.test(line) ? { bad: true } : null;
+    const m = /^\s*(?:[-*•>]\s*)?`?\[\[([\s\S]*)\]\]`?\s*$/.exec(line);
+    if (!m) return /^\s*(?:[-*•>]\s*)?`?\[\[\s*(?:fig|figure|shape|شکل)/i.test(line) ? { bad: true } : null;
+    const inner = m[1], kw = /^\s*(?:fig|figure|shape|شکل)\s*[:：]?\s*/i.exec(inner);
+    const re = /([A-Za-z_][A-Za-z0-9_]*|[\u0600-\u06FF][\u0600-\u06FF\u200c_ ]*[\u0600-\u06FF]|[\u0600-\u06FF])\s*\(/g;
+    let mm, hit = null;
+    while ((mm = re.exec(inner))) {
+      const nm = mm[1], ascii = /^[A-Za-z_]/.test(nm);
+      if ((ascii || kw) && ttFigKey(nm)) { hit = { name: nm, idx: mm.index, open: mm.index + mm[0].length - 1 }; break; }
     }
-    let cap = "";
-    if (rest.charAt(0) === "|" || rest.charAt(0) === "｜") { cap = rest.slice(1); }
-    else if (rest.length && !/^\]\]/.test(rest)) return { bad: true };
-    const e = /\]\]`?\s*$/.exec(rest);
-    if (!e) return { bad: true };
-    cap = cap.slice(0, cap.length - (rest.length - e.index)).trim();
-    return { code: code, args: args, cap: cap.slice(0, 220) };
+    if (!hit) return kw ? { bad: true } : null;
+    let depth = 0, i = hit.open;
+    for (; i < inner.length; i++) { const c = inner.charAt(i); if (c === "(") depth++; else if (c === ")") { depth--; if (!depth) break; } }
+    if (depth) return { bad: true };
+    const args = inner.slice(hit.open + 1, i);
+    const strip = (t) => t.replace(/^[\s|｜:：\-–—،,]+|[\s|｜:：\-–—،,]+$/g, "");
+    let before = inner.slice(0, hit.idx);
+    if (kw && before.length >= kw[0].length) before = before.slice(kw[0].length);
+    const after = strip(inner.slice(i + 1));
+    return { code: hit.name, args: args, cap: (after || strip(before)).slice(0, 220) };
   }
   const ttFigNum = (s) => String(s).replace(/[۰-۹]/g, (c) => "۰۱۲۳۴۵۶۷۸۹".indexOf(c)).replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/[−–—]/g, "-").replace(/[٫]/g, ".");
   /* آرگومان‌ها: جداکننده‌ی «,» «،» «;» بیرون از پرانتز. نتیجه: pos (بدون کلید) ، kv (کلیدِ لاتین/معادل) ، pairs (همه‌ی نام=مقدارها به ترتیب) */
@@ -8021,9 +8022,8 @@
   }
   /* شکل را به HTML تبدیل می‌کند؛ اگر کد ناشناخته یا خراب بود null */
   function ttFigHtml(fg, still) {
-    let code = String(fg.code || "").replace(/[‌\s]+/g, "_").replace(/^_+|_+$/g, "");
-    code = (TT_FIG_ALIAS[code] || code).toLowerCase();
-    const fn = Object.prototype.hasOwnProperty.call(TT_SHAPES, code) ? TT_SHAPES[code] : null;
+    const code = ttFigKey(fg.code);
+    const fn = code ? TT_SHAPES[code] : null;
     if (!fn) { ttFigWarn(fg.code, "unknown shape code"); return null; }
     const ar = ttFigArgs(fg.args || "");
     const b = figB();
@@ -8034,7 +8034,7 @@
     return '<figure class="tt-fig"><svg class="tt-fg' + (still ? " still" : "") + '" viewBox="0 0 300 220" role="img" aria-label="' + esc(fg.cap || "شکل") + '" xmlns="http://www.w3.org/2000/svg"><g class="rg">' + o.S + "</g>" + o.T + "</svg>" + cap + "</figure>";
   }
   /* برای دکمه‌ی کپی: خطِ شکل برداشته می‌شود و فقط توضیحش می‌ماند */
-  const ttNoFig = (src) => String(src == null ? "" : src).split("\n").map((ln) => { if (ln.indexOf("[[") < 0) return ln; const p = ttFigParse(ln); return p ? (p.cap || "") : (/^\s*`?\[\[\s*(?:fig|figure|shape|شکل)/i.test(ln) ? "" : ln); }).filter((ln, i, arr) => ln !== "" || (arr[i - 1] !== "" && i > 0) || i === 0).join("\n");
+  const ttNoFig = (src) => String(src == null ? "" : src).split("\n").map((ln) => { if (ln.indexOf("[[") < 0) return ln; const p = ttFigParse(ln); return p ? (p.bad ? "" : p.cap || "") : ln; }).filter((ln, i, arr) => ln !== "" || (i > 0 && arr[i - 1] !== "")).join("\n");
 
   /* خطِ معادله‌مانند (مثلاً «مساحت = ½ × قاعده × ارتفاع») که نباید وسطش شکسته شود؛ اگر جا نبود خودکار کوچک می‌شود */
   const ttIsEq = (s) => {
@@ -8084,6 +8084,7 @@
     "2) Only when a picture truly helps, add a figure line on its own line right BEFORE the paragraph it explains. At most 2 figures, none for pure theory:\n" +
     "[[fig CODE(args) | short Persian caption]]\n" +
     "CODEs: tri(A,B,C,base=,h=,ab=,bc=,ca=) tri_right(A,B,C,ab=,bc=,ca=) tri_eq(A,B,C,side=) tri_iso(A,B,C,base=,h=,leg=) square(A,B,C,D,side=,diag=1) rect(A,B,C,D,w=,h=) rhombus(A,B,C,D,side=,diag=1) parallelogram(A,B,C,D,base=,h=,side=) trapezoid(A,B,C,D,b1=,b2=,h=,leg=) circle(O,r=) or circle(O,d=) sector(O,r=,deg=) angle(P,V,Q,deg=) parallel(d1,d2,t,mark=alt|corr|co,a1=,a2=) segment(A,B,len=) coord(P(2,3),Q(-1,2)) graph_line(m=,b=,label=) graph_parabola(a=,b=,c=,label=) graph_sin() numline(min=,max=,P(2),seg=1..4) frac(3,4) frac_bar(3,4) table(cols=3,c1,c2,...) bars(name=value,...) pie(name=value,...) cube(side=) box(w=,h=,d=) cylinder(r=,h=) cone(r=,h=,l=) sphere(r=) colop(+,123,456,579) circuit(V=,R=) lever(F1=,d1=,F2=,d2=) cycle(a,b,c,d) atom(p=,e=) flow(a,b,c) forces(up=,down=,left=,right=) venn(A,B,ab=) timeline(year=event,...) clock(h=,m=)\n" +
+    "Format rules: the line must start with [[fig and the CODE must come right after it, then (args), then | and the caption, then ]]. Example: [[fig tri_right(A,B,C,ab=3,bc=4,ca=5) | two sides 3 and 4, hypotenuse 5]]. Never write the figure title before the code.\n" +
     "Values are plain label text (for example base=6 cm). Use only these codes and never invent others. Do not put LaTeX in a figure line.";
   const TT_BD = { board: true, anim: false }, TT_BD_A = { board: true, anim: true };
   const ttBoardMark = (r) => { if (r && r.querySelector && r.querySelector(".tt-fig")) r.classList.add("has-fig"); };
@@ -8259,10 +8260,10 @@
       if (/^\s*$/.test(ln)) { flushP(); if (list) list.gap = true; continue; }
       if (bd && ln.indexOf("[[") >= 0 && /^\s*(?:[-*•>]\s*)?`?\[\[/.test(ln)) {   /* خطِ شکلِ تخته */
         if (live) { flushP(); flushL(); continue; }   /* در حال نوشتن: شکل تا ثابت‌شدنِ پاراگراف نشان داده نمی‌شود */
-        if (/^\s*(?:[-*•>]\s*)?`?\[\[\s*(?:fig|figure|shape|شکل)/i.test(ln)) {
+        const fgp = ttFigParse(ln);
+        if (fgp) {
           flushP(); flushL();
-          const fgp = ttFigParse(ln);
-          if (fgp && !fgp.bad) { const fh = ttFigHtml(fgp, !anim); if (fh) out.push(fh); else if (fgp.cap) out.push("<p>" + inline(fgp.cap) + "</p>"); }
+          if (!fgp.bad) { const fh = ttFigHtml(fgp, !anim); if (fh) out.push(fh); else if (fgp.cap) out.push("<p>" + inline(fgp.cap) + "</p>"); }
           else ttFigWarn(ln, "malformed figure line");
           continue;
         }
