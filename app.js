@@ -231,6 +231,7 @@
           ignoredTags: ["script", "style", "textarea", "input", "option", "pre", "code"],
         });
       } catch (e) { /* ignore */ }
+      if (root.isConnected && ((root.closest && root.closest(".tt-md")) || (root.classList && root.classList.contains("tt-md")))) ttFitSoon(root);   /* معادله‌ی بلند در تخته‌ی معلم کوچک می‌شود */
     });
   }
 
@@ -7524,6 +7525,569 @@
   /* همین اصلاح روی یک متنِ کامل (برای دکمه‌ی کپی)، به‌جز کد و فرمول */
   const ttFa = (src) => String(src == null ? "" : src).split(/(```[\s\S]*?```|`[^`\n]*`|\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|\$\$[\s\S]*?\$\$)/).map((x, i) => (i % 2 ? x : faFix(x))).join("");
 
+  /* ---------- تخته‌ی معلم: کتابخانه‌ی شکل‌های گچی ----------
+     معلم در پاسخ یک خط مثل  [[fig tri(A,B,C,base=6,h=4) | توضیح کوتاه]]  می‌نویسد؛ سایت خودش شکل را می‌کشد (SVG).
+     کدِ ناشناخته نادیده گرفته و در کنسول و window.__ttBoardLog ثبت می‌شود. هیچ‌چیز از مدل اجرا نمی‌شود (فقط عدد و برچسبِ متنی). */
+  const TT_FIG_LOG = (window.__ttBoardLog = window.__ttBoardLog || []);
+  const ttFigWarn = (what, why) => {
+    if (TT_FIG_LOG.length < 50) TT_FIG_LOG.push({ t: Date.now(), what: String(what).slice(0, 60), why: why });
+    try { if (window.console && console.warn) console.warn("[tutor-board]", why, String(what).slice(0, 60)); } catch (e) { /* ignore */ }
+  };
+  const TT_FIG_ALIAS = {
+    "مثلث": "tri", "مثلث_قائم": "tri_right", "مثلث_قائم_الزاویه": "tri_right", "مثلث_متساوی_الاضلاع": "tri_eq", "مثلث_متساوی_الساقین": "tri_iso",
+    "مربع": "square", "مستطیل": "rect", "لوزی": "rhombus", "متوازی_الاضلاع": "parallelogram", "ذوزنقه": "trapezoid",
+    "دایره": "circle", "قطاع": "sector", "زاویه": "angle", "خطوط_موازی": "parallel", "پاره_خط": "segment",
+    "محور_مختصات": "coord", "نمودار_خط": "graph_line", "نمودار_سهمی": "graph_parabola", "نمودار_سینوس": "graph_sin",
+    "محور_اعداد": "numline", "کسر": "frac", "کسر_نواری": "frac_bar", "جدول": "table", "نمودار_ستونی": "bars", "نمودار_دایره": "pie", "نمودار_دایره‌ای": "pie",
+    "مکعب": "cube", "مکعب_مستطیل": "box", "استوانه": "cylinder", "مخروط": "cone", "کره": "sphere",
+    "عملیات_ستونی": "colop", "مدار": "circuit", "اهرم": "lever", "چرخه": "cycle", "اتم": "atom", "فلوچارت": "flow", "نیروها": "forces", "ون": "venn", "خط_زمان": "timeline", "ساعت": "clock",
+  };
+  const TT_KEY_ALIAS = { "قاعده": "base", "ارتفاع": "h", "شعاع": "r", "قطر": "d", "ضلع": "side", "عرض": "w", "طول": "w", "زاویه": "deg", "ولتاژ": "v", "مقاومت": "r" };
+  /* خطِ شکل را به {code,args,cap} تبدیل می‌کند؛ اگر خطِ شکل نبود null */
+  function ttFigParse(line) {
+    if (line.length > 700) return { bad: true };
+    const m = /^\s*(?:[-*•>]\s*)?`?\[\[\s*(?:fig|figure|shape|شکل)\s*[:：]?\s*/i.exec(line);
+    if (!m) return null;
+    let rest = line.slice(m[0].length);
+    const mc = /^[^\s(|｜\]]+/.exec(rest);
+    if (!mc) return { bad: true };
+    const code = mc[0];
+    rest = rest.slice(code.length).replace(/^\s+/, "");
+    let args = "";
+    if (rest.charAt(0) === "(") {
+      let depth = 0, i = 0;
+      for (; i < rest.length; i++) {
+        const c = rest.charAt(i);
+        if (c === "(") depth++;
+        else if (c === ")") { depth--; if (!depth) break; }
+      }
+      if (depth) return { bad: true };
+      args = rest.slice(1, i);
+      rest = rest.slice(i + 1).replace(/^\s+/, "");
+    }
+    let cap = "";
+    if (rest.charAt(0) === "|" || rest.charAt(0) === "｜") { cap = rest.slice(1); }
+    else if (rest.length && !/^\]\]/.test(rest)) return { bad: true };
+    const e = /\]\]`?\s*$/.exec(rest);
+    if (!e) return { bad: true };
+    cap = cap.slice(0, cap.length - (rest.length - e.index)).trim();
+    return { code: code, args: args, cap: cap.slice(0, 220) };
+  }
+  const ttFigNum = (s) => String(s).replace(/[۰-۹]/g, (c) => "۰۱۲۳۴۵۶۷۸۹".indexOf(c)).replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/[−–—]/g, "-").replace(/[٫]/g, ".");
+  /* آرگومان‌ها: جداکننده‌ی «,» «،» «;» بیرون از پرانتز. نتیجه: pos (بدون کلید) ، kv (کلیدِ لاتین/معادل) ، pairs (همه‌ی نام=مقدارها به ترتیب) */
+  function ttFigArgs(s) {
+    const parts = [];
+    let depth = 0, cur = "";
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charAt(i);
+      if (c === "(") depth++;
+      else if (c === ")") depth = Math.max(0, depth - 1);
+      if (!depth && (c === "," || c === "،" || c === ";" || c === "؛")) { parts.push(cur); cur = ""; } else cur += c;
+    }
+    parts.push(cur);
+    const pos = [], kv = {}, pairs = [];
+    parts.forEach((p) => {
+      p = p.trim();
+      if (!p) return;
+      const k = /^([^=()]{1,24}?)\s*=\s*([\s\S]*)$/.exec(p);
+      if (k) {
+        let key = k[1].trim();
+        const val = k[2].trim().slice(0, 40);
+        pairs.push([key.slice(0, 24), val]);
+        key = (TT_KEY_ALIAS[key] || key).toLowerCase();
+        if (/^[a-z][a-z0-9_]{0,9}$/.test(key)) kv[key] = val;
+      } else pos.push(p.slice(0, 40));
+    });
+    return { pos: pos, kv: kv, pairs: pairs };
+  }
+  const ttFigLb = (s, max) => esc(faNum(String(s == null ? "" : s).trim().slice(0, max || 18)).replace(/\*/g, "×"));
+  const FIG_C = ["y", "g", "b", "p"];
+  const f1 = (n) => Math.round(n * 10) / 10;
+  const D2R = Math.PI / 180;
+  const isNumL = (s) => /^[-+−]?[\d۰-۹٫.,/]+/.test(String(s).trim());
+  /* سازنده‌ی شکل: خط‌ها (با انیمیشن کشیدن)، متن‌ها و نقطه‌ها جدا نگه داشته می‌شوند */
+  function figB() {
+    const S = [], T = [];
+    let n = 0;
+    const dl = () => "--d:" + Math.min(n++ * 0.13, 1.5).toFixed(2) + "s";
+    const b = {
+      path: (d, c, dash) => { S.push('<path class="c ' + (c || "w") + (dash ? " d" : "") + '" d="' + d + '" pathLength="1" style="' + dl() + '"/>'); return b; },
+      fill: (d, c) => { S.push('<path class="fl ' + (c || "y") + '" d="' + d + '" style="' + dl() + '"/>'); return b; },
+      text: (x, y, s, c, sz, o) => { if (s == null || String(s).trim() === "") return b; T.push('<text class="t ' + (c || "w") + (o ? " " + o : "") + '" x="' + f1(x) + '" y="' + f1(y) + '"' + (sz ? ' font-size="' + sz + '"' : "") + ' style="' + dl() + '">' + ttFigLb(s, 22) + "</text>"); return b; },
+      dot: (x, y, c, r) => { T.push('<circle class="dt ' + (c || "w") + '" cx="' + f1(x) + '" cy="' + f1(y) + '" r="' + (r || 3.4) + '" style="' + dl() + '"/>'); return b; },
+      line: (x1, y1, x2, y2, c, dash) => b.path("M" + f1(x1) + " " + f1(y1) + "L" + f1(x2) + " " + f1(y2), c, dash),
+      poly: (pts, c, dash) => b.path("M" + pts.map((p) => f1(p[0]) + " " + f1(p[1])).join("L") + "Z", c, dash),
+      circ: (cx, cy, r, c, dash) => b.path("M" + f1(cx - r) + " " + f1(cy) + "a" + f1(r) + " " + f1(r) + " 0 1 0 " + f1(2 * r) + " 0a" + f1(r) + " " + f1(r) + " 0 1 0 " + f1(-2 * r) + " 0", c, dash),
+      /* کمان از زاویه‌ی a0 تا a1 (درجه، خلاف ساعت‌گرد، محور y بالا) */
+      arc: (cx, cy, r, a0, a1, c, dash) => {
+        const x0 = cx + r * Math.cos(a0 * D2R), y0 = cy - r * Math.sin(a0 * D2R), x1 = cx + r * Math.cos(a1 * D2R), y1 = cy - r * Math.sin(a1 * D2R);
+        return b.path("M" + f1(x0) + " " + f1(y0) + "A" + f1(r) + " " + f1(r) + " 0 " + (Math.abs(a1 - a0) > 180 ? 1 : 0) + " " + (a1 > a0 ? 0 : 1) + " " + f1(x1) + " " + f1(y1), c, dash);
+      },
+      ell: (cx, cy, rx, ry, c, part) => {   /* part: "all" | "top" | "bot" */
+        if (part === "top") return b.path("M" + f1(cx - rx) + " " + f1(cy) + "A" + rx + " " + ry + " 0 0 1 " + f1(cx + rx) + " " + f1(cy), c, part === "dash");
+        return b.path("M" + f1(cx - rx) + " " + f1(cy) + "a" + rx + " " + ry + " 0 1 0 " + 2 * rx + " 0a" + rx + " " + ry + " 0 1 0 " + -2 * rx + " 0", c);
+      },
+      half: (cx, cy, rx, ry, c, front) => b.path("M" + f1(cx - rx) + " " + f1(cy) + "A" + rx + " " + ry + " 0 0 " + (front ? 0 : 1) + " " + f1(cx + rx) + " " + f1(cy), c, !front),
+      /* علامتِ زاویه‌ی قائم در رأس v، با جهت‌های u1 و u2 (بردارهای یکه روی صفحه‌ی نمایش) */
+      rt: (vx, vy, u1, u2, s, c) => { s = s || 12; return b.path("M" + f1(vx + u1[0] * s) + " " + f1(vy + u1[1] * s) + "L" + f1(vx + (u1[0] + u2[0]) * s) + " " + f1(vy + (u1[1] + u2[1]) * s) + "L" + f1(vx + u2[0] * s) + " " + f1(vy + u2[1] * s), c || "g"); },
+      tick: (x1, y1, x2, y2, k, c) => {   /* k خط کوتاهِ عمود در وسطِ ضلع (نشانه‌ی برابری) */
+        const mx = (x1 + x2) / 2, my = (y1 + y2) / 2, L = Math.hypot(x2 - x1, y2 - y1) || 1, nx = -(y2 - y1) / L, ny = (x2 - x1) / L, ux = (x2 - x1) / L, uy = (y2 - y1) / L;
+        for (let i = 0; i < k; i++) { const o = (i - (k - 1) / 2) * 6; b.line(mx + ux * o + nx * 6, my + uy * o + ny * 6, mx + ux * o - nx * 6, my + uy * o - ny * 6, c || "y"); }
+        return b;
+      },
+      arrow: (x1, y1, x2, y2, c, dash) => {
+        const a = Math.atan2(y2 - y1, x2 - x1), h = 10;
+        b.line(x1, y1, x2, y2, c, dash);
+        return b.path("M" + f1(x2 - h * Math.cos(a - 0.45)) + " " + f1(y2 - h * Math.sin(a - 0.45)) + "L" + f1(x2) + " " + f1(y2) + "L" + f1(x2 - h * Math.cos(a + 0.45)) + " " + f1(y2 - h * Math.sin(a + 0.45)), c);
+      },
+      /* برچسبِ ضلع: وسطِ پاره‌خط، به‌اندازه‌ی off دورتر از مرکزِ شکل */
+      side: (x1, y1, x2, y2, cen, s, c, off) => {
+        if (s == null || s === "") return b;
+        const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+        let dx = mx - cen[0], dy = my - cen[1];
+        const L = Math.hypot(dx, dy) || 1;
+        dx /= L; dy /= L;
+        return b.text(mx + dx * (off || 16), my + dy * (off || 16) + 5, s, c || "y");
+      },
+      verts: (pts, names, cen, c) => { pts.forEach((p, i) => { const nm = names[i]; if (nm == null || nm === "-" || nm === "") return; let dx = p[0] - cen[0], dy = p[1] - cen[1]; const L = Math.hypot(dx, dy) || 1; b.text(p[0] + dx / L * 17, p[1] + dy / L * 17 + 6, nm, c || "w", 18); }); return b; },
+      out: () => ({ S: S.join(""), T: T.join("") }),
+    };
+    return b;
+  }
+  const nameOf = (a, i, d) => (a[i] != null && !/=/.test(a[i]) ? a[i] : d);
+  /* مقدارِ عددی (مثل ۶) با پیشوند «قاعده = » ؛ اگر خودش متن بود همان */
+  const nmv = (v, pre) => (v == null || v === "" ? "" : isNumL(v) && pre ? pre + " = " + v : v);
+  const fracTxt = (b, x, y, n, d) => { b.text(x, y - 7, n, "y", 22, "n").line(x - 18, y, x + 18, y, "y").text(x, y + 22, d, "y", 22, "n"); };
+  const centroid = (pts) => [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length];
+  const TT_SHAPES = {
+    tri: (b, a, k) => {
+      const A = [40, 188], B = [255, 188], C = [175, 42], cen = centroid([A, B, C]);
+      b.poly([A, B, C], "w");
+      if (k.h != null) { b.line(C[0], C[1], C[0], 188, "g", 1).rt(C[0], 188, [-1, 0], [0, -1], 12, "g"); b.text(C[0] - 9, 158, nmv(k.h, "ارتفاع"), "g", 13.5, "sa"); }
+      b.verts([A, B, C], [nameOf(a, 0, "A"), nameOf(a, 1, "B"), nameOf(a, 2, "C")], cen);
+      if (k.base != null) b.text(147, 214, nmv(k.base, "قاعده"), "y");
+      b.side(A[0], A[1], C[0], C[1], cen, k.ca != null ? k.ca : k.ac, "y", 20).side(B[0], B[1], C[0], C[1], cen, k.bc, "y", 20);
+      if (k.ab != null) b.text(147, 214, k.ab, "y");
+      ["a", "b", "c"].forEach((n, i) => { if (k["ang" + n] != null) { const P = [A, B, C][i]; const q = cen; b.text(P[0] + (q[0] - P[0]) * 0.3, P[1] + (q[1] - P[1]) * 0.3 + 5, k["ang" + n], "p", 14); } });
+    },
+    tri_right: (b, a, k) => {
+      const Bp = [62, 188], Cp = [252, 188], Ap = [62, 46], cen = centroid([Ap, Bp, Cp]);
+      b.poly([Ap, Bp, Cp], "w").rt(Bp[0], Bp[1], [1, 0], [0, -1], 14, "g");
+      b.verts([Ap, Bp, Cp], [nameOf(a, 0, "A"), nameOf(a, 1, "B"), nameOf(a, 2, "C")], cen);
+      b.text(34, 122, k.ab, "y").text(157, 214, k.bc, "y");
+      if (k.ca != null || k.ac != null) b.side(Ap[0], Ap[1], Cp[0], Cp[1], cen, k.ca != null ? k.ca : k.ac, "g", 22);
+    },
+    tri_eq: (b, a, k) => {
+      const A = [65, 188], B = [235, 188], C = [150, 41], cen = centroid([A, B, C]);
+      b.poly([A, B, C], "w").tick(A[0], A[1], B[0], B[1], 1).tick(B[0], B[1], C[0], C[1], 1).tick(C[0], C[1], A[0], A[1], 1);
+      b.verts([A, B, C], [nameOf(a, 0, "A"), nameOf(a, 1, "B"), nameOf(a, 2, "C")], cen);
+      if (k.side != null) b.text(150, 214, k.side, "y");
+    },
+    tri_iso: (b, a, k) => {
+      const A = [60, 188], B = [240, 188], C = [150, 42], cen = centroid([A, B, C]);
+      b.poly([A, B, C], "w").tick(A[0], A[1], C[0], C[1], 1).tick(B[0], B[1], C[0], C[1], 1);
+      if (k.h != null) { b.line(150, 42, 150, 188, "g", 1).rt(150, 188, [-1, 0], [0, -1], 12, "g").text(150 + 9, 172, nmv(k.h, "ارتفاع"), "g", 13.5, "ea"); }
+      b.verts([A, B, C], [nameOf(a, 0, "A"), nameOf(a, 1, "B"), nameOf(a, 2, "C")], cen);
+      if (k.base != null) b.text(150, 214, nmv(k.base, "قاعده"), "y");
+      b.side(B[0], B[1], C[0], C[1], cen, k.leg || k.side, "y", 22);
+    },
+    square: (b, a, k) => {
+      const P = [[80, 175], [220, 175], [220, 35], [80, 35]], cen = [150, 105];
+      b.poly(P, "w"); [0, 1, 2, 3].forEach((i) => b.tick(P[i][0], P[i][1], P[(i + 1) % 4][0], P[(i + 1) % 4][1], 1));
+      b.verts(P, [nameOf(a, 0, "A"), nameOf(a, 1, "B"), nameOf(a, 2, "C"), nameOf(a, 3, "D")], cen);
+      if (k.side != null) b.text(150, 212, k.side, "y");
+      if (k.diag != null) b.line(80, 175, 220, 35, "g", 1).line(220, 175, 80, 35, "g", 1);
+    },
+    rect: (b, a, k) => {
+      const P = [[45, 172], [255, 172], [255, 48], [45, 48]], cen = [150, 110];
+      b.poly(P, "w").rt(45, 172, [1, 0], [0, -1], 12, "g").rt(255, 172, [-1, 0], [0, -1], 12, "g").rt(255, 48, [-1, 0], [0, 1], 12, "g").rt(45, 48, [1, 0], [0, 1], 12, "g");
+      b.verts(P, [nameOf(a, 0, "A"), nameOf(a, 1, "B"), nameOf(a, 2, "C"), nameOf(a, 3, "D")], cen);
+      if (k.w != null) b.text(150, 212, k.w, "y");
+      if (k.h != null) b.text(283, 114, k.h, "g");
+      if (k.diag != null) b.line(45, 172, 255, 48, "g", 1);
+    },
+    rhombus: (b, a, k) => {
+      const P = [[50, 110], [150, 176], [250, 110], [150, 44]], cen = [150, 110];
+      b.poly(P, "w").tick(50, 110, 150, 176, 1).tick(150, 176, 250, 110, 1).tick(250, 110, 150, 44, 1).tick(150, 44, 50, 110, 1);
+      if (k.diag != null) b.line(50, 110, 250, 110, "g", 1).line(150, 44, 150, 176, "g", 1).rt(150, 110, [1, 0], [0, -1], 10, "g");
+      b.verts(P, [nameOf(a, 0, "A"), nameOf(a, 1, "B"), nameOf(a, 2, "C"), nameOf(a, 3, "D")], cen);
+      if (k.side != null) b.text(86, 168, k.side, "y");
+      if (k.d1 != null) b.text(150, 128, k.d1, "y", 13);
+      if (k.d2 != null) b.text(176, 84, k.d2, "y", 13);
+    },
+    parallelogram: (b, a, k) => {
+      const P = [[45, 176], [200, 176], [255, 54], [100, 54]], cen = [150, 115];
+      b.poly(P, "w");
+      if (k.h != null) { b.line(100, 54, 100, 176, "g", 1).rt(100, 176, [1, 0], [0, -1], 11, "g").text(108, 126, nmv(k.h, "ارتفاع"), "g", 15, "ea"); }
+      b.verts(P, [nameOf(a, 0, "A"), nameOf(a, 1, "B"), nameOf(a, 2, "C"), nameOf(a, 3, "D")], cen);
+      if (k.base != null) b.text(122, 211, nmv(k.base, "قاعده"), "y");
+      b.side(200, 176, 255, 54, cen, k.side, "y", 24);
+    },
+    trapezoid: (b, a, k) => {
+      const P = [[38, 176], [262, 176], [208, 56], [92, 56]], cen = [150, 115];
+      b.poly(P, "w");
+      if (k.h != null) { b.line(92, 56, 92, 176, "g", 1).rt(92, 176, [1, 0], [0, -1], 11, "g").text(100, 126, nmv(k.h, "ارتفاع"), "g", 15, "ea"); }
+      b.verts(P, [nameOf(a, 0, "A"), nameOf(a, 1, "B"), nameOf(a, 2, "C"), nameOf(a, 3, "D")], cen);
+      if (k.b1 != null) b.text(150, 211, k.b1, "y");
+      if (k.b2 != null) b.text(150, 34, k.b2, "y");
+      b.side(262, 176, 208, 56, cen, k.leg, "y", 22);
+    },
+    circle: (b, a, k) => {
+      const cx = 150, cy = 108, r = 82;
+      b.circ(cx, cy, r, "w");
+      if (k.d != null) { b.line(cx - r, cy, cx + r, cy, "g", 1).text(cx, cy - 10, nmv(k.d, "d"), "g", 16, "n"); }
+      else if (k.r != null || a.length) { b.line(cx, cy, cx + r * Math.cos(32 * D2R), cy - r * Math.sin(32 * D2R), "g", 1); if (k.r != null) b.text(cx + 25, cy - 38, nmv(k.r, "r"), "g", 16, "n"); }
+      b.dot(cx, cy, "y");
+      if (a.length) b.text(cx - 14, cy + 22, a[0], "y", 18);
+    },
+    sector: (b, a, k) => {
+      const cx = 100, cy = 170, r = 120, deg = Math.max(10, Math.min(300, parseFloat(ttFigNum(k.deg || "90")) || 90));
+      const x1 = cx + r, y1 = cy, x2 = cx + r * Math.cos(deg * D2R), y2 = cy - r * Math.sin(deg * D2R);
+      b.fill("M" + cx + " " + cy + "L" + f1(x1) + " " + y1 + "A" + r + " " + r + " 0 " + (deg > 180 ? 1 : 0) + " 0 " + f1(x2) + " " + f1(y2) + "Z", "y");
+      b.path("M" + cx + " " + cy + "L" + f1(x1) + " " + y1 + "A" + r + " " + r + " 0 " + (deg > 180 ? 1 : 0) + " 0 " + f1(x2) + " " + f1(y2) + "Z", "w");
+      b.arc(cx, cy, 30, 0, deg, "g");
+      const mid = deg / 2 * D2R;
+      b.text(cx + 54 * Math.cos(mid), cy - 54 * Math.sin(mid) + 5, /°/.test(k.deg || "") || !isNumL(k.deg || "90") ? (k.deg || "") : (k.deg || "90") + "°", "g", 15);
+      if (k.r != null) b.text(cx + r / 2, cy + 20, nmv(k.r, "r"), "y", 16, "n");
+      b.dot(cx, cy, "y");
+      if (a.length) b.text(cx - 14, cy + 20, a[0], "w", 17);
+    },
+    angle: (b, a, k) => {
+      const vx = 70, vy = 172, deg = Math.max(5, Math.min(175, parseFloat(ttFigNum(k.deg || "60")) || 60));
+      const L1 = 190, L2 = 160, x2 = vx + L2 * Math.cos(deg * D2R), y2 = vy - L2 * Math.sin(deg * D2R);
+      b.line(vx, vy, vx + L1, vy, "w").line(vx, vy, x2, y2, "w");
+      if (deg === 90) b.rt(vx, vy, [1, 0], [0, -1], 18, "g"); else b.arc(vx, vy, 42, 0, deg, "g");
+      const mid = deg / 2 * D2R, lab = k.name || (isNumL(k.deg || "60") ? (k.deg || "60") + "°" : k.deg);
+      b.text(vx + 72 * Math.cos(mid), vy - 72 * Math.sin(mid) + 5, lab, "y", 17);
+      b.dot(vx, vy, "w");
+      if (a[0]) b.text(vx + L1 + 14, vy + 6, a[0], "w", 17);
+      if (a[1]) b.text(vx - 8, vy + 24, a[1], "w", 17);
+      if (a[2]) b.text(x2 + 6, y2 - 10, a[2], "w", 17);
+    },
+    parallel: (b, a, k) => {
+      const y1 = 70, y2 = 150, P1 = [170, y1], P2 = [130, y2], ang = Math.atan2(80, 40) / D2R;   /* ~63.4° */
+      b.line(25, y1, 275, y1, "w").line(25, y2, 275, y2, "w").line(P2[0] - 33, y2 + 66, P1[0] + 33, y1 - 66, "g");
+      b.line(250, y1 - 7, 258, y1, "w").line(258, y1, 250, y1 + 7, "w").line(250, y2 - 7, 258, y2, "w").line(258, y2, 250, y2 + 7, "w");   /* نشانه‌ی موازی */
+      const mk = String(k.mark || "alt").toLowerCase();
+      const set = mk === "corr" ? [[P1, 0, ang, k.a1], [P2, 0, ang, k.a2]] : mk === "co" ? [[P1, 180, 180 + ang, k.a1], [P2, ang, 180, k.a2]] : mk === "none" ? [] : [[P1, 180, 180 + ang, k.a1], [P2, 0, ang, k.a2]];
+      set.forEach((s) => { b.arc(s[0][0], s[0][1], 24, s[1], s[2], "y"); const m = (s[1] + s[2]) / 2 * D2R; b.text(s[0][0] + 44 * Math.cos(m), s[0][1] - 44 * Math.sin(m) + 5, s[3], "y", 15); });
+      b.text(24, y1 - 10, nameOf(a, 0, "d₁"), "w", 16).text(24, y2 - 10, nameOf(a, 1, "d₂"), "w", 16).text(P1[0] + 46, y1 - 60, nameOf(a, 2, "t"), "g", 16);
+    },
+    segment: (b, a, k) => {
+      b.line(40, 110, 260, 110, "w").line(40, 98, 40, 122, "w").line(260, 98, 260, 122, "w").dot(40, 110, "y").dot(260, 110, "y");
+      b.text(40, 84, nameOf(a, 0, "A"), "w", 19).text(260, 84, nameOf(a, 1, "B"), "w", 19);
+      if (k.len != null) b.text(150, 146, k.len, "y", 17);
+    },
+    coord: (b, a, k) => planeFig(b, a, k, "pts"),
+    graph_line: (b, a, k) => planeFig(b, a, k, "line"),
+    graph_parabola: (b, a, k) => planeFig(b, a, k, "parab"),
+    graph_sin: (b, a, k) => {
+      const ox = 150, oy = 110, X = 118, Y = 68, amp = Math.max(0.2, Math.min(3, parseFloat(ttFigNum(k.a || "1")) || 1));
+      b.arrow(18, oy, 286, oy, "w").arrow(ox, 196, ox, 14, "w").text(284, oy + 22, "x", "w", 15).text(ox + 14, 20, "y", "w", 15);
+      [-2, -1, 1, 2].forEach((m) => { const x = ox + m * X / 2; b.line(x, oy - 5, x, oy + 5, "w"); b.text(x, oy + 22, (m < 0 ? "−" : "") + (Math.abs(m) === 2 ? "2π" : "π"), "g", 13, "n"); });
+      b.line(ox - 5, oy - Y, ox + 5, oy - Y, "w").text(ox - 14, oy - Y + 5, "1", "g", 13, "n");
+      let d = "";
+      for (let i = 0; i <= 80; i++) { const t = -2 * Math.PI + i / 80 * 4 * Math.PI, x = ox + t / (2 * Math.PI) * X, y = oy - Math.max(-1.45, Math.min(1.45, amp * Math.sin(t))) * Y * 0.9; d += (i ? "L" : "M") + f1(x) + " " + f1(y); }
+      b.path(d, "y");
+    },
+    numline: (b, a, k) => {
+      let mn = parseFloat(ttFigNum(k.min != null ? k.min : "-5")), mx = parseFloat(ttFigNum(k.max != null ? k.max : "5"));
+      if (!isFinite(mn) || !isFinite(mx) || mx <= mn) { mn = -5; mx = 5; }
+      if (mx - mn > 60) { mn = -5; mx = 5; }
+      const step = Math.max(1, Math.ceil((mx - mn) / 12)), x0 = 28, x1 = 272, X = (v) => x0 + (v - mn) / (mx - mn) * (x1 - x0), y = 120;
+      const sg = /^\s*(-?[\d.]+)\s*(?:\.\.|~|تا)\s*(-?[\d.]+)\s*$/.exec(ttFigNum(k.seg || ""));
+      if (sg) { const s0 = Math.max(mn, Math.min(mx, +sg[1])), s1 = Math.max(mn, Math.min(mx, +sg[2])); b.path("M" + f1(X(Math.min(s0, s1))) + " " + y + "L" + f1(X(Math.max(s0, s1))) + " " + y, "g").path("M" + f1(X(Math.min(s0, s1))) + " " + (y - 1) + "L" + f1(X(Math.max(s0, s1))) + " " + (y - 1), "g"); }
+      b.arrow(18, y, 284, y, "w");
+      for (let v = Math.ceil(mn / step) * step; v <= mx + 1e-9; v += step) { b.line(X(v), y - 7, X(v), y + 7, "w"); b.text(X(v), y + 27, (v < 0 ? "−" : "") + Math.abs(v), "w", 14, "n"); }
+      let pn = 0;
+      a.forEach((p) => {
+        const m = /^([^()]{0,8})\(\s*(-?[\d.]+)\s*\)$/.exec(ttFigNum(p));
+        if (!m || pn >= 6) return;
+        const v = +m[2];
+        if (v < mn || v > mx) return;
+        pn++;
+        b.dot(X(v), y, "y", 5.5).line(X(v), y - 8, X(v), y - 34, "y", 1).text(X(v), y - 42, (m[1].trim() ? m[1].trim() + " = " : "") + (v < 0 ? "−" : "") + Math.abs(v), "y", 15, "n");
+      });
+    },
+    frac: (b, a, k) => {
+      const num = Math.max(0, parseInt(ttFigNum(a[0] || k.n || "1"), 10) || 0), den = Math.max(1, Math.min(12, parseInt(ttFigNum(a[1] || k.d || "2"), 10) || 2)), cx = 150, cy = 98, r = 76;
+      const sl = Math.min(num, den);
+      for (let i = 0; i < sl; i++) {
+        const s = 90 - i * 360 / den, e = 90 - (i + 1) * 360 / den;
+        b.fill("M" + cx + " " + cy + "L" + f1(cx + r * Math.cos(s * D2R)) + " " + f1(cy - r * Math.sin(s * D2R)) + "A" + r + " " + r + " 0 " + (360 / den > 180 ? 1 : 0) + " 1 " + f1(cx + r * Math.cos(e * D2R)) + " " + f1(cy - r * Math.sin(e * D2R)) + "Z", "y");
+      }
+      b.circ(cx, cy, r, "w");
+      if (den > 1) for (let i = 0; i < den; i++) { const t = (90 - i * 360 / den) * D2R; b.line(cx, cy, cx + r * Math.cos(t), cy - r * Math.sin(t), "w"); }
+      fracTxt(b, cx, 196, num, den);
+    },
+    frac_bar: (b, a, k) => {
+      const num = Math.max(0, parseInt(ttFigNum(a[0] || k.n || "1"), 10) || 0), den = Math.max(1, Math.min(16, parseInt(ttFigNum(a[1] || k.d || "2"), 10) || 2)), x0 = 30, W = 240, y0 = 78, H = 56, w = W / den;
+      for (let i = 0; i < Math.min(num, den); i++) b.fill("M" + f1(x0 + i * w) + " " + y0 + "h" + f1(w) + "v" + H + "h" + f1(-w) + "Z", "y");
+      b.path("M" + x0 + " " + y0 + "h" + W + "v" + H + "h" + -W + "Z", "w");
+      for (let i = 1; i < den; i++) b.line(x0 + i * w, y0, x0 + i * w, y0 + H, "w");
+      fracTxt(b, 150, 188, num, den);
+    },
+    table: (b, a, k) => {
+      const cols = Math.max(1, Math.min(5, parseInt(ttFigNum(k.cols || "2"), 10) || 2)), cells = a.slice(0, 40), rows = Math.min(8, Math.ceil(cells.length / cols));
+      if (!cells.length) return;
+      const x0 = 25, W = 250, cw = W / cols, ch = Math.min(36, 190 / rows), y0 = Math.max(10, 110 - rows * ch / 2), fs = cols > 3 ? 12 : 15;
+      b.path("M" + x0 + " " + f1(y0) + "h" + W + "v" + f1(rows * ch) + "h" + -W + "Z", "w");
+      for (let i = 1; i < cols; i++) b.line(x0 + i * cw, y0, x0 + i * cw, y0 + rows * ch, "w");
+      for (let j = 1; j < rows; j++) b.line(x0, y0 + j * ch, x0 + W, y0 + j * ch, j === 1 ? "y" : "w");
+      for (let i = 0; i < rows * cols && i < cells.length; i++) b.text(x0 + (i % cols + 0.5) * cw, y0 + (Math.floor(i / cols) + 0.5) * ch + 5, cells[i].slice(0, cols > 3 ? 8 : 12), i < cols ? "y" : "w", fs);
+    },
+    bars: (b, a, k, pr) => {
+      const it = pr.filter((p) => isFinite(parseFloat(ttFigNum(p[1])))).slice(0, 7).map((p) => [p[0], parseFloat(ttFigNum(p[1]))]);
+      if (!it.length) return;
+      const mx = Math.max.apply(null, it.map((x) => Math.abs(x[1]))) || 1, n = it.length, W = 250, bw = Math.min(40, W / n * 0.62), x0 = 25, yb = 180;
+      b.arrow(18, yb, 288, yb, "w").arrow(x0, yb + 4, x0, 22, "w");
+      it.forEach((x, i) => {
+        const cx = x0 + 14 + (i + 0.5) * (W - 14) / n, h = Math.max(2, Math.abs(x[1]) / mx * 130), c = FIG_C[i % 4];
+        b.fill("M" + f1(cx - bw / 2) + " " + yb + "v" + -h + "h" + f1(bw) + "v" + h + "Z", c).path("M" + f1(cx - bw / 2) + " " + yb + "v" + -h + "h" + f1(bw) + "v" + h, c);
+        b.text(cx, yb - h - 8, x[1], c, 14).text(cx, yb + 22, x[0].slice(0, 9), "w", 13);
+      });
+    },
+    pie: (b, a, k, pr) => {
+      const it = pr.filter((p) => parseFloat(ttFigNum(p[1])) > 0).slice(0, 6).map((p) => [p[0], parseFloat(ttFigNum(p[1]))]);
+      if (!it.length) return;
+      const tot = it.reduce((s, x) => s + x[1], 0), cx = 150, cy = 108, r = 70;
+      let ang = 90;
+      it.forEach((x, i) => {
+        const sw = x[1] / tot * 360, e = ang - sw, c = FIG_C[i % 4];
+        if (it.length === 1) b.fill("M" + (cx - r) + " " + cy + "a" + r + " " + r + " 0 1 0 " + 2 * r + " 0a" + r + " " + r + " 0 1 0 " + -2 * r + " 0", c);
+        else b.fill("M" + cx + " " + cy + "L" + f1(cx + r * Math.cos(ang * D2R)) + " " + f1(cy - r * Math.sin(ang * D2R)) + "A" + r + " " + r + " 0 " + (sw > 180 ? 1 : 0) + " 1 " + f1(cx + r * Math.cos(e * D2R)) + " " + f1(cy - r * Math.sin(e * D2R)) + "Z", c);
+        if (it.length > 1) b.line(cx, cy, cx + r * Math.cos(ang * D2R), cy - r * Math.sin(ang * D2R), "w");
+        const m = (ang + e) / 2 * D2R;
+        b.text(cx + (r + 26) * Math.cos(m), cy - (r + 26) * Math.sin(m) + 4, x[0].slice(0, 8) + " " + Math.round(x[1] / tot * 100) + "٪", c, 12.5);
+        ang = e;
+      });
+      b.circ(cx, cy, r, "w");
+    },
+    cube: (b, a, k) => cuboidFig(b, a, k, 120, 120, 56, -46, 1),
+    box: (b, a, k) => cuboidFig(b, a, k, 150, 90, 62, -44, 0),
+    cylinder: (b, a, k) => {
+      const cx = 140, rx = 70, ry = 21, yt = 52, yb = 170;
+      b.ell(cx, yt, rx, ry, "w").line(cx - rx, yt, cx - rx, yb, "w").line(cx + rx, yt, cx + rx, yb, "w").half(cx, yb, rx, ry, "w", 1).half(cx, yb, rx, ry, "w", 0);
+      if (k.r != null) { b.line(cx, yt, cx + rx, yt, "g", 1).dot(cx, yt, "y").text(cx + rx + 6, yt + 5, nmv(k.r, "r"), "g", 16, "ea n"); }
+      if (k.h != null) { b.arrow(cx - rx - 22, yt, cx - rx - 22, yb, "y").text(cx - rx - 30, (yt + yb) / 2 + 5, nmv(k.h, "h"), "y", 16, "sa n"); }
+    },
+    cone: (b, a, k) => {
+      const cx = 140, rx = 78, ry = 22, yt = 34, yb = 168;
+      b.line(cx, yt, cx - rx, yb, "w").line(cx, yt, cx + rx, yb, "w").half(cx, yb, rx, ry, "w", 1).half(cx, yb, rx, ry, "w", 0);
+      b.line(cx, yt, cx, yb, "g", 1).dot(cx, yb, "y");
+      if (k.h != null) b.arrow(cx + rx + 28, yt, cx + rx + 28, yb, "g").text(cx + rx + 36, (yt + yb) / 2 + 5, nmv(k.h, "h"), "g", 16, "ea n");
+      if (k.r != null) b.line(cx, yb, cx + rx, yb, "y", 1).text(cx + rx / 2, yb + 40, nmv(k.r, "r"), "y", 16, "n");
+      if (k.l != null) b.text(cx - rx / 2 - 14, (yt + yb) / 2 - 6, k.l, "p", 16, "sa n");
+    },
+    sphere: (b, a, k) => {
+      const cx = 150, cy = 108, r = 82;
+      b.circ(cx, cy, r, "w").half(cx, cy, r, 24, "w", 1).half(cx, cy, r, 24, "w", 0).dot(cx, cy, "y");
+      if (k.r != null) b.line(cx, cy, cx + r * Math.cos(35 * D2R), cy - r * Math.sin(35 * D2R), "g", 1).text(cx + 30, cy - 38, nmv(k.r, "r"), "g", 16, "n");
+    },
+    colop: (b, a, k) => {
+      const op = String(a[0] || "+").trim(), nums = a.slice(1, 4).map((x) => String(ttFigNum(x)).replace(/[^\d.]/g, "").slice(0, 7));
+      if (nums.length < 2 || !nums[0] || !nums[1]) return;
+      const sg = /^[x*×]$/i.test(op) ? "×" : /^[-−]$/.test(op) ? "−" : /^[+]$/.test(op) ? "+" : /^[/÷:]$/.test(op) ? "÷" : "";
+      if (!sg) return;
+      if (sg === "÷") { b.text(150, 112, nums[0] + " ÷ " + nums[1] + (nums[2] ? " = " + nums[2] : ""), "w", 30); return; }
+      const w = Math.max(nums[0].length, nums[1].length, (nums[2] || "").length), st = 26, xr = 150 + w * st / 2 - 10, dig = (s, y, c) => { for (let i = 0; i < s.length; i++) b.text(xr - (s.length - 1 - i) * st, y, s.charAt(i), c, 32); };
+      dig(nums[0], 70, "w"); dig(nums[1], 112, "w");
+      b.text(xr - w * st + 2, 112, sg, "g", 30).line(xr - w * st - 8, 124, xr + 18, 124, "w");
+      if (nums[2]) dig(nums[2], 160, "y");
+    },
+    circuit: (b, a, k) => {
+      b.path("M50 50H110", "w").path("M190 50H250V170H172", "w").path("M128 170H50V108", "w").path("M50 92V50", "w");
+      b.line(32, 92, 68, 92, "w").line(40, 108, 60, 108, "y");   /* باتری: بلند و کوتاه */
+      b.path("M110 50L117 38L131 62L145 38L159 62L173 38L187 62L190 50", "y");   /* مقاومت */
+      b.line(172, 170, 140, 146, "g").dot(128, 170, "w");   /* کلید باز */
+      b.arrow(250, 96, 250, 128, "p");
+      if (k.v != null) b.text(98, 106, nmv(k.v, "V"), "y", 17);
+      if (k.r != null) b.text(150, 28, nmv(k.r, "R"), "y", 17);
+      b.text(276, 118, "I", "p", 17);
+    },
+    lever: (b, a, k) => {
+      b.line(25, 128, 275, 128, "w").poly([[150, 132], [130, 172], [170, 172]], "w").line(112, 172, 188, 172, "w");
+      b.arrow(65, 66, 65, 124, "y").arrow(235, 66, 235, 124, "g");
+      b.text(65, 52, k.f1 != null ? nmv(k.f1, "F₁") : "", "y", 16).text(235, 52, k.f2 != null ? nmv(k.f2, "F₂") : "", "g", 16);
+      b.arrow(150, 194, 65, 194, "y").arrow(150, 194, 235, 194, "g");
+      b.text(107, 214, k.d1, "y", 15).text(192, 214, k.d2, "g", 15);
+    },
+    cycle: (b, a, k) => {
+      const it = a.filter((x) => !/=/.test(x)).slice(0, 6);
+      if (it.length < 2) return;
+      const n = it.length, cx = 150, cy = 108, rx = 98, ry = 68, bw = 84, bh = 28, pos = it.map((_, i) => { const t = (-90 + i * 360 / n) * D2R; return [cx + rx * Math.cos(t), cy + ry * Math.sin(t)]; });
+      pos.forEach((p, i) => {
+        const q = pos[(i + 1) % n], a0 = Math.atan2(q[1] - p[1], q[0] - p[0]), L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        const sh = (ang, dx, dy) => { const ax = Math.abs(Math.cos(ang)), ay = Math.abs(Math.sin(ang)); return Math.min(ax ? (bw / 2 + 4) / ax : 1e9, ay ? (bh / 2 + 4) / ay : 1e9); };
+        const s0 = sh(a0), e0 = sh(a0 + Math.PI);
+        if (L > s0 + e0 + 6) b.arrow(p[0] + Math.cos(a0) * s0, p[1] + Math.sin(a0) * s0, q[0] - Math.cos(a0) * e0, q[1] - Math.sin(a0) * e0, "g");
+      });
+      pos.forEach((p, i) => { b.path("M" + f1(p[0] - bw / 2) + " " + f1(p[1] - bh / 2) + "h" + bw + "v" + bh + "h" + -bw + "Z", FIG_C[i % 4]).text(p[0], p[1] + 5, it[i].slice(0, 12), "w", 13); });
+    },
+    atom: (b, a, k) => {
+      const e = Math.max(0, Math.min(18, parseInt(ttFigNum(k.e || k.p || "2"), 10) || 0)), p = k.p != null ? k.p : String(e), sh = [2, 8, 8];
+      b.circ(150, 108, 19, "y").text(150, 114, "+" + p, "y", 14);
+      let left = e;
+      sh.forEach((cap, i) => {
+        if (left <= 0) return;
+        const r = 42 + i * 24, n = Math.min(cap, left);
+        left -= n;
+        b.circ(150, 108, r, "w", 1);
+        for (let j = 0; j < n; j++) { const t = (j / n * 360 + 35 + i * 20) * D2R; b.dot(150 + r * Math.cos(t), 108 - r * Math.sin(t), "g", 4.4); }
+      });
+    },
+    flow: (b, a, k) => {
+      const it = a.filter((x) => !/=/.test(x)).slice(0, 5);
+      if (!it.length) return;
+      const n = it.length, bh = n > 4 ? 28 : 32, gap = Math.min(26, (196 - n * bh) / Math.max(1, n - 1)), y0 = 110 - (n * bh + (n - 1) * gap) / 2;
+      it.forEach((s, i) => {
+        const y = y0 + i * (bh + gap);
+        b.path("M50 " + f1(y) + "h200v" + bh + "h-200Z", FIG_C[i % 4]).text(150, y + bh / 2 + 5, s.slice(0, 26), "w", 14);
+        if (i < n - 1) b.arrow(150, y + bh + 2, 150, y + bh + gap - 2, "g");
+      });
+    },
+    forces: (b, a, k) => {
+      b.path("M105 80h90v60h-90Z", "w");
+      if (k.up != null) b.arrow(150, 78, 150, 24, "g").text(150, 18, k.up, "g", 15);
+      if (k.down != null) b.arrow(150, 142, 150, 196, "y").text(150, 214, k.down, "y", 15);
+      if (k.left != null) b.arrow(103, 110, 38, 110, "p").text(38, 98, k.left, "p", 15);
+      if (k.right != null) b.arrow(197, 110, 262, 110, "b").text(262, 98, k.right, "b", 15);
+    },
+    venn: (b, a, k) => {
+      b.circ(112, 108, 72, "y").circ(188, 108, 72, "g");
+      b.text(84, 113, nameOf(a, 0, "A"), "y", 21).text(216, 113, nameOf(a, 1, "B"), "g", 21);
+      if (k.ab != null) b.text(150, 113, k.ab, "w", 15);
+    },
+    timeline: (b, a, k, pr) => {
+      const it = pr.slice(0, 6);
+      if (!it.length) return;
+      b.arrow(15, 112, 288, 112, "w");
+      const n = it.length, W = 250;
+      it.forEach((p, i) => {
+        const x = 28 + (i + 0.5) * W / n, up = i % 2 === 0;
+        b.dot(x, 112, "y", 5).line(x, up ? 106 : 118, x, up ? 78 : 146, "y", 1);
+        b.text(x, up ? 68 : 166, p[0].slice(0, 9), "y", 14).text(x, up ? 50 : 186, p[1].slice(0, 13), "w", 12.5);
+      });
+    },
+    clock: (b, a, k) => {
+      const cx = 150, cy = 108, r = 84, h = parseInt(ttFigNum(k.h || "3"), 10) || 0, m = Math.max(0, Math.min(59, parseInt(ttFigNum(k.m || "0"), 10) || 0));
+      b.circ(cx, cy, r, "w").circ(cx, cy, r + 6, "w");
+      for (let i = 1; i <= 12; i++) { const t = (90 - i * 30) * D2R; b.text(cx + (r - 18) * Math.cos(t), cy - (r - 18) * Math.sin(t) + 5, i, "w", 15); }
+      for (let i = 0; i < 60; i++) { if (i % 5) { const t = (90 - i * 6) * D2R; b.line(cx + (r - 3) * Math.cos(t), cy - (r - 3) * Math.sin(t), cx + (r - 8) * Math.cos(t), cy - (r - 8) * Math.sin(t), "w"); } }
+      const ha = (90 - ((h % 12) * 30 + m * 0.5)) * D2R, ma = (90 - m * 6) * D2R;
+      b.line(cx, cy, cx + 40 * Math.cos(ha), cy - 40 * Math.sin(ha), "y").line(cx, cy, cx + 62 * Math.cos(ma), cy - 62 * Math.sin(ma), "g").dot(cx, cy, "w", 4);
+    },
+  };
+  function cuboidFig(b, a, k, W, H, dx, dy, cube) {
+    const x0 = 50 + (cube ? 0 : -6), y1 = 196, y0 = y1 - H;
+    const F = [[x0, y1], [x0 + W, y1], [x0 + W, y0], [x0, y0]], G = F.map((p) => [p[0] + dx, p[1] + dy]);
+    b.poly(F, "w").line(G[3][0], G[3][1], G[2][0], G[2][1], "w").line(G[2][0], G[2][1], G[1][0], G[1][1], "w").line(F[3][0], F[3][1], G[3][0], G[3][1], "w").line(F[2][0], F[2][1], G[2][0], G[2][1], "w").line(F[1][0], F[1][1], G[1][0], G[1][1], "w");
+    b.line(F[0][0], F[0][1], G[0][0], G[0][1], "w", 1).line(G[0][0], G[0][1], G[1][0], G[1][1], "w", 1).line(G[0][0], G[0][1], G[3][0], G[3][1], "w", 1);
+    if (cube) { if (k.side != null) b.text(x0 + W / 2, y1 + 18, k.side, "y").tick(F[0][0], F[0][1], F[1][0], F[1][1], 1).tick(F[1][0], F[1][1], F[2][0], F[2][1], 1).tick(F[2][0], F[2][1], G[2][0], G[2][1], 1); }
+    else { if (k.w != null) b.text(x0 + W / 2, y1 + 18, k.w, "y"); if (k.h != null) b.text(x0 - 22, y1 - H / 2 + 5, k.h, "g"); if (k.d != null) b.text(F[1][0] + dx / 2 + 22, F[1][1] + dy / 2 + 14, k.d, "p"); }
+  }
+  /* صفحه‌ی مختصات (محور، عددها، نقطه‌ها یا نمودار) */
+  function planeFig(b, a, k, mode) {
+    const pts = [];
+    a.forEach((p) => { const m = /^([^()]{0,6})\(\s*(-?[\d.]+)\s*[,،;]?\s*(-?[\d.]+)\s*\)$/.exec(ttFigNum(p).replace(/\s*[,،]\s*/g, " ")); if (m && pts.length < 8) pts.push([m[1].trim(), +m[2], +m[3]]); });
+    let n = parseFloat(ttFigNum(k.n || "")) || 0;
+    if (!n) { let mx = 0; pts.forEach((p) => { mx = Math.max(mx, Math.abs(p[1]), Math.abs(p[2])); }); n = Math.max(4, Math.min(10, Math.ceil(mx + 1))); }
+    n = Math.max(2, Math.min(12, n));
+    const ox = 150, oy = 108, u = 86 / n, X = (v) => ox + v * u, Y = (v) => oy - v * u, st = u < 19 ? (u < 11 ? 3 : 2) : 1;
+    b.arrow(14, oy, 288, oy, "w").arrow(ox, 200, ox, 12, "w").text(286, oy + 20, "x", "w", 15).text(ox + 14, 20, "y", "w", 15);
+    for (let v = -st * Math.floor(n / st); v <= n; v += st) {
+      if (!v) continue;
+      if (Math.abs(X(v) - ox) < 125) { b.line(X(v), oy - 4, X(v), oy + 4, "w"); if (!(v < 0 && ox - X(v) < 24)) b.text(X(v), oy + 18, (v < 0 ? "−" : "") + Math.abs(v), "w", 11.5, "n"); }
+      if (Math.abs(Y(v) - oy) < 92) { b.line(ox - 4, Y(v), ox + 4, Y(v), "w"); b.text(ox - 15, Y(v) + 4, (v < 0 ? "−" : "") + Math.abs(v), "w", 11.5, "n"); }
+    }
+    if (mode === "pts") {
+      pts.forEach((p) => {
+        b.line(X(p[1]), oy, X(p[1]), Y(p[2]), "g", 1).line(ox, Y(p[2]), X(p[1]), Y(p[2]), "g", 1).dot(X(p[1]), Y(p[2]), "y", 4.6);
+        b.text(X(p[1]) + (p[1] >= 0 ? 9 : -9), Y(p[2]) + (p[2] >= 0 ? -9 : 17), (p[0] ? p[0] : "") + "(" + p[1] + "," + p[2] + ")", "y", 13, p[1] >= 0 ? "n ea" : "n sa");
+      });
+      return;
+    }
+    const m = parseFloat(ttFigNum(k.m != null ? k.m : mode === "line" ? "1" : "0")) || 0, c0 = parseFloat(ttFigNum(k.b != null ? k.b : "0")) || 0, pa = parseFloat(ttFigNum(k.a != null ? k.a : "1")) || 1, pc = parseFloat(ttFigNum(k.c != null ? k.c : "0")) || 0;
+    const f = mode === "line" ? (x) => m * x + c0 : (x) => pa * x * x + (parseFloat(ttFigNum(k.b != null ? k.b : "0")) || 0) * x + pc;
+    let d = "", pen = false;
+    for (let i = 0; i <= 120; i++) {
+      const x = -n * 1.4 + i / 120 * n * 2.8, y = f(x);
+      if (Math.abs(X(x) - ox) > 128 || Math.abs(Y(y) - oy) > 94) { pen = false; continue; }
+      d += (pen ? "L" : "M") + f1(X(x)) + " " + f1(Y(y)); pen = true;
+    }
+    if (d) b.path(d, "y");
+    const lab = k.label || k.name;
+    if (lab) b.text(248, 206, lab, "y", 15);
+  }
+  /* شکل را به HTML تبدیل می‌کند؛ اگر کد ناشناخته یا خراب بود null */
+  function ttFigHtml(fg, still) {
+    let code = String(fg.code || "").replace(/[‌\s]+/g, "_").replace(/^_+|_+$/g, "");
+    code = (TT_FIG_ALIAS[code] || code).toLowerCase();
+    const fn = Object.prototype.hasOwnProperty.call(TT_SHAPES, code) ? TT_SHAPES[code] : null;
+    if (!fn) { ttFigWarn(fg.code, "unknown shape code"); return null; }
+    const ar = ttFigArgs(fg.args || "");
+    const b = figB();
+    try { fn(b, ar.pos, ar.kv, ar.pairs); } catch (e) { ttFigWarn(fg.code, "shape failed: " + (e && e.message)); return null; }
+    const o = b.out();
+    if (!o.S && !o.T) { ttFigWarn(fg.code, "empty shape (bad arguments)"); return null; }
+    const cap = fg.cap ? '<figcaption>' + esc(faFix(faNum(fg.cap))) + "</figcaption>" : "";
+    return '<figure class="tt-fig"><svg class="tt-fg' + (still ? " still" : "") + '" viewBox="0 0 300 220" role="img" aria-label="' + esc(fg.cap || "شکل") + '" xmlns="http://www.w3.org/2000/svg"><g class="rg">' + o.S + "</g>" + o.T + "</svg>" + cap + "</figure>";
+  }
+  /* برای دکمه‌ی کپی: خطِ شکل برداشته می‌شود و فقط توضیحش می‌ماند */
+  const ttNoFig = (src) => String(src == null ? "" : src).split("\n").map((ln) => { if (ln.indexOf("[[") < 0) return ln; const p = ttFigParse(ln); return p ? (p.cap || "") : (/^\s*`?\[\[\s*(?:fig|figure|shape|شکل)/i.test(ln) ? "" : ln); }).filter((ln, i, arr) => ln !== "" || (arr[i - 1] !== "" && i > 0) || i === 0).join("\n");
+
+  /* خطِ معادله‌مانند (مثلاً «مساحت = ½ × قاعده × ارتفاع») که نباید وسطش شکسته شود؛ اگر جا نبود خودکار کوچک می‌شود */
+  const ttIsEq = (s) => {
+    s = String(s).replace(/\*\*|__/g, "").trim();
+    if (s.length < 5 || s.length > 96) return false;
+    if (!/[=≈≠≤≥<>]/.test(s)) return false;
+    if (!/[0-9۰-۹x²³½¼¾√×÷+\-−*\/^%]/i.test(s)) return false;
+    if (/[.؟?!؛:،]/.test(s.replace(/[0-9۰-۹]\.[0-9۰-۹]/g, ""))) return false;
+    return (s.match(/[آ-ی]{2,}/g) || []).length <= 8;
+  };
+  function ttFit1(el) {
+    el.style.fontSize = "";
+    const eq = el.classList.contains("tt-eqline");
+    el.classList.remove("tt-wrapok");
+    const avail = el.clientWidth;
+    if (avail < 60) return;
+    let need = 0;
+    if (eq) need = el.scrollWidth;
+    else {
+      const bs = el.querySelectorAll(".katex-html > .base");
+      if (bs.length) bs.forEach((x) => { need += x.getBoundingClientRect().width; });
+      else need = el.scrollWidth;
+    }
+    if (!need || need <= avail + 1) return;
+    const base = parseFloat(getComputedStyle(el).fontSize) || 16;
+    el.style.fontSize = (base * Math.max(0.55, (avail / need) * 0.97)).toFixed(2) + "px";
+    if (eq && el.scrollWidth > el.clientWidth + 1) el.classList.add("tt-wrapok");
+  }
+  function ttFitEq(root) {
+    if (!root || !root.querySelectorAll) return;
+    try {
+      if (root.matches && root.matches(".katex-display,.tt-eqline")) ttFit1(root);
+      root.querySelectorAll(".katex-display,.tt-eqline").forEach(ttFit1);
+    } catch (e) { /* ignore */ }
+  }
+  /* فرمول‌ها دیرتر (با رسیدن KaTeX و فونت‌ها) اندازه می‌گیرند؛ چند بار با فاصله دوباره اندازه‌گیری می‌شود */
+  function ttFitSoon(root) {
+    ttFitEq(root);
+    if (window.requestAnimationFrame) requestAnimationFrame(() => ttFitEq(root));
+    setTimeout(() => ttFitEq(root), 350);
+    setTimeout(() => ttFitEq(root), 1400);
+  }
+  /* دستورِ نمایش روی تخته؛ فقط به پیامِ آخرِ کاربر (در همان درخواست، بدون ذخیره در گفت‌وگو) اضافه می‌شود */
+  const TT_BOARD_RULES = "\n\n[Board display rules. Follow silently, never mention them.]\n" +
+    "Your answer is shown on a chalkboard. Write normal Persian Markdown as usual, but:\n" +
+    "1) Put every formula or equation on its own short line, one step per line. Never write one long line.\n" +
+    "2) Only when a picture truly helps, add a figure line on its own line right BEFORE the paragraph it explains. At most 2 figures, none for pure theory:\n" +
+    "[[fig CODE(args) | short Persian caption]]\n" +
+    "CODEs: tri(A,B,C,base=,h=,ab=,bc=,ca=) tri_right(A,B,C,ab=,bc=,ca=) tri_eq(A,B,C,side=) tri_iso(A,B,C,base=,h=,leg=) square(A,B,C,D,side=,diag=1) rect(A,B,C,D,w=,h=) rhombus(A,B,C,D,side=,diag=1) parallelogram(A,B,C,D,base=,h=,side=) trapezoid(A,B,C,D,b1=,b2=,h=,leg=) circle(O,r=) or circle(O,d=) sector(O,r=,deg=) angle(P,V,Q,deg=) parallel(d1,d2,t,mark=alt|corr|co,a1=,a2=) segment(A,B,len=) coord(P(2,3),Q(-1,2)) graph_line(m=,b=,label=) graph_parabola(a=,b=,c=,label=) graph_sin() numline(min=,max=,P(2),seg=1..4) frac(3,4) frac_bar(3,4) table(cols=3,c1,c2,...) bars(name=value,...) pie(name=value,...) cube(side=) box(w=,h=,d=) cylinder(r=,h=) cone(r=,h=,l=) sphere(r=) colop(+,123,456,579) circuit(V=,R=) lever(F1=,d1=,F2=,d2=) cycle(a,b,c,d) atom(p=,e=) flow(a,b,c) forces(up=,down=,left=,right=) venn(A,B,ab=) timeline(year=event,...) clock(h=,m=)\n" +
+    "Values are plain label text (for example base=6 cm). Use only these codes and never invent others. Do not put LaTeX in a figure line.";
+  const TT_BD = { board: true, anim: false }, TT_BD_A = { board: true, anim: true };
+  const ttBoardMark = (r) => { if (r && r.querySelector && r.querySelector(".tt-fig")) r.classList.add("has-fig"); };
+
   /* ظاهرِ تمام‌صفحه‌ی چت، نمایشِ نرمِ متن و عکس‌های پیوست؛ فقط وقتی صفحه‌ی معلم باز می‌شود به صفحه اضافه می‌شود */
   const TT_CSS = [
     "html.tt-chat,html.tt-chat body{height:var(--vvh,100dvh);min-height:0;overflow:hidden;overscroll-behavior:none}",
@@ -7556,6 +8120,80 @@
     ".tt-lb img{max-width:100%;max-height:100%;border-radius:12px;background:#fff;object-fit:contain}",
     ".tt-lb-x{position:absolute;inset-block-start:14px;inset-inline-end:14px;width:42px;height:42px;border-radius:50%;border:0;background:rgba(255,255,255,.92);color:#0b3427;display:grid;place-items:center;cursor:pointer;padding:0}",
     ".tt-lb-x svg{width:16px;height:16px}",
+    /* تخته‌ی معلم */
+    ".tt-fig{margin:0;text-align:center}",
+    ".tt-fig svg{display:block;width:100%;height:auto;max-width:340px;margin-inline:auto;overflow:visible}",
+    ".tt-fig figcaption{margin-top:4px;font-size:.88em;line-height:1.85;color:#E4E2D2}",
+    ".tt-fg .c{fill:none;stroke-width:3.1;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;opacity:0;animation:ttDraw .75s ease-out var(--d,0s) both}",
+    ".tt-fg .c.d{stroke-width:2.4;stroke-dasharray:7 7;stroke-dashoffset:0;animation:ttFadeIn .5s ease-out var(--d,0s) both}",
+    ".tt-fg .fl{stroke:none;fill-opacity:.2;opacity:0;animation:ttFadeIn .6s ease-out var(--d,0s) both}",
+    ".tt-fg .t{unicode-bidi:plaintext;font-family:inherit;font-size:16px;font-weight:700;text-anchor:middle;stroke:none;opacity:0;animation:ttFadeIn .5s ease-out var(--d,0s) both}",
+    ".tt-fg .t.n{direction:ltr;unicode-bidi:embed}.tt-fg .t.ea{text-anchor:end}.tt-fg .t.sa{text-anchor:start}.tt-fg .t.n.ea{text-anchor:start}.tt-fg .t.n.sa{text-anchor:end}",
+    ".tt-fg .dt{stroke:none;opacity:0;animation:ttFadeIn .4s ease-out var(--d,0s) both}",
+    ".tt-fg.still *{animation:none !important;opacity:1}",
+    ".tt-fg.still .c{stroke-dashoffset:0}",
+    ".tt-fg .c.w{stroke:#F3F1E4}.tt-fg .c.y{stroke:#F6D86B}.tt-fg .c.g{stroke:#9FE0C2}.tt-fg .c.p{stroke:#F4A6A0}.tt-fg .c.b{stroke:#9CCBFF}",
+    ".tt-fg .t.w,.tt-fg .dt.w{fill:#F3F1E4}.tt-fg .t.y,.tt-fg .dt.y{fill:#F6D86B}.tt-fg .t.g,.tt-fg .dt.g{fill:#9FE0C2}.tt-fg .t.p,.tt-fg .dt.p{fill:#F4A6A0}.tt-fg .t.b,.tt-fg .dt.b{fill:#9CCBFF}",
+    ".tt-fg .fl.w{fill:#F3F1E4}.tt-fg .fl.y{fill:#F6D86B}.tt-fg .fl.g{fill:#9FE0C2}.tt-fg .fl.p{fill:#F4A6A0}.tt-fg .fl.b{fill:#9CCBFF}",
+    ".tt-fg .rg{filter:url(#ttRough)}",
+    ".tt-nofx .tt-fg .rg{filter:none}",
+    "@keyframes ttDraw{0%{stroke-dashoffset:1;opacity:0}4%{opacity:1}100%{stroke-dashoffset:0;opacity:1}}",
+    "@keyframes ttFadeIn{from{opacity:0}to{opacity:1}}",
+    "@media (prefers-reduced-motion:reduce){.tt-fg *{animation:none !important;opacity:1}.tt-fg .c{stroke-dashoffset:0}}",
+    "html.tt-chat .tt-box{width:calc(100% - 20px);max-width:1120px;margin:8px auto 0;padding:10px 10px 0;border-radius:18px 18px 0 0;background:linear-gradient(180deg,#a47241 0,#80532a 18px,#6d4524 100%);box-shadow:0 18px 40px -22px rgba(30,16,4,.85),inset 0 2px 0 rgba(255,255,255,.22);overflow:hidden}",
+    "html.tt-chat .tt-logw{border-radius:9px 9px 0 0;overflow:hidden;box-shadow:0 0 0 2px rgba(0,0,0,.32)}",
+    "html.tt-chat .tt-logw::after{content:\"\";position:absolute;inset:0;pointer-events:none;z-index:2;border-radius:inherit;box-shadow:inset 0 0 46px rgba(0,0,0,.5),inset 0 0 0 1px rgba(0,0,0,.35)}",
+    "html.tt-chat .tt-log{color:#F3F1E4;font-size:1.02rem;gap:20px;padding:20px max(16px,3.2%) 28px;background:radial-gradient(60% 26% at 18% 22%,rgba(255,255,255,.06),transparent 70%),radial-gradient(50% 22% at 80% 74%,rgba(255,255,255,.05),transparent 70%),repeating-linear-gradient(115deg,rgba(255,255,255,.02) 0 2px,transparent 2px 9px),radial-gradient(120% 90% at 30% 6%,#2F5B49 0,#244A3B 55%,#1B3A2F 100%)}",
+    "html.tt-chat .tt-down{z-index:3;background:#244a3b;border-color:rgba(243,241,228,.45);color:#F3F1E4}",
+    "html.tt-chat .tt-m.me{justify-content:flex-start}",
+    "html.tt-chat .tt-m.me .tt-b{background:transparent;color:#F3F1E4;border:2px solid rgba(243,241,228,.55);border-radius:14px 16px 12px 15px/15px 12px 16px 13px;padding:6px 16px;max-width:min(78%,640px);line-height:1.9}",
+    "html.tt-chat .tt-m.me:not(:first-child){padding-top:18px;margin-top:2px;border-top:2px dashed rgba(243,241,228,.16)}",
+    "html.tt-chat .tt-m.ai{flex-direction:column;align-items:stretch;gap:0;position:relative}",
+    "html.tt-chat .tt-m.ai .tt-av{display:none}",
+    "html.tt-chat .tt-m.ai .tt-b{max-width:none;width:100%;padding:0;border:0;border-radius:0;background:transparent;color:#F3F1E4}",
+    "html.tt-chat .tt-m.ai .tt-cp{align-self:flex-end;margin:2px 0 0;color:#F3F1E4;opacity:.5}",
+    "html.tt-chat .tt-m.ai .tt-cp:hover,html.tt-chat .tt-m.ai .tt-cp:focus-visible{opacity:1;background:rgba(243,241,228,.14)}",
+    "html.tt-chat .tt-m.err .tt-b{color:#ffb4a9;border:2px dashed #ffb4a9;padding:8px 14px;border-radius:14px}",
+    "html.tt-chat .tt-dots i{background:#F3F1E4}",
+    "html.tt-chat .tt-inc{color:#E4E2D2;border-top:2px dashed rgba(243,241,228,.25)}",
+    "html.tt-chat .tt-empty h2{color:#fff}",
+    "html.tt-chat .tt-empty p,html.tt-chat .tt-empty p.tt-price{color:rgba(243,241,228,.78)}",
+    "html.tt-chat .tt-md{line-height:2.05;font-size:1.04rem;display:flow-root}",
+    "html.tt-chat .tt-md strong{color:#F6D86B;font-weight:800}",
+    "html.tt-chat .tt-md em{color:#9FE0C2;font-style:normal}",
+    "html.tt-chat .tt-md .tt-h{display:inline-block;margin:.55em 0 .4em;padding-bottom:.1em;font-size:1.22rem;font-weight:800;color:#fff;border-bottom:3px solid #F6D86B}",
+    "html.tt-chat .tt-md code{background:rgba(243,241,228,.14);color:#F6D86B}",
+    "html.tt-chat .tt-md pre{background:rgba(0,0,0,.28);border-radius:10px;padding:8px 12px;overflow-x:auto}",
+    "html.tt-chat .tt-md hr{border-top:2px dashed rgba(243,241,228,.25)}",
+    "html.tt-chat .tt-md blockquote{margin:.4em 0 .7em;padding:.1em .9em;border-inline-start:3px solid #9FE0C2;color:#E4E2D2}",
+    "html.tt-chat .tt-md li::marker{color:#9FE0C2}",
+    "html.tt-chat .tt-md a{color:#9CCBFF}",
+    "html.tt-chat .tt-md .tt-tbl th,html.tt-chat .tt-md .tt-tbl td{border-color:rgba(243,241,228,.4)}",
+    "html.tt-chat .tt-md .tt-tbl th{background:rgba(243,241,228,.1);color:#F6D86B}",
+    "html.tt-chat .tt-rawm{color:#cfe8dc}",
+    "html.tt-chat .tt-md .katex-display{overflow-x:auto;overflow-y:hidden;padding:.15em 0;margin:.35em 0 .6em}",
+    "html.tt-chat .tt-md .tt-eqline{margin:.2em 0 .55em;font-size:1.14em;font-weight:700;color:#fff;white-space:nowrap}",
+    "html.tt-chat .tt-md .tt-eqline.tt-wrapok{white-space:normal}",
+    "html.tt-chat .tt-md .tt-dm{margin:.1em 0 .4em}",
+    "html.tt-chat .tt-md.has-fig>.tt-fig{float:left;clear:left;width:41%;margin:2px 0 16px}",
+    "html.tt-chat .tt-md.has-fig>:not(.tt-fig):not(.tt-tail),html.tt-chat .tt-md.has-fig>.tt-tail>*{margin-left:46%}",
+    "@media (max-width:720px){",
+    "html.tt-chat .tt-box{width:calc(100% - 12px);margin-top:4px;padding:6px 6px 0;border-radius:12px 12px 0 0}",
+    "html.tt-chat .tt-log{padding:14px 12px 22px;gap:16px;font-size:1rem}",
+    "html.tt-chat .tt-md.has-fig>.tt-fig{float:none;width:min(100%,330px);margin:6px auto 16px}",
+    "html.tt-chat .tt-md.has-fig>:not(.tt-fig):not(.tt-tail),html.tt-chat .tt-md.has-fig>.tt-tail>*{margin-left:0}",
+    "}",
+    "html.tt-chat .tt-att{padding:6px 14px;background:#6d4524;border-top:0;color:#F3F1E4}",
+    "html.tt-chat .tt-att>span{color:#f0e2cc}",
+    "html.tt-chat .tt-in{position:relative;gap:10px;padding:22px 6px calc(12px + env(safe-area-inset-bottom,0px));border-top:0;background:transparent}",
+    "html.tt-chat .tt-in::before{content:\"\";position:absolute;inset-inline:-6px;top:6px;height:11px;border-radius:3px;background:linear-gradient(#c08a52,#93633a);box-shadow:0 2px 3px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.3);pointer-events:none}",
+    "html.tt-chat .tt-in::after{content:\"\";position:absolute;top:1px;inset-inline-start:26px;width:30px;height:8px;border-radius:4px;background:#F3F1E4;box-shadow:-44px 1px 0 -1px #F6D86B,0 2px 2px rgba(0,0,0,.35);pointer-events:none}",
+    "html.tt-chat .tt-in textarea{background:rgba(24,14,5,.46);color:#F3F1E4;border:2px solid rgba(243,241,228,.32);box-shadow:inset 0 2px 6px rgba(0,0,0,.4)}",
+    "html.tt-chat .tt-in textarea::placeholder{color:rgba(243,241,228,.62)}",
+    "html.tt-chat .tt-in textarea:focus{outline:0;border-color:#F6D86B}",
+    "html.tt-chat .tt-in .chat-send{background:#F6D86B;color:#3a2a10;box-shadow:0 3px 0 #b8982f}",
+    "html.tt-chat .tt-in .chat-send.stop{background:#c0392b;color:#fff;box-shadow:0 3px 0 #8a2a20}",
+    "html.tt-chat .tt-in .tt-clip{background:rgba(24,14,5,.4);color:#F3F1E4;border:2px solid rgba(243,241,228,.32)}",
   ].join("\n");
   let ttCssOn = false;
   const ttCss = () => {
@@ -7569,9 +8207,11 @@
 
   /* نمایش متنِ پاسخ (Markdown ساده + فرمول‌های ریاضی) بدون innerHTML خام
      live=true: متنِ نیمه‌تمام (در حال استریم) است؛ کدِ باز مانده بسته فرض می‌شود */
-  function ttMd(src, live) {
+  function ttMd(src, live, opt) {
+    const bd = !!(opt && opt.board), anim = !!(opt && opt.anim);   /* ویژگی‌های تخته فقط برای معلم */
     const P = "", Q = "", R = "";
     let t = String(src == null ? "" : src).replace(/\r\n?/g, "\n");
+    if (bd) t = t.replace(/^[ \t]*`(\[\[[^\n]*\]\])`[ \t]*$/gm, "$1");   /* خطِ شکل که داخل بک‌تیک آمده */
     /* ۱) بلوک‌های کد (اول از همه تا چیزی داخلشان دستکاری نشود) */
     const codes = [];
     if (live && ((t.match(/^[ \t]*```/gm) || []).length % 2) === 1) t += "\n```";
@@ -7599,7 +8239,16 @@
     const out = [];
     let para = [], list = null;
     const li = (it) => "<li>" + it.lines.map(inline).join("<br>") + (it.sub && it.sub.length ? "<" + it.sub[0].t + ">" + it.sub.map((x) => "<li>" + inline(x.c) + "</li>").join("") + "</" + it.sub[0].t + ">" : "") + "</li>";
-    const flushP = () => { if (para.length) { out.push("<p>" + para.map(inline).join("<br>") + "</p>"); para = []; } };
+    const flushP = () => {
+      if (!para.length) return;
+      let cls = "";
+      if (bd && para.length === 1) {
+        const one = para[0].trim(), mm = new RegExp("^" + R + "(\\d+)" + R + "$").exec(one);
+        if (mm) { const mt = maths[+mm[1]]; if (mt.indexOf("\\(") === 0) maths[+mm[1]] = "\\[" + mt.slice(2, -2) + "\\]"; cls = ' class="tt-dm"'; }   /* خطی که فقط یک فرمول است، فرمولِ مستقل (قابل کوچک‌شدن) */
+        else if (ttIsEq(one.replace(new RegExp(R + "\\d+" + R, "g"), "x"))) cls = ' class="tt-eqline"';
+      }
+      out.push("<p" + cls + ">" + para.map(inline).join("<br>") + "</p>"); para = [];
+    };
     const flushL = () => { if (list) { out.push("<" + list.t + (list.t === "ol" && list.start > 1 ? ' start="' + list.start + '"' : "") + ">" + list.items.map(li).join("") + "</" + list.t + ">"); list = null; } };
     const BUL = /^(\s*)[-*•]\s+(.+)$/, NUM = /^(\s*)(\d+|[۰-۹]+)[.)\-]\s+(.+)$/;
     const cells = (r) => r.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
@@ -7607,7 +8256,17 @@
     for (let i = 0; i < lines.length; i++) {
       const ln = lines[i];
       let m;
-      if (/^\s*$/.test(ln)) { flushP(); if (list) list.gap = true; continue; }   /* لیست با خط خالی تمام نمی‌شود؛ اگر آیتم بعدی هم‌نوع بود ادامه می‌یابد */
+      if (/^\s*$/.test(ln)) { flushP(); if (list) list.gap = true; continue; }
+      if (bd && ln.indexOf("[[") >= 0 && /^\s*(?:[-*•>]\s*)?`?\[\[/.test(ln)) {   /* خطِ شکلِ تخته */
+        if (live) { flushP(); flushL(); continue; }   /* در حال نوشتن: شکل تا ثابت‌شدنِ پاراگراف نشان داده نمی‌شود */
+        if (/^\s*(?:[-*•>]\s*)?`?\[\[\s*(?:fig|figure|shape|شکل)/i.test(ln)) {
+          flushP(); flushL();
+          const fgp = ttFigParse(ln);
+          if (fgp && !fgp.bad) { const fh = ttFigHtml(fgp, !anim); if (fh) out.push(fh); else if (fgp.cap) out.push("<p>" + inline(fgp.cap) + "</p>"); }
+          else ttFigWarn(ln, "malformed figure line");
+          continue;
+        }
+      }   /* لیست با خط خالی تمام نمی‌شود؛ اگر آیتم بعدی هم‌نوع بود ادامه می‌یابد */
       if ((m = new RegExp("^\\s*" + P + "(\\d+)" + P + "\\s*$").exec(ln))) { flushP(); flushL(); out.push("<pre><code>" + esc(codes[+m[1]]) + "</code></pre>"); continue; }
       if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(ln) && !BUL.test(ln)) { flushP(); flushL(); out.push("<hr>"); continue; }
       if ((m = /^\s{0,3}(#{1,4})\s+(.+)$/.exec(ln))) { flushP(); flushL(); out.push('<h4 class="tt-h">' + inline(m[2].replace(/\s*#+\s*$/, "")) + "</h4>"); continue; }
@@ -7964,11 +8623,13 @@
     loadKatex();   /* فرمول‌ها از همین حالا آماده می‌شوند تا اولین پاسخ معطل نماند */
     document.documentElement.classList.add("tt-page");
     ttCss();
+    if ((navigator.hardwareConcurrency || 8) <= 2 || (navigator.deviceMemory || 8) <= 2) document.documentElement.classList.add("tt-nofx");   /* گوشی ضعیف: بدون جلوه‌ی گچِ ناصاف (سبک‌تر) */
     const subjName = () => (st.subject === TT_OTHER ? st.other.trim() : st.subject);
     const hist = () => { const c = curChat(); return c ? c.msgs : []; };
 
     app.innerHTML =
       '<section class="tt" aria-label="معلم هوشمند">' +
+      '<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><filter id="ttRough" filterUnits="userSpaceOnUse" x="-10" y="-10" width="320" height="240"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.2" result="d"/><feTurbulence type="fractalNoise" baseFrequency="1.7" numOctaves="1" seed="9" result="g"/><feColorMatrix in="g" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1.5 1.5" result="m"/><feComposite in="d" in2="m" operator="in"/></filter></svg>' +
       '<div class="tp" id="ttPick" hidden>' +
       '<button class="tt-sb tp-sb" id="ttSb2" type="button" aria-label="فهرست گفت‌وگوها" aria-controls="ttSide" aria-expanded="false" title="گفت‌وگوها">' + TT_SIDE + "</button>" +
       '<button class="tp-back" id="ttBack" type="button" hidden>' + TT_BACK + "<span>بازگشت به گفت‌وگو</span></button>" +
@@ -8006,8 +8667,14 @@
       document.documentElement.style.setProperty("--vvt", Math.round(vv ? vv.offsetTop : 0) + "px");
       downSync();
     };
-    const onResize = () => { fit(); setTop(); };
+    const onResize = () => { fit(); setTop(); ttFitEq(log); };
     window.addEventListener("resize", onResize);
+    let ttRo = null;
+    if (window.ResizeObserver) {
+      let rf = 0;
+      ttRo = new ResizeObserver(() => { if (rf) return; rf = requestAnimationFrame(() => { rf = 0; ttFitEq(log); }); });
+      ttRo.observe(log);
+    }
     if (window.visualViewport) { window.visualViewport.addEventListener("resize", onResize); window.visualViewport.addEventListener("scroll", fit); }
 
     /* ---------- انتخاب پایه ← درس ← کتاب ---------- */
@@ -8258,7 +8925,8 @@
         av.innerHTML = TT_CAP;
         const b = document.createElement("div");
         b.className = "tt-b tt-md";
-        b.innerHTML = ttMd(text);
+        b.innerHTML = ttMd(text, false, TT_BD);
+        ttBoardMark(b);
         const cp = document.createElement("button");
         cp.type = "button";
         cp.className = "tt-cp";
@@ -8266,7 +8934,7 @@
         cp.title = "کپی";
         cp.innerHTML = TT_COPY;
         d._t = text;
-        cp.addEventListener("click", async () => { const r = await copyText(ttFa(d._t)); if (window.__pzToast) window.__pzToast(r === false ? "کپی نشد" : "کپی شد"); });
+        cp.addEventListener("click", async () => { const r = await copyText(ttFa(ttNoFig(d._t))); if (window.__pzToast) window.__pzToast(r === false ? "کپی نشد" : "کپی شد"); });
         d.appendChild(av); d.appendChild(b); d.appendChild(cp);
         if (text) renderMath(b);
         if (inc) incNote(d, "", inc.btn);
@@ -8297,6 +8965,7 @@
         return;
       }
       h.forEach((m, i) => log.appendChild(bubble(m.r === "u" ? "user" : "ai", m.c, "", m.r === "a" && m.p && i === h.length - 1 ? { btn: true } : null, m.r === "u" && m.f ? m.f.map((id) => ({ id: id })) : null)));
+      ttFitSoon(log);
       scrollEnd(); downSync();
     }
 
@@ -8348,7 +9017,7 @@
             token: s.token, grade: st.grade === "عمومی" ? "" : st.grade, subject: subjName(), book: curBook() ? curBook().slug : undefined, provider: M.provider, model: M.model, stream: true, chat: st.active,
             images: (M.vision && imgs && imgs.length) ? imgs.map((x) => x.u) : undefined,
             thumbs: (M.vision && imgs && imgs.length) ? imgs.map((x) => x.t) : undefined,
-            messages: history.slice(-16).map((m) => { const o = { role: m.r === "u" ? "user" : "assistant", content: m.c }; if (m.r === "u" && m.f && m.f.length) o.files = m.f; return o; }),
+            messages: history.slice(-16).map((m, i, arr) => { const o = { role: m.r === "u" ? "user" : "assistant", content: m.c }; if (m.r === "u" && i === arr.length - 1 && String(m.c).trim() !== "ادامه بده") o.content = m.c + TT_BOARD_RULES; if (m.r === "u" && m.f && m.f.length) o.files = m.f; return o; }),
           }),
         });
       } catch (e) {
@@ -8503,18 +9172,20 @@
         const now = performance.now();
         const v = cur.slice(0, shown);
         const cut = ttSplit(v, stableLen);
-        tail.innerHTML = ttMd(v.slice(stableLen), true);
+        tail.innerHTML = ttMd(v.slice(stableLen), true, TT_BD);
+        ttFitEq(tail);
         trimMarks(chunkLen + tlen(tail));   /* کلماتِ این دسته همین حالا ثبت می‌شوند */
         if (cut > stableLen) {
           const tmp = document.createElement("div");
-          tmp.innerHTML = ttMd(v.slice(stableLen, cut));
+          tmp.innerHTML = ttMd(v.slice(stableLen, cut), false, TT_BD_A);
           const len = tlen(tmp);
           if (settled(chunkLen + len, now)) {   /* پاراگراف وقتی ثابت می‌شود که محوشدگیِ کلماتش تمام شده باشد (تا نپرد) */
             const added = [];
             while (tmp.firstChild) { const nd = tmp.firstChild; added.push(nd); liveB.insertBefore(nd, tail); }
-            added.forEach((nd) => { if (nd.nodeType === 1) renderMath(nd); });
+            added.forEach((nd) => { if (nd.nodeType === 1) { renderMath(nd); ttFitSoon(nd); } }); ttBoardMark(liveB);
             chunkLen += len; stableLen = cut;
-            tail.innerHTML = ttMd(v.slice(stableLen), true);
+            tail.innerHTML = ttMd(v.slice(stableLen), true, TT_BD);
+            ttFitEq(tail);
             trimMarks(chunkLen + tlen(tail));
           }
         }
@@ -8565,10 +9236,10 @@
         const rest = full.slice(stableLen);
         if (rest.trim()) {
           const tmp = document.createElement("div");
-          tmp.innerHTML = ttMd(rest);
+          tmp.innerHTML = ttMd(rest, false, TT_BD_A);
           const added = [];
           while (tmp.firstChild) { const nd = tmp.firstChild; added.push(nd); liveB.insertBefore(nd, tail); }
-          added.forEach((nd) => { if (nd.nodeType === 1) renderMath(nd); });
+          added.forEach((nd) => { if (nd.nodeType === 1) { renderMath(nd); ttFitSoon(nd); } }); ttBoardMark(liveB);
         }
         tail.remove();
         live.classList.remove("streaming");
@@ -8626,6 +9297,7 @@
             const el = bubble("ai", r.reply, "in", r.inc && !willAuto ? { btn: true } : null);
             if (room) el.style.minHeight = room + "px";
             log.appendChild(el);
+            ttFitSoon(el);
             scrollToEl(el);
           }
         }
@@ -9057,7 +9729,8 @@
       try { if (ctl) ctl.abort(); } catch (e) { /* ignore */ }
       window.removeEventListener("resize", onResize);
       if (window.visualViewport) { window.visualViewport.removeEventListener("resize", onResize); window.visualViewport.removeEventListener("scroll", fit); }
-      document.documentElement.classList.remove("tt-page", "tt-side-on", "tt-chat");
+      document.documentElement.classList.remove("tt-page", "tt-side-on", "tt-chat", "tt-nofx");
+      if (ttRo) { try { ttRo.disconnect(); } catch (e) { /* ignore */ } }
       document.documentElement.style.removeProperty("--vvh"); document.documentElement.style.removeProperty("--vvt");
       closePic();
       fcache.forEach((pr) => { pr.then((u) => { if (u) { try { URL.revokeObjectURL(u); } catch (e) { /* ignore */ } } }); });
