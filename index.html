@@ -1512,6 +1512,16 @@
   @media (prefers-reduced-motion:reduce){.hs-card,.hs-faq summary::after{transition:none}}
 </style>
 <style id="pz-terms-support">
+  /* دکمه‌ی اصلی صفحه‌ی اول: بزرگ، با هاله‌ی نبض‌دار؛ «چطور کار می‌کند؟» کوچک و زیر آن */
+  .hero .cta{flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:16px}
+  .hero .cta .btn{flex:0 0 auto}
+  .hero .cta .btn:not(.ghost){padding:1.25rem 2rem;font-size:1.5rem;font-weight:900;border-radius:22px;gap:.7em;
+    box-shadow:0 0 0 7px rgba(30,138,99,.16),0 0 0 16px rgba(30,138,99,.09),0 24px 44px -16px rgba(15,81,50,.9),inset 0 1px 0 rgba(255,255,255,.3);animation:ctaPulse 2.8s ease-in-out infinite}
+  .hero .cta .btn:not(.ghost):hover{animation-play-state:paused}
+  .hero .cta .btn.ghost{align-self:center;padding:.5rem 1.2rem;font-size:.95rem;border-radius:12px;background:transparent;border:1.5px solid var(--line-2)}
+  @keyframes ctaPulse{0%,100%{box-shadow:0 0 0 7px rgba(30,138,99,.16),0 0 0 16px rgba(30,138,99,.09),0 24px 44px -16px rgba(15,81,50,.9),inset 0 1px 0 rgba(255,255,255,.3)}
+    50%{box-shadow:0 0 0 10px rgba(30,138,99,.22),0 0 0 22px rgba(30,138,99,.05),0 24px 44px -16px rgba(15,81,50,.9),inset 0 1px 0 rgba(255,255,255,.3)}}
+  @media (prefers-reduced-motion:reduce){.hero .cta .btn:not(.ghost){animation:none}}
   /* قوانین و مقررات */
   .tm-logo{display:flex;justify-content:center;margin:6px 0 18px}
   .tm-logo a{display:inline-flex;align-items:center;gap:10px;font-weight:800;font-size:1.5rem;color:var(--text);text-decoration:none}
@@ -1627,7 +1637,7 @@
         </h1>
         <p class="lead">با پازمونک در چند دقیقه یک آزمون چندگزینه‌ای بسازید، لینکش را برای هر کسی بفرستید و نمره و نتایج را به‌صورت زنده ببینید.</p>
         <div class="cta">
-          <a class="btn" href="/create">ساخت آزمون</a>
+          <a class="btn" href="/create">ساخت آزمون <svg viewBox="0 0 24 24" width="1.15em" height="1.15em" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a>
           <button class="btn ghost" type="button" data-scroll="steps">چطور کار می‌کند؟</button>
         </div>
       </div>
