@@ -1592,7 +1592,6 @@
   --gl-sh:0 14px 34px -18px rgba(11,61,46,.38), 0 2px 6px rgba(11,61,46,.05);
   --surface:linear-gradient(150deg,rgba(255,255,255,.66) 0%,rgba(255,255,255,.34) 55%,rgba(255,255,255,.46) 100%);
   --surface-solid:linear-gradient(150deg,rgba(255,255,255,.86),rgba(255,252,243,.70));
-  --field:linear-gradient(180deg,rgba(255,255,255,.34),rgba(255,255,255,.58));
   --chip:rgba(20,104,74,.11);
   --line:rgba(255,255,255,.7);
   --line-2:rgba(20,104,74,.32);
@@ -1604,7 +1603,6 @@
   --gl-sh:0 18px 40px -20px rgba(0,0,0,.75), 0 2px 6px rgba(0,0,0,.25);
   --surface:linear-gradient(150deg,rgba(255,255,255,.14) 0%,rgba(255,255,255,.05) 55%,rgba(255,255,255,.08) 100%);
   --surface-solid:linear-gradient(150deg,rgba(40,110,86,.78),rgba(10,52,39,.82));
-  --field:linear-gradient(180deg,rgba(0,0,0,.22),rgba(255,255,255,.05));
   --line:rgba(255,255,255,.17);--line-2:rgba(255,255,255,.34);
 }}
 :root[data-theme="dark"]{
@@ -1613,12 +1611,11 @@
   --gl-sh:0 18px 40px -20px rgba(0,0,0,.75), 0 2px 6px rgba(0,0,0,.25);
   --surface:linear-gradient(150deg,rgba(255,255,255,.14) 0%,rgba(255,255,255,.05) 55%,rgba(255,255,255,.08) 100%);
   --surface-solid:linear-gradient(150deg,rgba(40,110,86,.78),rgba(10,52,39,.82));
-  --field:linear-gradient(180deg,rgba(0,0,0,.22),rgba(255,255,255,.05));
   --line:rgba(255,255,255,.17);--line-2:rgba(255,255,255,.34);
 }
 
 /* --- cards: no blur on repeated surfaces (cheap) --- */
-.card,.hv-card,.step,.stat,.hs-card,.tm-sec,.tk-strip,.tk-cost,.sp-form,.auth-card{
+.card,.hv-card,.step,.stat,.hs-card,.tm-sec,.tk-strip,.tk-cost,.auth-card{
   -webkit-backdrop-filter:none;backdrop-filter:none;
   border-color:var(--gl-edge);box-shadow:var(--shadow);
 }
@@ -1643,11 +1640,6 @@
 .btn.danger{background:var(--surface);border:1px solid rgba(162,59,47,.4);box-shadow:var(--gl-hi)}
 .btn.danger::before{display:none}
 
-/* --- inputs: recessed glass --- */
-input[type=text],input[type=email],input[type=password],textarea,select{
-  border:1px solid var(--gl-edge);box-shadow:inset 0 2px 5px rgba(11,61,46,.08),0 1px 0 rgba(255,255,255,.7)}
-input[type=text]:focus,input[type=email]:focus,input[type=password]:focus,textarea:focus,select:focus{
-  border-color:var(--accent);box-shadow:inset 0 2px 5px rgba(11,61,46,.06),0 0 0 4px var(--ring)}
 
 /* --- options, segmented, chips, steppers --- */
 label.opt,.opt,.hv-opt,.tf-opt,.tp-t,.tp-c,.stepper button,.badge,.eyebrow,.tk-chip{
@@ -1662,8 +1654,8 @@ label.opt:has(input:checked){background:linear-gradient(150deg,rgba(20,104,74,.2
   -webkit-backdrop-filter:blur(12px) saturate(1.4);backdrop-filter:blur(12px) saturate(1.4);box-shadow:var(--gl-hi),0 24px 60px -24px rgba(11,61,46,.5)}
 
 /* --- tutor / chat --- */
-.tt-ctx,.tt-sb,.tt-side,.tt-box,.tt-att,.chat,.tp-s,.tp-b,.tp-bar{border-color:var(--gl-edge)}
-.tt-box,.tt-side,.tt-sb{box-shadow:var(--shadow)}
+.tt-sb,.tt-side,.tp-s,.tp-b,.tp-bar{border-color:var(--gl-edge)}
+.tt-side,.tt-sb{box-shadow:var(--shadow)}
 
 /* --- LITE mode: weak phones => drop every backdrop-filter, keep the fake-glass look --- */
 html.gl-lite *,html.gl-lite *::before,html.gl-lite *::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
@@ -1684,7 +1676,7 @@ html.gl-lite[data-theme="dark"] .top{background:rgba(5,33,26,.94)!important}
   --surface:linear-gradient(145deg,rgba(255,255,255,.58) 0%,rgba(222,238,229,.30) 50%,rgba(255,255,255,.42) 100%);
   --shadow:var(--gl-rim),var(--gl-drop);
 }
-.card,.hv-card,.step,.stat,.hs-card,.tm-sec,.tk-strip,.tk-cost,.sp-form,.auth-card,.tt-box,.tt-side{
+.card,.hv-card,.step,.stat,.hs-card,.tm-sec,.tk-strip,.tk-cost,.auth-card,.tt-side{
   -webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);
   border:1px solid rgba(255,255,255,.9);box-shadow:var(--shadow)}
 /* specular highlight (corner glare) */
@@ -1694,7 +1686,7 @@ label.opt,.opt,.hv-opt,.tf-opt,.tp-t,.tp-c,.stepper button,.badge,.eyebrow,.tk-c
   background:linear-gradient(160deg,rgba(255,255,255,.72),rgba(255,255,255,.30))!important;
   border:1px solid rgba(255,255,255,.95)!important;
   box-shadow:inset 0 1.5px 0 #fff, inset 0 0 14px rgba(255,255,255,.45), 0 8px 16px -12px rgba(11,61,46,.45)}
-input[type=text],input[type=email],input[type=password],textarea,select,.seg{
+.seg{
   background:linear-gradient(180deg,rgba(11,61,46,.06),rgba(255,255,255,.34));
   border:1px solid rgba(255,255,255,.9);box-shadow:inset 0 2px 6px rgba(11,61,46,.12),0 1px 0 rgba(255,255,255,.9)}
 .seg button[aria-pressed="true"],.btn{box-shadow:0 14px 26px -14px rgba(15,81,50,.8),inset 0 1.5px 0 rgba(255,255,255,.7),inset 0 0 12px rgba(255,255,255,.25),inset 0 -1px 0 rgba(0,0,0,.15)}
@@ -1787,7 +1779,7 @@ html.gl-lite .dr-ov{background:rgba(7,42,32,.45)}
   --cg-well:inset 0 2px 4px rgba(0,0,0,.35), inset 0 -1px 0 rgba(255,255,255,.12), inset 0 0 0 1px rgba(255,255,255,.08);}}
 
 /* slabs: clear glass needs NO blur => cheapest possible on weak phones */
-.card,.hv-card,.step,.stat,.hs-card,.tm-sec,.tk-strip,.tk-cost,.sp-form,.auth-card,.tt-box,.tt-side{
+.card,.hv-card,.step,.stat,.hs-card,.tm-sec,.tk-strip,.tk-cost,.auth-card,.tt-side{
   background:var(--cg-fill)!important;border:0!important;
   -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
   box-shadow:var(--cg-rim),var(--cg-drop)!important}
@@ -1805,13 +1797,12 @@ label.opt,.opt,.hv-opt,.tf-opt,.tp-t,.tp-c,.stepper button,.badge,.eyebrow,.tk-c
 .dr-item:hover{background:linear-gradient(125deg,rgba(255,255,255,.45),rgba(255,255,255,.15))!important}
 
 /* wells (inputs, segmented track): glass engraved INTO the slab */
-input[type=text],input[type=email],input[type=password],textarea,select,.seg{
+.seg{
   background:linear-gradient(180deg,rgba(11,61,46,.035),rgba(255,255,255,.12))!important;border:0!important;box-shadow:var(--cg-well)!important}
-input[type=text]:focus,input[type=email]:focus,input[type=password]:focus,textarea:focus,select:focus{box-shadow:var(--cg-well),0 0 0 3px var(--ring)!important}
 
 /* primary buttons: tinted green glass slab with the same crisp edges */
 .btn:not(.ghost):not(.danger),.seg button[aria-pressed="true"]{border:0!important;
-  box-shadow:inset 0 1.5px 0 rgba(255,255,255,.6),inset 0 -1.5px 0 rgba(255,255,255,.28),inset 0 0 0 1px rgba(255,255,255,.18),0 0 0 1px rgba(11,61,46,.35),0 2px 2px rgba(11,61,46,.15),0 10px 20px -10px rgba(11,61,46,.6)}
+  box-shadow:inset 0 1.5px 0 rgba(255,255,255,.6),inset 0 -1.5px 0 rgba(255,255,255,.28),inset 0 0 0 1px rgba(255,255,255,.18),0 0 0 1px rgba(11,61,46,.35),0 2px 2px rgba(11,61,46,.15),0 10px 20px -10px rgba(11,61,46,.6)!important}
 .btn::before{inset:0 0 55% 0;background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,0))}
 
 /* sheets that float over content: clear tint + light blur (only header & open drawer/modal) */
@@ -1838,6 +1829,15 @@ html.gl-lite .top{background:rgba(250,247,240,.94)!important}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--surface-solid:linear-gradient(125deg,rgba(255,255,255,.10),rgba(255,255,255,.03))}
  :root:not([data-theme="light"]) .tp-bar{background:linear-gradient(125deg,rgba(14,62,47,.55),rgba(5,33,26,.35))!important}}
 html.gl-lite .tp-bar{background:rgba(250,248,242,.95)!important}
+
+/* typing fields keep the ORIGINAL look (no glass): restore the original line colours on them */
+input,textarea,select{--line:rgba(15,81,50,.16);--line-2:rgba(15,81,50,.34)}
+:root[data-theme="dark"] :is(input,textarea,select){--line:rgba(245,240,228,.14);--line-2:rgba(245,240,228,.32)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) :is(input,textarea,select){--line:rgba(245,240,228,.14);--line-2:rgba(245,240,228,.32)}}
+/* composers around typing fields: original solid surfaces */
+.chat-in,.lab-in,.sp-form,.tt-box,input,textarea,select{--surface-solid:#FFFDF7;--surface:rgba(255,253,247,.74)}
+:root[data-theme="dark"] :is(.chat-in,.lab-in,.sp-form,.tt-box,input,textarea,select){--surface-solid:#0B3427;--surface:rgba(14,62,47,.56)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) :is(.chat-in,.lab-in,.sp-form,.tt-box,input,textarea,select){--surface-solid:#0B3427;--surface:rgba(14,62,47,.56)}}
 </style>
 </head>
 <body>
