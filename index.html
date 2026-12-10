@@ -1873,6 +1873,25 @@ input,textarea,select{--line:rgba(15,81,50,.16);--line-2:rgba(15,81,50,.34)}
 .xm-sh{--surface-solid:#FFFDF7;--surface:#FFFDF7}
 :root[data-theme="dark"] .xm-sh{--surface-solid:#0B3427;--surface:#0B3427}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .xm-sh{--surface-solid:#0B3427;--surface:#0B3427}}
+/* selected / result states on glass controls: keep their meaning (colour + outline), text stays dark */
+:root{--st-sheen:rgba(255,255,255,.45);--st-hi:inset 0 1.5px 0 rgba(255,255,255,.9),inset 0 -1.5px 0 rgba(255,255,255,.55)}
+:root[data-theme="dark"]{--st-sheen:rgba(255,255,255,.06);--st-hi:inset 0 1.5px 0 rgba(255,255,255,.25),inset 0 -1.5px 0 rgba(255,255,255,.10)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--st-sheen:rgba(255,255,255,.06);--st-hi:inset 0 1.5px 0 rgba(255,255,255,.25),inset 0 -1.5px 0 rgba(255,255,255,.10)}}
+.tp-t.on,.tp-c.on,.tp-c.more.on{color:var(--text)!important;
+  background:linear-gradient(125deg,var(--st-sheen),transparent 70%),var(--chip)!important;
+  box-shadow:var(--st-hi),inset 0 0 0 1.5px var(--accent),0 0 0 3px var(--ring),0 6px 14px -8px rgba(11,61,46,.35)!important}
+.tp-c.on svg{color:var(--accent)}
+.hv-opt.sel{color:var(--accent-2)!important;background:linear-gradient(125deg,var(--st-sheen),transparent 70%),var(--chip)!important;
+  box-shadow:var(--st-hi),inset 0 0 0 1.5px var(--accent),0 4px 10px -6px rgba(11,61,46,.3)!important}
+.tk-chip[aria-current="page"]{background:linear-gradient(125deg,var(--st-sheen),transparent 70%),var(--chip)!important;
+  box-shadow:var(--st-hi),inset 0 0 0 1px var(--line-2),0 4px 10px -6px rgba(11,61,46,.3)!important}
+.opt.right,.tf-true:has(input:checked),.badge.okb{color:var(--ok)!important;background:linear-gradient(125deg,var(--st-sheen),transparent 70%),var(--ok-bg)!important;
+  box-shadow:var(--st-hi),inset 0 0 0 1.5px var(--ok),0 6px 14px -8px var(--ok)!important}
+.opt.wrong,.tf-false:has(input:checked),.badge.badb{color:var(--bad)!important;background:linear-gradient(125deg,var(--st-sheen),transparent 70%),var(--bad-bg)!important;
+  box-shadow:var(--st-hi),inset 0 0 0 1.5px var(--bad),0 6px 14px -8px var(--bad)!important}
+.opt.right{box-shadow:var(--st-hi),inset 0 0 0 1.5px var(--ok),inset -5px 0 0 var(--ok),0 6px 14px -8px var(--ok)!important}
+.opt.wrong{box-shadow:var(--st-hi),inset 0 0 0 1.5px var(--bad),inset -5px 0 0 var(--bad),0 6px 14px -8px var(--bad)!important}
+.stepper button:hover,.tf-opt:hover,.hv-opt:hover{box-shadow:var(--cg-rim),inset 0 0 0 1px var(--line-2),var(--cg-drop-s)!important}
 </style>
 </head>
 <body>
