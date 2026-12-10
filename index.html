@@ -1505,7 +1505,7 @@
   .hs-faq details{border-radius:18px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);overflow:hidden}
   .hs-faq summary{list-style:none;cursor:pointer;padding:14px 18px;font-weight:800;line-height:1.8;display:flex;justify-content:space-between;align-items:center;gap:12px}
   .hs-faq summary::-webkit-details-marker{display:none}
-  .hs-faq summary::after{content:"+";flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:10px;background:var(--chip);color:var(--accent);font-size:1.25rem;font-weight:500;transition:transform .3s ease}
+  .hs-faq summary::after{content:"";flex:none;width:28px;height:28px;border-radius:10px;background:linear-gradient(var(--accent),var(--accent)) center/12px 2px no-repeat,linear-gradient(var(--accent),var(--accent)) center/2px 12px no-repeat,var(--chip);transition:transform .3s ease}
   .hs-faq details[open] summary::after{transform:rotate(45deg)}
   .hs-faq details p{margin:0;padding:0 18px 16px;line-height:2}
   @media (max-width:639px){.home-seo{padding:4px 14px 32px}.hs-grid{grid-template-columns:1fr}}
