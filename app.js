@@ -195,13 +195,15 @@
     /* آزمون‌های قدیمی: \f و \t و \b داخل فرمول به‌اشتباه کاراکتر کنترلی شده‌اند */
     t = t.replace(/\$[^$\n]*\$/g, (seg) => seg.replace(/\f/g, "\\f").replace(/\t/g, "\\t").replace(/\x08/g, "\\b").replace(/\r/g, "\\r"));
     const clean = (a) => a.replace(/\\[()[\]]/g, "").trim();
+    /* مدل‌ها گاهی عدد را با رقم فارسی/عربی داخل $...$ می‌نویسند ($۳$)؛ KaTeX رقم فارسی نمی‌شناسد، پس قبل از تشخیص به رقم لاتین برگردانده می‌شود */
+    const lat = (a) => a.replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0)).replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/\u066B/g, ".").replace(/\u066C/g, ",");
     /* داخل $...$ وقتی فرمول حساب می‌شود که حرف فارسی/عربی نداشته باشد و نشانه‌ی ریاضی (عملگر، پرانتز، توان…) یا فقط یک متغیر/عدد باشد */
     const isMath = (a) =>
       !/[\u0600-\u06FF]/.test(a) && a.trim() !== "" &&
       (/[\\^_{}=+\-*/<>()×÷]/.test(a) || /^\s*([A-Za-z]|-?\d+([.,]\d+)?)\s*$/.test(a));
     return t
-      .replace(/\$\$([\s\S]+?)\$\$/g, (m, a) => (isMath(a) ? "\\[" + clean(a) + "\\]" : m))
-      .replace(/\$([^$\n]+?)\$/g, (m, a) => (isMath(a) ? "\\(" + clean(a) + "\\)" : m));
+      .replace(/\$\$([\s\S]+?)\$\$/g, (m, a) => { const l = lat(a); return isMath(l) ? "\\[" + clean(l) + "\\]" : m; })
+      .replace(/\$([^$\n]+?)\$/g, (m, a) => { const l = lat(a); return isMath(l) ? "\\(" + clean(l) + "\\)" : m; });
   }
   function renderMath(root) {
     if (!root || !/[$\\]/.test(root.textContent || "")) return;
