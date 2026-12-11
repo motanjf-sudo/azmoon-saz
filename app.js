@@ -374,9 +374,15 @@
     .replace(/[\u200c\u200d\u064B-\u065F\u0640]/g, "")
     .replace(/[۰-۹]/g, (d) => "۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d))
     .replace(/\s+/g, " ").trim();
+  /* آزمون‌های عمومی: فقط ادمین می‌تواند تیک بزند (سرور هم بررسی می‌کند)؛ pubIds مجموعه‌ی شناسه‌ی آزمون‌های عمومی است */
+  let pubIds = null, pubHook = null;
+  function pubLoad() {
+    return rpc("public_quiz_ids", {}).then((r) => { pubIds = new Set(Array.isArray(r) ? r : []); }).catch(() => { /* تیک‌ها نمایش داده نمی‌شوند */ });
+  }
   const mineRow = (m) =>
     '<div class="mine-row"><span class="mine-t">' + esc(m.title) +
     (m.participants != null ? '<small class="mine-n">' + faNum(m.participants) + " شرکت‌کننده</small>" : "") + "</span>" +
+    (adminOk && pubIds ? '<label class="mine-pub' + (pubIds.has(m.id) ? " on" : "") + '" title="نمایش در بخش آزمون‌های عمومی"><input type="checkbox" data-pub="' + esc(m.id) + '"' + (pubIds.has(m.id) ? " checked" : "") + "><span>عمومی</span></label>" : "") +
     '<a class="btn small ghost" href="/q/' + encodeURIComponent(m.id) + '">باز کردن</a>' +
     '<a class="btn small" href="/m/' + encodeURIComponent(m.id) + '">نتایج</a>' +
     '<button class="mine-del" type="button" data-id="' + esc(m.id) + '" aria-label="پاک کردن آزمون «' + esc(m.title) + '»" title="پاک کردن آزمون">' + CROSS + "</button></div>";
@@ -427,7 +433,9 @@
       const list = document.getElementById("mineList"), inp = document.getElementById("mineQ"), clr = document.getElementById("mineClr");
       const none = document.getElementById("mineNone"), cnt = document.getElementById("mineCnt");
       list.addEventListener("scroll", () => mineMore(list), { passive: true });
-      const apply = (keepScroll) => {
+      let apply = null;
+      pubHook = () => { if (apply && list.isConnected) apply(true); };
+      apply = (keepScroll) => {
         const all = rowsOf();
         const words = inp ? nrm(inp.value).split(" ").filter(Boolean) : [];
         const vis = words.length ? all.filter((r) => words.every((w) => r.n.indexOf(w) >= 0)) : all;
@@ -448,6 +456,23 @@
       /* پاک کردن آزمون: اول تأیید می‌گیرد، بعد از سرور و از فهرست پاکش می‌کند */
       const errBox = document.getElementById("mineErr");
       const deleting = new Set();
+      list.addEventListener("change", async (e) => {
+        const cb = e.target && e.target.closest ? e.target.closest("input[data-pub]") : null;
+        if (!cb || !list.contains(cb) || !pubIds) return;
+        const id = cb.getAttribute("data-pub"), want = cb.checked, lab = cb.closest(".mine-pub");
+        cb.disabled = true; errBox.hidden = true;
+        try {
+          const r = await rpc("quiz_set_public", { p_token: (auth.get() || {}).token || "", p_id: id, p_public: want });
+          if (!r || !r.ok) throw new Error(r && r.error === "group_quiz" ? "آزمون گروهی را نمی‌شود عمومی کرد." : r && r.error === "not_found" ? "این آزمون پیدا نشد." : "تغییر انجام نشد. دوباره تلاش کنید.");
+          if (want) pubIds.add(id); else pubIds.delete(id);
+          if (lab) lab.classList.toggle("on", want);
+        } catch (er) {
+          cb.checked = !want;
+          errBox.textContent = /forbidden/.test(er.message) ? "فقط مدیر سایت می‌تواند آزمون را عمومی کند." : (er.message || "تغییر انجام نشد.");
+          errBox.hidden = false;
+        }
+        cb.disabled = false;
+      });
       list.addEventListener("click", async (e) => {
         const btn = e.target.closest && e.target.closest(".mine-del");
         if (!btn || !list.contains(btn)) return;
@@ -491,7 +516,8 @@
 
     const my = routeToken;
     app.innerHTML = '<div class="card"><p class="muted">در حال بارگذاری آزمون‌های شما…</p></div>';
-    loadAccountQuizzes(sess).then((res) => {
+    loadAccountQuizzes(sess).then(async (res) => {
+      if (adminOk) await pubLoad();
       /* اگر در این فاصله صفحه عوض شد یا کاربر خارج/وارد حساب دیگری شد، فهرست قبلی نشان داده نشود */
       if (my !== routeToken || (auth.get() || {}).token !== sess.token) return;
       const left = store.localQuizzes().filter((m) => !res.items.some((x) => x.id === m.id));
@@ -4665,6 +4691,7 @@
     home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5a1 1 0 0 0 1 1H10v-5.5h4v5.5h3.5a1 1 0 0 0 1-1V10"/></svg>',
     plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',
     users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.2 19.5c.5-3.1 2.8-5 5.8-5s5.3 1.9 5.8 5"/><path d="M16 5.6a3.2 3.2 0 0 1 0 5.8M17.6 14.8c1.9.5 3.2 2.2 3.5 4.7"/></svg>',
+    globe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.5 12h17M12 3c2.6 2.6 3.9 5.6 3.9 9s-1.3 6.4-3.9 9c-2.6-2.6-3.9-5.6-3.9-9S9.4 5.6 12 3z"/></svg>',
     wallet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3"/><path d="M4 7.5V17a2 2 0 0 0 2 2h12.5a1.5 1.5 0 0 0 1.5-1.5v-8A1.5 1.5 0 0 0 18.5 8H6.5A2.5 2.5 0 0 1 4 7.5z"/><circle cx="16" cy="13.5" r="1.1" fill="currentColor" stroke="none"/></svg>',
     shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.4 3 8 7.5 9.5 4.5-1.5 7.5-5.1 7.5-9.5V6z"/><path d="m9 12 2.2 2.2L15.5 10"/></svg>',
     user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c.7-3.6 3.6-5.6 7.5-5.6s6.8 2 7.5 5.6"/></svg>',
@@ -4693,7 +4720,7 @@
       html += '<div class="dr-who"><strong>پازمونک</strong><small>آزمون‌ساز آنلاین</small></div>';
     }
     html += '<button class="dr-x" type="button" id="drX" aria-label="بستن منو">' + CROSS + "</button></div><nav class=\"dr-nav\" aria-label=\"منوی اصلی\">";
-    html += item("/", MENU_IC.home, "خانه") + item("/create", MENU_IC.plus, "ساخت آزمون") + (TUTOR_ON ? item("/tutor", TT_CAP, "معلم هوشمند") : "");
+    html += item("/", MENU_IC.home, "خانه") + item("/create", MENU_IC.plus, "ساخت آزمون") + item("/public", MENU_IC.globe, "آزمون‌های عمومی") + (TUTOR_ON ? item("/tutor", TT_CAP, "معلم هوشمند") : "");
     if (s) {
       if (visible("grpBtn")) html += item("/groups", MENU_IC.users, "گروه‌ها", gcount ? '<b class="dr-badge">' + esc(gcount) + "</b>" : "");
       html += item("/tokens", COIN, "پولک‌های من", '<b class="dr-bal">' + tkTxt() + "</b>") + item("/wallet", MENU_IC.wallet, "بخش مالی");
@@ -4819,6 +4846,45 @@
     ["قانون حاکم", "این قوانین تابع قوانین جمهوری اسلامی ایران است. در صورت اختلاف، ابتدا از راه پشتیبانی گفتگو می‌کنیم و در صورت نرسیدن به نتیجه، مراجع قانونی صالح بررسی می‌کنند."],
     ["تماس با ما", 'برای پرسش، مشکل پرداخت یا گزارش سوءاستفاده، از <a href="/support">بخش پشتیبانی</a> داخل سایت پیام بدهید یا با شماره‌ی <a class="tm-tel" href="tel:+982126378190">۰۲۱-۲۶۳۷۸۱۹۰</a> تماس بگیرید.'],
   ];
+  /* ---------- آزمون‌های عمومی: فهرست آزمون‌هایی که مدیر عمومی کرده؛ دیدن فهرست بدون ورود ممکن است، شرکت در آزمون با ورود ---------- */
+  function viewPublic(token) {
+    setTitle("آزمون‌های عمومی");
+    const ok = () => token === routeToken;
+    const PER = 30;
+    let off = 0, total = 0, busy = false;
+    app.innerHTML =
+      '<div class="page-head"><h1>آزمون‌های عمومی</h1></div>' +
+      '<p class="muted">آزمون‌های آماده‌ای که پازمونک برای همه گذاشته است. روی هر آزمون بزنید، وارد شوید و آن را بدهید.</p>' +
+      '<div class="card" id="pubCard"><p class="muted" id="pubSt" role="status">در حال بارگذاری…</p><div class="mine-list" id="pubList" hidden></div>' +
+      '<div class="actions" id="pubMoreW" hidden><button class="btn ghost" type="button" id="pubMore">نمایش بیشتر</button></div></div>';
+    const st = document.getElementById("pubSt"), list = document.getElementById("pubList"), more = document.getElementById("pubMore"), moreW = document.getElementById("pubMoreW");
+    const row = (m) => '<div class="mine-row"><span class="mine-t">' + esc(m.title) +
+      '<small class="mine-n">' + faNum(m.count || 0) + " سؤال</small></span>" +
+      '<a class="btn small" href="/q/' + encodeURIComponent(m.id) + '">شروع آزمون</a></div>';
+    const load = async () => {
+      if (busy) return;
+      busy = true; more.disabled = true;
+      try {
+        const r = await rpc("public_quizzes_list", { p_limit: PER, p_offset: off });
+        if (!ok()) return;
+        if (!r || !r.ok || !Array.isArray(r.items)) throw new Error("x");
+        total = r.total || 0;
+        list.insertAdjacentHTML("beforeend", r.items.map(row).join(""));
+        off += r.items.length;
+        list.hidden = !off;
+        st.hidden = off > 0;
+        if (!off) { st.textContent = "هنوز آزمون عمومی‌ای گذاشته نشده است. به‌زودی اینجا پر می‌شود."; }
+        moreW.hidden = !(off < total && r.items.length > 0);
+      } catch (e) {
+        if (!ok()) return;
+        if (!off) { st.hidden = false; st.innerHTML = 'فهرست بارگذاری نشد. اتصال اینترنت را بررسی کنید و <button class="btn ghost small" type="button" id="pubRe">دوباره تلاش کنید</button>'; const b = document.getElementById("pubRe"); if (b) b.addEventListener("click", () => { st.textContent = "در حال بارگذاری…"; busy = false; load(); }); }
+      } finally { busy = false; more.disabled = false; }
+    };
+    more.addEventListener("click", load);
+    load();
+    return null;
+  }
+
   function viewTerms() {
     setTitle("قوانین و مقررات");
     let h = '<div class="tm-logo"><a href="/" aria-label="پازمونک، صفحه‌ی اصلی"><img src="/logo/mark.png" width="45" height="32" alt=""><span>پازمونک</span></a></div>' +
@@ -6187,6 +6253,7 @@
       b.hidden = !adminOk;
       document.documentElement.classList.toggle("has-adm", adminOk);
       labSync(adminOk);
+      if (adminOk) pubLoad().then(() => { if (pubHook) pubHook(); });
     }).catch(() => { if (adminTok === t) adminTok = ""; });
   }
 
@@ -11993,6 +12060,8 @@
       cleanup = auth.get() ? viewWallet(token) : viewGate("wallet", token);
     } else if (parts[0] === "terms") {
       cleanup = viewTerms();
+    } else if (parts[0] === "public") {
+      cleanup = viewPublic(token);
     } else if (parts[0] === "support") {
       cleanup = !auth.get() ? viewGate("support", token) : isSupAgent() ? viewAdminSupport(token, true) : viewSupport(token);
     } else if (parts[0] === "admin") {
