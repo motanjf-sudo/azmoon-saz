@@ -396,6 +396,11 @@
   .empty > svg{width:54px;height:54px;color:var(--accent);margin-bottom:6px}
   .mine-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
   .mine-row:last-child{border-bottom:0}
+  /* آزمون‌های عمومی: تیک مدیر کنار آزمون در «آزمون‌های شما» */
+  .mine-pub{display:inline-flex;align-items:center;gap:6px;flex:none;cursor:pointer;font-size:.82rem;font-weight:600;padding:.3rem .65rem;border:1px solid var(--line);border-radius:999px;color:var(--muted);user-select:none}
+  .mine-pub input{margin:0;width:16px;height:16px;accent-color:var(--accent);cursor:pointer}
+  .mine-pub.on{border-color:var(--accent);color:var(--text)}
+  @media (max-width:560px){.mine-row:has(.mine-pub){flex-wrap:wrap}.mine-row:has(.mine-pub) .mine-t{flex:1 1 100%}}
   .mine-t{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .mine-n{display:block;font-size:.8rem;color:var(--muted);font-weight:500;margin-top:2px}
   .mine-list{position:relative;overflow-y:auto;overflow-x:hidden;padding:0 6px;margin:0 -6px;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent;-webkit-overflow-scrolling:touch}
