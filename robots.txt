@@ -1,17 +1,10 @@
 User-agent: *
 Allow: /
-# صفحه‌های خصوصی و وابسته به حساب کاربری؛ محتوای عمومی ندارند
-Disallow: /q/
-Disallow: /m/
-Disallow: /edit/
-Disallow: /g/
-Disallow: /groups
-Disallow: /tokens
-Disallow: /wallet
-Disallow: /account
+# صفحه‌های حساب کاربری و مدیریت؛ لینکشان جایی پخش نمی‌شود
 Disallow: /admin
-Disallow: /signup
-Disallow: /tutor
-Disallow: /create
+Disallow: /wallet
+Disallow: /tokens
+Disallow: /account
+# بقیه‌ی صفحه‌های برنامه (/q/، /create و ...) باز هستند تا گوگل هدر X-Robots-Tag: noindex را ببیند و آن‌ها را ایندکس نکند
 
 Sitemap: https://pazmoonak.com/sitemap.xml
