@@ -1,0 +1,300 @@
+#!/bin/bash
+# Pazmoonak: make public quizzes ("آزمون‌های عمومی") visible to Google.
+#   - installs /opt/pazmoonak/bank-gen.js, which writes a static page per public quiz to /bank/<id>,
+#     a list page /bank and /sitemap-bank.xml (questions and options only, NEVER the answers)
+#   - runs it now, and every 10 minutes from cron (so ticking/unticking «عمومی» shows up by itself)
+# Run as root:  bash bank-install.sh        Safe to run more than once. It changes nothing in the database or nginx.
+set -u
+WEB="${PZ_WEB:-/var/www/pazmoonak}"
+DB="${PZ_DB:-pazmoonak}"
+HOST="${PZ_HOST:-pazmoonak.com}"
+GEN="${PZ_BANK_GEN:-/opt/pazmoonak/bank-gen.js}"
+CRON="${PZ_BANK_CRON:-/etc/cron.d/pz-bank}"
+LOG="${PZ_BANK_LOG:-/var/log/pz-bank.log}"
+if [ -z "${PZ_PSQLCMD:-}" ]; then PZ_PSQLCMD="su postgres -c \"psql -q -v ON_ERROR_STOP=1 -At -d $DB\""; fi
+Q() { eval "$PZ_PSQLCMD"; }
+[ -n "${PZ_TEST:-}" ] || [ "$(id -u)" = "0" ] || { echo "ERR: run as root"; exit 1; }
+
+echo "[1/4] checking"
+NODE=$(command -v node || true); [ -n "$NODE" ] || { echo "ERR: node is not installed"; exit 1; }
+echo "select 1" | Q >/dev/null 2>&1 || { echo "ERR: cannot reach database $DB"; exit 1; }
+[ "$(echo "select count(*) from information_schema.columns where table_schema='public' and table_name='quizzes' and column_name in ('is_public','public_at','group_id','questions','title')" | Q)" = "5" ] \
+  || { echo "ERR: quizzes table has no is_public column. Run public-quizzes-install.sh first. Nothing was changed."; exit 1; }
+[ -s "$WEB/azmoon-online/index.html" ] || [ -s "$WEB/azmoon-testi/index.html" ] || { echo "ERR: guide pages not found in $WEB (run pz-front first)"; exit 1; }
+echo "OK (public quizzes now: $(echo "select count(*) from quizzes where is_public and group_id is null" | Q))"
+
+echo "[2/4] installing the page generator"
+mkdir -p "$(dirname "$GEN")"
+TMPG="${GEN%.js}.new.js"
+cat > "$TMPG" <<'PZBANK_END'
+#!/usr/bin/env node
+/* Pazmoonak: static pages for public quizzes, so Google can index them.
+ *   /bank/<id>        one page per public quiz: title, questions and options (NEVER the answers), "start" button -> /q/<id>
+ *   /bank             list of all public quizzes
+ *   /sitemap-bank.xml sitemap of the above (quizzes with fewer than MIN_Q questions get noindex and are left out)
+ * Header and footer are copied from a guide page of the live site, so they stay the same as the rest of the site.
+ * Run by cron (see bank-install.sh). Env: PZ_WEB, PZ_DB, PZ_PSQLCMD (tests), PZ_HOST.
+ */
+"use strict";
+const fs = require("fs"), path = require("path"), { execSync } = require("child_process");
+const WEB = process.env.PZ_WEB || "/var/www/pazmoonak";
+const DB = process.env.PZ_DB || "pazmoonak";
+const HOST = process.env.PZ_HOST || "pazmoonak.com";
+const SITE = "https://" + HOST;
+const MIN_Q = 5;
+const PSQL = process.env.PZ_PSQLCMD || `su postgres -c "psql -q -v ON_ERROR_STOP=1 -At -d ${DB}"`;
+const BANK = path.join(WEB, "bank");
+const ID_RE = /^[A-Za-z0-9_-]{4,64}$/;
+
+/* ---------- 1. data: only id, title, description, question text and options (no correct answers) ---------- */
+const SQL = `select coalesce(jsonb_agg(jsonb_build_object(
+    'id', q.id, 'title', q.title, 'description', coalesce(to_jsonb(q)->>'description', ''),
+    'at', to_char(coalesce(q.public_at, q.created_at), 'YYYY-MM-DD'),
+    'questions', (select coalesce(jsonb_agg(jsonb_build_object('type', coalesce(e->>'type', 'mcq'), 'text', e->'text', 'options', e->'options')), '[]'::jsonb)
+                  from jsonb_array_elements(case when jsonb_typeof(q.questions) = 'array' then q.questions else '[]'::jsonb end) e)
+  ) order by q.public_at desc nulls last, q.created_at desc), '[]'::jsonb)
+  from quizzes q where q.is_public and q.group_id is null;`;
+let quizzes;
+try {
+  const out = execSync(PSQL, { input: SQL, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 }).trim();
+  quizzes = JSON.parse(out || "[]");
+} catch (e) {
+  console.error("ERR: could not read public quizzes from the database: " + (e.message || e));
+  process.exit(1);
+}
+quizzes = quizzes.filter((q) => q && ID_RE.test(q.id || "") && Array.isArray(q.questions));
+
+/* ---------- 2. template from a guide page (head boilerplate, header, footer) ---------- */
+const guide = ["azmoon-online", "azmoon-testi", "azmoon-hoosh-masnoei"].map((s) => path.join(WEB, s, "index.html")).find((f) => fs.existsSync(f));
+if (!guide) { console.error("ERR: no guide page found in " + WEB + " (run pz-front first)"); process.exit(1); }
+const G = fs.readFileSync(guide, "utf8");
+const pick = (re, name) => { const m = G.match(re); if (!m) { console.error("ERR: " + name + " not found in " + guide); process.exit(1); } return m[0]; };
+const HEADER = pick(/<header class="top">[\s\S]*?<\/header>/, "header");
+const FOOTER = pick(/<footer class="foot">[\s\S]*?<\/footer>/, "footer").replace(/ aria-current="page"/g, "");
+const THEME = (G.match(/<script>try\{var t=localStorage[\s\S]*?<\/script>/) || [""])[0];
+
+/* ---------- helpers ---------- */
+const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const fa = (n) => String(n).replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[d]);
+const plain = (v) => (typeof v === "string" ? v : v == null ? "" : typeof v === "object" ? (v.text || v.value || JSON.stringify(v)) : String(v));
+/* same rules as the app (normalizeMath): $...$ becomes \( \) only when it is really math */
+function math(t) {
+  const lat = (a) => a.replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0)).replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/\u066B/g, ".").replace(/\u066C/g, ",");
+  const isMath = (a) => !/[\u0600-\u06FF]/.test(a) && a.trim() !== "" && (/[\\^_{}=+\-*/<>()×÷]/.test(a) || /^\s*([A-Za-z]|-?\d+([.,]\d+)?)\s*$/.test(a));
+  const clean = (a) => a.replace(/\\[()[\]]/g, "").trim();
+  return t.replace(/\$\$([\s\S]+?)\$\$/g, (m, a) => { const l = lat(a); return isMath(l) ? "\\[" + clean(l) + "\\]" : m; })
+          .replace(/\$([^$\n]+?)\$/g, (m, a) => { const l = lat(a); return isMath(l) ? "\\(" + clean(l) + "\\)" : m; });
+}
+const txt = (v) => esc(math(plain(v))).replace(/\n/g, "<br>");
+const strip = (v) => plain(v).replace(/\$+/g, "").replace(/\s+/g, " ").trim();
+const cut = (s, n) => (s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, "") + "…" : s);
+/* same as pz_norm in the database: one spelling for ي/ی، ك/ک، ة/ۀ/ه، أ/إ/آ/ا، اعراب و همزه (پایهٔ = پایه)، نیم‌فاصله، رقم فارسی/لاتین */
+const norm = (t) => String(t || "")
+  .replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/[ةۀ]/g, "ه").replace(/[أإآ]/g, "ا").replace(/ؤ/g, "و")
+  .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+  .replace(/‌/g, " ").replace(/[‍ـ‎‏]/g, "").toLowerCase()
+  .replace(/[ً-ٰٟ]/g, "").replace(/[\s_\-–—،,.:؛;!?؟()«»"']+/g, " ").trim();
+const GRADES = ["اول", "دوم", "سوم", "چهارم", "پنجم", "ششم", "هفتم", "هشتم", "نهم", "دهم", "یازدهم", "دوازدهم"];
+const gradeOf = (q) => {
+  const m = (" " + norm(q.title) + " ").match(/ پایه (?:ی )?(اول|دوم|سوم|چهارم|پنجم|ششم|هفتم|هشتم|نهم|دهم|یازدهم|دوازدهم) /);
+  return m ? String(GRADES.indexOf(m[1]) + 1) : "0";
+};
+const TYPE = { mcq: "چندگزینه‌ای", tf: "درست یا نادرست", essay: "تشریحی", blank: "جای خالی", fill: "جای خالی" };
+function head({ title, desc, url, robots, ld, extra }) {
+  return `<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>${esc(title)}</title>
+<meta name="description" content="${esc(desc)}">
+<meta name="robots" content="${robots}">
+<link rel="canonical" href="${url}">
+<meta name="theme-color" content="#FAF7F0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#05211A" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="fa_IR">
+<meta property="og:site_name" content="پازمونک">
+<meta property="og:url" content="${url}">
+<meta property="og:title" content="${esc(title)}">
+<meta property="og:description" content="${esc(desc)}">
+<meta property="og:image" content="${SITE}/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${esc(title)}">
+<meta name="twitter:description" content="${esc(desc)}">
+<meta name="twitter:image" content="${SITE}/og-image.png">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="preload" href="/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/lp.css">
+${THEME}
+<style>
+.qz-meta{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 18px;padding:0;list-style:none}
+.qz-meta li{padding:6px 14px;border-radius:99px;background:var(--chip);border:1px solid var(--line);font-size:.9rem;font-weight:700;color:var(--accent)}
+.qz-list{list-style:none;margin:0;padding:0;display:grid;gap:12px;counter-reset:qz}
+.qz-list>li{counter-increment:qz;padding:18px 20px}
+.qz-list>li>p{margin:0 0 10px;font-weight:700;line-height:2}
+.qz-list>li>p::before{content:counter(qz,persian) ". ";color:var(--accent)}
+.qz-opts{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.qz-opts li{padding:8px 14px;border-radius:12px;border:1px solid var(--line);line-height:1.9}
+.qz-kind{font-size:.82rem;color:var(--muted);font-weight:600}
+.qz-rows{display:grid;gap:10px}
+.qz-rows a{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:14px 18px;text-decoration:none;color:var(--text)}
+.qz-rows small{color:var(--muted);white-space:nowrap}
+.qz-q{width:100%;box-sizing:border-box;padding:12px 16px;border-radius:14px;border:1px solid var(--line);background:var(--card,#fff);color:var(--text);font:inherit;font-size:1rem;margin:0 0 12px}
+.qz-q:focus{outline:none;border-color:var(--accent)}
+.qz-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.qz-chip{padding:6px 14px;border-radius:99px;border:1px solid var(--line);background:var(--chip);color:var(--text);font:inherit;font-size:.9rem;font-weight:700;cursor:pointer}
+.qz-chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.qz-rows a[hidden]{display:none}
+.katex{direction:ltr;unicode-bidi:isolate;font-size:1.06em}
+.katex-display{overflow-x:auto;overflow-y:hidden;max-width:100%;padding:4px 0}
+</style>
+${ld ? `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c")}</script>` : ""}
+${extra || ""}
+</head>
+<body>
+<a class="skip" href="#main">پرش به محتوا</a>
+${HEADER}
+<main id="main">`;
+}
+const KATEX = `<script>(function(){if(!/\\\\[(\\[]/.test(document.body.textContent))return;var s=document.createElement('script');s.src='/katex-bundle.js';s.onload=function(){try{renderMathInElement(document.getElementById('main'),{delimiters:[{left:'\\\\[',right:'\\\\]',display:true},{left:'\\\\(',right:'\\\\)',display:false}],throwOnError:false})}catch(e){}};document.head.appendChild(s)})();</script>`;
+const LIST_JS = `<script>(function(){
+var q=document.getElementById('qzQ');if(!q)return;var rows=[].slice.call(document.querySelectorAll('#qzRows a')),none=document.getElementById('qzNone'),g='',chips=[].slice.call(document.querySelectorAll('.qz-chip'));
+function n(t){return String(t||'').replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[ةۀ]/g,'ه').replace(/[أإآ]/g,'ا').replace(/ؤ/g,'و').replace(/[\\u0660-\\u0669]/g,function(d){return String(d.charCodeAt(0)-1632)}).replace(/[\\u06F0-\\u06F9]/g,function(d){return String(d.charCodeAt(0)-1776)}).replace(/\\u200C/g,' ').replace(/[\\u200D\\u0640\\u200E\\u200F]/g,'').toLowerCase().replace(/[\\u064B-\\u065F\\u0670]/g,'').replace(/[\\s_\\-–—،,.:؛;!?؟()«»"']+/g,' ').trim()}
+function run(){var w=n(q.value).split(' ').filter(Boolean),k=0;rows.forEach(function(a){var d=a.getAttribute('data-n'),ok=(!g||a.getAttribute('data-g')===g)&&w.every(function(x){return d.indexOf(x)>=0});a.hidden=!ok;if(ok)k++});none.hidden=k>0}
+q.addEventListener('input',run);chips.forEach(function(c){c.addEventListener('click',function(){g=c.getAttribute('data-g');chips.forEach(function(o){o.classList.toggle('on',o===c)});run()})});
+if(location.hash.length>1){try{q.value=decodeURIComponent(location.hash.slice(1));run()}catch(e){}}
+})();</script>`;
+const foot = (scripts) => `</main>${FOOTER}
+${scripts || ""}
+</body>
+</html>
+`;
+function writeAtomic(file, data) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = file + ".new";
+  fs.writeFileSync(tmp, data, { mode: 0o644 });
+  fs.renameSync(tmp, file);
+}
+
+/* ---------- 3. one page per quiz ---------- */
+const BC = (items) => ({ "@type": "BreadcrumbList", itemListElement: items.map(([n, u], i) => ({ "@type": "ListItem", position: i + 1, name: n, item: u })) });
+const indexable = quizzes.filter((q) => q.questions.length >= MIN_Q);
+for (const q of quizzes) {
+  const n = q.questions.length, url = `${SITE}/bank/${q.id}`, ok = n >= MIN_Q;
+  const kinds = {};
+  q.questions.forEach((x) => { const k = TYPE[x.type] || "سؤال"; kinds[k] = (kinds[k] || 0) + 1; });
+  const title = `${cut(strip(q.title), 60)} | آزمون آنلاین | پازمونک`;
+  const firstQ = cut(strip((q.questions[0] || {}).text), 70);
+  const desc = cut(strip(q.description) || `آزمون آنلاین «${strip(q.title)}» با ${fa(n)} سؤال در پازمونک. سؤال‌ها را ببینید، آزمون را آنلاین بدهید و نمره‌تان را همان لحظه بگیرید.${firstQ ? " سؤال اول: " + firstQ : ""}`, 160);
+  const ld = { "@context": "https://schema.org", "@graph": [
+    { "@type": "WebPage", "@id": url + "#page", url, name: title, description: desc, inLanguage: "fa", isPartOf: { "@id": SITE + "/#site" }, dateModified: q.at, breadcrumb: { "@id": url + "#bc" } },
+    Object.assign({ "@id": url + "#bc" }, BC([["پازمونک", SITE + "/"], ["آزمون‌های عمومی", SITE + "/bank"], [cut(strip(q.title), 60), url]])),
+    { "@type": "Quiz", "@id": url + "#quiz", name: strip(q.title), url, inLanguage: "fa", educationalUse: "practice", publisher: { "@id": SITE + "/#org" }, dateModified: q.at },
+  ] };
+  const items = q.questions.map((x) => {
+    const opts = Array.isArray(x.options) && x.type !== "essay" ? x.options : [];
+    return `<li class="card"><p>${txt(x.text)}</p>${opts.length ? `<ul class="qz-opts">${opts.map((o) => `<li>${txt(o)}</li>`).join("")}</ul>` : `<span class="qz-kind">${esc(TYPE[x.type] || "")}</span>`}</li>`;
+  }).join("\n");
+  const others = indexable.filter((o) => o.id !== q.id).slice(0, 6);
+  const start = `<a class="btn btn-p" href="/q/${q.id}">شروع آزمون</a>`;
+  const html = head({ title, desc, url, robots: ok ? "index,follow,max-snippet:-1,max-image-preview:large" : "noindex,follow", ld, extra: "" }) + `
+<section class="s"><div class="wrap"><div class="prose">
+<ol class="crumbs" aria-label="مسیر"><li><a href="/">پازمونک</a></li><li><a href="/bank">آزمون‌های عمومی</a></li><li aria-current="page">${esc(cut(strip(q.title), 60))}</li></ol>
+<h1>${esc(strip(q.title))}</h1>
+${strip(q.description) ? `<p class="lead">${esc(strip(q.description))}</p>` : `<p class="lead">این آزمون را آنلاین بدهید؛ نمره و پاسخ‌های درست بعد از ثبت نشان داده می‌شود.</p>`}
+<ul class="qz-meta"><li>${fa(n)} سؤال</li>${Object.entries(kinds).map(([k, c]) => `<li>${fa(c)} ${esc(k)}</li>`).join("")}</ul>
+<div class="cta">${start}</div>
+<h2>سؤال‌های آزمون</h2>
+<p>پاسخ‌های درست اینجا نیامده‌اند؛ آزمون را بدهید تا نمره و پاسخ‌نامه را ببینید.</p>
+<ol class="qz-list">
+${items}
+</ol>
+<div class="cta" style="margin-top:18px">${start}</div>
+</div></div></section>
+${others.length ? `<section class="s"><div class="wrap"><h2>آزمون‌های عمومی دیگر</h2><div class="qz-rows">${others.map((o) => `<a class="card" href="/bank/${o.id}"><b>${esc(cut(strip(o.title), 70))}</b><small>${fa(o.questions.length)} سؤال</small></a>`).join("")}</div><p style="margin-top:12px"><a href="/bank">همه‌ی آزمون‌های عمومی</a></p></div></section>` : ""}
+` + foot(KATEX);
+  writeAtomic(path.join(BANK, q.id, "index.html"), html);
+}
+
+/* ---------- 4. list page ---------- */
+{
+  const url = `${SITE}/bank`;
+  const title = "آزمون‌های عمومی پازمونک | آزمون آنلاین رایگان";
+  const desc = `آزمون‌های آنلاین آماده در پازمونک${indexable.length ? ` (${fa(indexable.length)} آزمون)` : ""}: سؤال‌ها را ببینید، آزمون را آنلاین بدهید و نمره‌تان را همان لحظه بگیرید.`;
+  const ld = { "@context": "https://schema.org", "@graph": [
+    { "@type": "CollectionPage", "@id": url + "#page", url, name: title, description: desc, inLanguage: "fa", isPartOf: { "@id": SITE + "/#site" }, breadcrumb: { "@id": url + "#bc" } },
+    Object.assign({ "@id": url + "#bc" }, BC([["پازمونک", SITE + "/"], ["آزمون‌های عمومی", url]])),
+  ] };
+  const rows = quizzes.map((q) => `<a class="card" href="/bank/${q.id}" data-n="${esc(norm(q.title + " " + (q.description || "")))}" data-g="${gradeOf(q)}"><b>${esc(cut(strip(q.title), 80))}</b><small>${fa(q.questions.length)} سؤال</small></a>`).join("\n");
+  const present = new Set(quizzes.map(gradeOf));
+  const chips = [["", "همه"]].concat(GRADES.map((g, i) => [String(i + 1), g]).filter(([g]) => present.has(g))).concat(present.has("0") ? [["0", "عمومی"]] : [])
+    .map(([g, l]) => `<button type="button" class="qz-chip${g === "" ? " on" : ""}" data-g="${g}">${esc(l)}</button>`).join("");
+  const html = head({ title, desc, url, robots: "index,follow,max-snippet:-1,max-image-preview:large", ld }) + `
+<section class="s"><div class="wrap"><div class="prose">
+<ol class="crumbs" aria-label="مسیر"><li><a href="/">پازمونک</a></li><li aria-current="page">آزمون‌های عمومی</li></ol>
+<h1>آزمون‌های عمومی پازمونک</h1>
+<p class="lead">آزمون‌های آماده‌ای که پازمونک برای همه گذاشته است. روی هر آزمون بزنید، سؤال‌ها را ببینید و آزمون را آنلاین بدهید.</p>
+</div>
+${quizzes.length ? `<div style="max-width:820px">
+<input type="search" id="qzQ" class="qz-q" placeholder="جستجو در آزمون‌ها (مثلاً ریاضی پایه هفتم)" aria-label="جستجو در آزمون‌های عمومی" autocomplete="off" maxlength="100">
+${present.size > 1 ? `<div class="qz-chips" role="group" aria-label="پایه">${chips}</div>` : ""}
+<p class="qz-none" id="qzNone" hidden>آزمونی با این عبارت پیدا نشد. کلمه‌ی دیگری را امتحان کنید.</p>
+<div class="qz-rows" id="qzRows">${rows}</div></div>` : `<p>هنوز آزمون عمومی‌ای گذاشته نشده است. به‌زودی اینجا پر می‌شود.</p>`}
+<div class="cta" style="margin-top:20px"><a class="btn btn-p" href="/create">آزمون خودت را بساز</a></div>
+</div></section>
+` + foot(LIST_JS);
+  writeAtomic(path.join(BANK, "index.html"), html);
+}
+
+/* ---------- 5. sitemap and cleanup ---------- */
+{
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Tehran" });
+  const urls = [[`${SITE}/bank`, today]].concat(indexable.map((q) => [`${SITE}/bank/${q.id}`, q.at || today]));
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
+    urls.map(([u, d]) => `  <url>\n    <loc>${u}</loc>\n    <lastmod>${d}</lastmod>\n  </url>\n`).join("") + `</urlset>\n`;
+  writeAtomic(path.join(WEB, "sitemap-bank.xml"), xml);
+  /* quizzes that are no longer public: remove their folder (only folders whose name looks like a quiz id) */
+  const keep = new Set(quizzes.map((q) => q.id));
+  let removed = 0;
+  for (const d of fs.readdirSync(BANK)) {
+    const p = path.join(BANK, d);
+    if (!ID_RE.test(d) || keep.has(d) || !fs.statSync(p).isDirectory()) continue;
+    const f = path.join(p, "index.html");
+    if (fs.existsSync(f)) fs.unlinkSync(f);
+    try { fs.rmdirSync(p); } catch (e) { /* not empty: leave it */ }
+    removed++;
+  }
+  console.log(`bank: ${quizzes.length} public quiz page(s), ${indexable.length} in sitemap, ${removed} removed`);
+}
+PZBANK_END
+"$NODE" --check "$TMPG" || { echo "ERR: generator file is damaged"; rm -f "$TMPG"; exit 1; }
+mv -f "$TMPG" "$GEN"; chmod 755 "$GEN"
+echo "OK ($GEN)"
+
+echo "[3/4] building the pages now"
+PZ_WEB="$WEB" PZ_DB="$DB" PZ_HOST="$HOST" PZ_PSQLCMD="$PZ_PSQLCMD" "$NODE" "$GEN" || { echo "ERR: the generator failed (see above). Cron was not installed."; exit 1; }
+
+echo "[4/4] every 10 minutes (cron)"
+if [ -z "${PZ_TEST:-}" ] || [ -n "${PZ_BANK_CRON:-}" ]; then
+  printf '%s\n' "# Pazmoonak: rebuild public quiz pages (/bank) for Google — installed by bank-install.sh" \
+    "*/10 * * * * root PZ_WEB=$WEB PZ_DB=$DB PZ_HOST=$HOST $NODE $GEN > $LOG 2>&1" > "$CRON.new"
+  chmod 644 "$CRON.new"; mv -f "$CRON.new" "$CRON"
+  echo "OK ($CRON)"
+fi
+
+if [ -z "${PZ_TEST:-}" ]; then
+  echo "checking the live site:"
+  for u in /bank /sitemap-bank.xml; do
+    c=$(curl --noproxy '*' -sk -o /dev/null -m 10 -w "%{http_code}" --resolve "$HOST:443:127.0.0.1" "https://$HOST$u" 2>/dev/null || true)
+    echo "  https://$HOST$u -> ${c:-?}   (200 is right)"
+  done
+fi
+echo
+echo "Done ✅  Public quiz pages: https://$HOST/bank"
+echo "Undo:  rm -f $CRON $GEN; rm -rf $WEB/bank $WEB/sitemap-bank.xml"

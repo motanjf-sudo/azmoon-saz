@@ -4853,38 +4853,47 @@
     setTitle("آزمون‌های عمومی");
     const ok = () => token === routeToken;
     const PER = 30;
-    let off = 0, total = 0, busy = false;
+    let off = 0, total = 0, busy = false, q = "", seq = 0, tmr = 0;
     app.innerHTML =
       '<div class="page-head"><h1>آزمون‌های عمومی</h1></div>' +
       '<p class="muted">آزمون‌های آماده‌ای که پازمونک برای همه گذاشته است. روی هر آزمون بزنید، وارد شوید و آن را بدهید.</p>' +
-      '<div class="card" id="pubCard"><p class="muted" id="pubSt" role="status">در حال بارگذاری…</p><div class="mine-list" id="pubList" hidden></div>' +
+      '<div class="card" id="pubCard">' +
+      '<div style="display:flex;margin:0 0 12px"><input type="text" inputmode="search" id="pubQ" placeholder="جستجو در آزمون‌ها (مثلاً ریاضی پایه هفتم)" aria-label="جستجو در آزمون‌های عمومی" autocomplete="off" enterkeyhint="search" maxlength="100" style="width:100%"></div>' +
+      '<p class="muted" id="pubSt" role="status">در حال بارگذاری…</p><div class="mine-list" id="pubList" hidden></div>' +
       '<div class="actions" id="pubMoreW" hidden><button class="btn ghost" type="button" id="pubMore">نمایش بیشتر</button></div></div>';
-    const st = document.getElementById("pubSt"), list = document.getElementById("pubList"), more = document.getElementById("pubMore"), moreW = document.getElementById("pubMoreW");
+    const st = document.getElementById("pubSt"), list = document.getElementById("pubList"), more = document.getElementById("pubMore"), moreW = document.getElementById("pubMoreW"), inp = document.getElementById("pubQ");
     const row = (m) => '<div class="mine-row"><span class="mine-t">' + esc(m.title) +
       '<small class="mine-n">' + faNum(m.count || 0) + " سؤال</small></span>" +
       '<a class="btn small" href="/q/' + encodeURIComponent(m.id) + '">شروع آزمون</a></div>';
-    const load = async () => {
-      if (busy) return;
+    const load = async (reset) => {
+      if (busy && !reset) return;
+      const my = ++seq;
+      if (reset) { off = 0; list.innerHTML = ""; list.hidden = true; moreW.hidden = true; st.hidden = false; st.textContent = "در حال جستجو…"; }
       busy = true; more.disabled = true;
       try {
-        const r = await rpc("public_quizzes_list", { p_limit: PER, p_offset: off });
-        if (!ok()) return;
+        const r = await rpc("public_quizzes_list", q ? { p_limit: PER, p_offset: off, p_q: q } : { p_limit: PER, p_offset: off });
+        if (!ok() || my !== seq) return;
         if (!r || !r.ok || !Array.isArray(r.items)) throw new Error("x");
         total = r.total || 0;
         list.insertAdjacentHTML("beforeend", r.items.map(row).join(""));
         off += r.items.length;
         list.hidden = !off;
         st.hidden = off > 0;
-        if (!off) { st.textContent = "هنوز آزمون عمومی‌ای گذاشته نشده است. به‌زودی اینجا پر می‌شود."; }
+        if (!off) { st.textContent = q ? "آزمونی با این عبارت پیدا نشد. کلمه‌ی دیگری را امتحان کنید." : "هنوز آزمون عمومی‌ای گذاشته نشده است. به‌زودی اینجا پر می‌شود."; }
         moreW.hidden = !(off < total && r.items.length > 0);
       } catch (e) {
-        if (!ok()) return;
-        if (!off) { st.hidden = false; st.innerHTML = 'فهرست بارگذاری نشد. اتصال اینترنت را بررسی کنید و <button class="btn ghost small" type="button" id="pubRe">دوباره تلاش کنید</button>'; const b = document.getElementById("pubRe"); if (b) b.addEventListener("click", () => { st.textContent = "در حال بارگذاری…"; busy = false; load(); }); }
-      } finally { busy = false; more.disabled = false; }
+        if (!ok() || my !== seq) return;
+        if (!off) { st.hidden = false; st.innerHTML = 'فهرست بارگذاری نشد. اتصال اینترنت را بررسی کنید و <button class="btn ghost small" type="button" id="pubRe">دوباره تلاش کنید</button>'; const b = document.getElementById("pubRe"); if (b) b.addEventListener("click", () => { st.textContent = "در حال بارگذاری…"; busy = false; load(true); }); }
+      } finally { if (my === seq) { busy = false; more.disabled = false; } }
     };
-    more.addEventListener("click", load);
-    load();
-    return null;
+    more.addEventListener("click", () => load(false));
+    inp.addEventListener("input", () => {
+      clearTimeout(tmr);
+      tmr = setTimeout(() => { const v = inp.value.trim(); if (v === q) return; q = v; load(true); }, 350);
+    });
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); clearTimeout(tmr); const v = inp.value.trim(); if (v !== q) { q = v; load(true); } } });
+    load(true);
+    return () => clearTimeout(tmr);
   }
 
   function viewTerms() {

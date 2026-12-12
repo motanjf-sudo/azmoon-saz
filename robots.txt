@@ -8,3 +8,4 @@ Disallow: /account
 # بقیه‌ی صفحه‌های برنامه (/q/، /create و ...) باز هستند تا گوگل هدر X-Robots-Tag: noindex را ببیند و آن‌ها را ایندکس نکند
 
 Sitemap: https://pazmoonak.com/sitemap.xml
+Sitemap: https://pazmoonak.com/sitemap-bank.xml
