@@ -85,7 +85,10 @@ function math(t) {
   return t.replace(/\$\$([\s\S]+?)\$\$/g, (m, a) => { const l = lat(a); return isMath(l) ? "\\[" + clean(l) + "\\]" : m; })
           .replace(/\$([^$\n]+?)\$/g, (m, a) => { const l = lat(a); return isMath(l) ? "\\(" + clean(l) + "\\)" : m; });
 }
-const txt = (v) => esc(math(plain(v))).replace(/\n/g, "<br>");
+/* in right-to-left text a sum like «۹ − ۵» is shown turned around (۵ − ۹); an invisible left-to-right isolate keeps it in reading order. Formulas ($...$) are left alone. */
+const BIDI_RUN = /[0-9\u06F0-\u06F9][0-9\u06F0-\u06F9\u066B.,]*(?:\s*[-+\u00D7\u00F7=<>\u2212]\s*[0-9\u06F0-\u06F9][0-9\u06F0-\u06F9\u066B.,]*)+/g;
+const bidi = (t) => (t.indexOf("\u2066") >= 0 ? t : t.split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$)/).map((x, k) => (k % 2 ? x : x.replace(BIDI_RUN, (m) => "\u2066" + m + "\u2069"))).join(""));
+const txt = (v) => esc(math(bidi(plain(v)))).replace(/\n/g, "<br>");
 const strip = (v) => plain(v).replace(/\$+/g, "").replace(/\s+/g, " ").trim();
 const cut = (s, n) => (s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, "") + "…" : s);
 /* same as pz_norm in the database: one spelling for ي/ی، ك/ک، ة/ۀ/ه، أ/إ/آ/ا، اعراب و همزه (پایهٔ = پایه)، نیم‌فاصله، رقم فارسی/لاتین */

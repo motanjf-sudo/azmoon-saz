@@ -205,7 +205,27 @@
       .replace(/\$\$([\s\S]+?)\$\$/g, (m, a) => { const l = lat(a); return isMath(l) ? "\\[" + clean(l) + "\\]" : m; })
       .replace(/\$([^$\n]+?)\$/g, (m, a) => { const l = lat(a); return isMath(l) ? "\\(" + clean(l) + "\\)" : m; });
   }
+  /* در متن راست‌به‌چپ، عبارتی مثل «۹ − ۵» برعکس دیده می‌شود (۵ − ۹). هر عبارت عددی را در یک جداکننده‌ی چپ‌به‌راست نامرئی می‌گذاریم تا همان‌طور که نوشته شده خوانده شود. فرمول‌های $…$ دست نمی‌خورند. */
+  const BIDI_RUN = /[0-9\u06F0-\u06F9][0-9\u06F0-\u06F9\u066B.,]*(?:\s*[-+\u00D7\u00F7=<>\u2212]\s*[0-9\u06F0-\u06F9][0-9\u06F0-\u06F9\u066B.,]*)+/g;
+  const BIDI_MATH = /(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$|\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\])/;
+  const bidiDone = new WeakSet();
+  function fixBidi(root) {
+    if (!root || !/[0-9\u06F0-\u06F9]\s*[-+\u00D7\u00F7=<>\u2212]\s*[0-9\u06F0-\u06F9]/.test(root.textContent || "")) return;
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: (n) => (/^(INPUT|TEXTAREA|SCRIPT|STYLE|OPTION)$/.test(n.parentNode.nodeName) || (n.parentNode.closest && n.parentNode.closest(".katex")) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    });
+    const nodes = [];
+    while (w.nextNode()) nodes.push(w.currentNode);
+    nodes.forEach((n) => {
+      if (bidiDone.has(n)) return;
+      bidiDone.add(n);
+      if (n.data.indexOf("\u2066") >= 0) return;
+      const v = n.data.split(BIDI_MATH).map((part, k) => (k % 2 ? part : part.replace(BIDI_RUN, (m) => "\u2066" + m + "\u2069"))).join("");
+      if (v !== n.data) n.data = v;
+    });
+  }
   function renderMath(root) {
+    fixBidi(root);
     if (!root || !/[$\\]/.test(root.textContent || "")) return;
     const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
       acceptNode: (n) => (/^(INPUT|TEXTAREA|SCRIPT|STYLE|OPTION)$/.test(n.parentNode.nodeName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
@@ -4852,8 +4872,8 @@
   function viewPublic(token) {
     setTitle("آزمون‌های عمومی");
     const ok = () => token === routeToken;
-    const PER = 30;
-    let off = 0, total = 0, busy = false, q = "", seq = 0, tmr = 0;
+    const PER = 30, PAGE = 100, CAP = 1000;
+    let all = [], complete = false, mode = "local", q = "", lim = PER, seq = 0, tmr = 0, busy = false, srvOff = 0, srvTotal = 0, gone = false;
     app.innerHTML =
       '<div class="page-head"><h1>آزمون‌های عمومی</h1></div>' +
       '<p class="muted">آزمون‌های آماده‌ای که پازمونک برای همه گذاشته است. روی هر آزمون بزنید، وارد شوید و آن را بدهید.</p>' +
@@ -4865,71 +4885,90 @@
     const row = (m) => '<div class="mine-row"><span class="mine-t">' + esc(m.title) +
       '<small class="mine-n">' + faNum(m.count || 0) + " سؤال</small></span>" +
       '<a class="btn small" href="/q/' + encodeURIComponent(m.id) + '">شروع آزمون</a></div>';
-    const load = async (reset) => {
-      if (busy && !reset) return;
-      const my = ++seq;
-      if (reset) { off = 0; list.innerHTML = ""; list.hidden = true; moreW.hidden = true; st.hidden = false; st.textContent = "در حال جستجو…"; }
-      busy = true; more.disabled = true;
-      try {
-        const r = await rpc("public_quizzes_list", q ? { p_limit: PER, p_offset: off, p_q: q } : { p_limit: PER, p_offset: off });
-        if (!ok() || my !== seq) return;
-        if (!r || !r.ok || !Array.isArray(r.items)) throw new Error("x");
-        total = r.total || 0;
-        list.insertAdjacentHTML("beforeend", r.items.map(row).join(""));
-        off += r.items.length;
-        list.hidden = !off;
-        st.hidden = off > 0;
-        if (!off) { st.textContent = q ? "آزمونی با این عبارت پیدا نشد. کلمه‌ی دیگری را امتحان کنید." : "هنوز آزمون عمومی‌ای گذاشته نشده است. به‌زودی اینجا پر می‌شود."; }
-        moreW.hidden = !(off < total && r.items.length > 0);
-      } catch (e) {
-        if (!ok() || my !== seq) return;
-        /* اگر جستجوی سرور جواب نداد، فهرست کامل گرفته و همین‌جا جستجو می‌شود */
-        if (q && !off) {
-          const hits = await localFind(q);
-          if (!ok() || my !== seq) return;
-          if (hits) {
-            list.innerHTML = hits.map(row).join("");
-            off = hits.length; total = hits.length;
-            list.hidden = !off; st.hidden = off > 0; moreW.hidden = true;
-            if (!off) st.textContent = "آزمونی با این عبارت پیدا نشد. کلمه‌ی دیگری را امتحان کنید.";
-            return;
-          }
-        }
-        if (!off) {
-          st.hidden = false;
-          st.innerHTML = (navigator.onLine === false ? "اتصال اینترنت برقرار نیست. اتصال را بررسی کنید و " : "فهرست الان بارگذاری نشد. چند لحظه بعد ") + '<button class="btn ghost small" type="button" id="pubRe">دوباره تلاش کنید</button>';
-          const b = document.getElementById("pubRe"); if (b) b.addEventListener("click", () => { st.textContent = "در حال بارگذاری…"; busy = false; load(true); });
-        }
-      } finally { if (my === seq) { busy = false; more.disabled = false; } }
-    };
+    /* یک شکل برای ي/ی، ك/ک، ة/ۀ/ه، أ/إ/آ/ا، اعراب و همزه (پایهٔ = پایه)، نیم‌فاصله و رقم */
     const nz = (t) => String(t || "").toLowerCase().replace(/[يى]/g, "ی").replace(/ك/g, "ک").replace(/[ةۀ]/g, "ه").replace(/[أإآ]/g, "ا").replace(/ؤ/g, "و")
       .replace(/[۰-۹]/g, (d) => "۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d))
       .replace(/[\u064B-\u065F\u0670\u0640\u200D\u200E\u200F\u2066-\u2069]/g, "").replace(/[\u200C\s.,،؛:!?؟()\-_«»"'/]+/g, " ").trim();
-    let allPub = null;
-    const localFind = async (term) => {
-      try {
-        if (!allPub) {
-          const acc = [];
-          for (let o = 0; o < 600; o += 100) {
-            const r = await rpc("public_quizzes_list", { p_limit: 100, p_offset: o });
-            if (!r || !r.ok || !Array.isArray(r.items)) return null;
-            acc.push(...r.items);
-            if (r.items.length < 100) break;
-          }
-          allPub = acc;
-        }
-        const words = nz(term).split(" ").filter(Boolean);
-        return allPub.filter((m) => { const t = nz(m.title); return words.every((w) => t.indexOf(w) >= 0); });
-      } catch (e) { return null; }
+    const emptyText = () => (q ? "آزمونی با این عبارت پیدا نشد. کلمه‌ی دیگری را امتحان کنید." : "هنوز آزمون عمومی‌ای گذاشته نشده است. به‌زودی اینجا پر می‌شود.");
+    const paint = (items, hasMore) => {
+      list.innerHTML = items.map(row).join("");
+      list.hidden = !items.length;
+      st.hidden = items.length > 0;
+      if (!items.length) st.textContent = emptyText();
+      moreW.hidden = !hasMore;
     };
-    more.addEventListener("click", () => load(false));
+    /* حالت اصلی: فهرست کامل در دستگاه است و جستجو همان لحظه، بدون هیچ درخواست و بدون هیچ حالت میانی، آزمون‌های نامربوط را برمی‌دارد و بقیه به همان ترتیب بالا می‌آیند */
+    const view = () => {
+      mode = "local";
+      const words = nz(q).split(" ").filter(Boolean);
+      const m = words.length ? all.filter((x) => { const t = x._n || (x._n = nz(x.title)); return words.every((w) => t.indexOf(w) >= 0); }) : all;
+      paint(m.slice(0, lim), m.length > lim);
+    };
+    const fail = (retry) => {
+      list.hidden = true; moreW.hidden = true; st.hidden = false;
+      st.innerHTML = (navigator.onLine === false ? "اتصال اینترنت برقرار نیست. اتصال را بررسی کنید و " : "فهرست الان بارگذاری نشد. چند لحظه بعد ") + '<button class="btn ghost small" type="button" id="pubRe">دوباره تلاش کنید</button>';
+      const b = document.getElementById("pubRe"); if (b) b.addEventListener("click", () => { st.textContent = "در حال بارگذاری…"; retry(); });
+    };
+    /* حالت پشتیبان (وقتی آزمون‌ها خیلی زیاد شدند): جستجو را سرور انجام می‌دهد؛ فهرست قبلی تا رسیدن جواب سر جایش می‌ماند */
+    const srvLoad = async (reset) => {
+      if (busy && !reset) return;
+      const my = ++seq, off = reset ? 0 : srvOff;
+      mode = "srv";
+      busy = true; more.disabled = true;
+      try {
+        const r = await rpc("public_quizzes_list", q ? { p_limit: PER, p_offset: off, p_q: q } : { p_limit: PER, p_offset: off });
+        if (!ok() || gone || my !== seq) return;
+        if (!r || !r.ok || !Array.isArray(r.items)) throw new Error("x");
+        if (reset) list.innerHTML = "";
+        list.insertAdjacentHTML("beforeend", r.items.map(row).join(""));
+        srvOff = off + r.items.length; srvTotal = r.total || 0;
+        list.hidden = !srvOff; st.hidden = srvOff > 0;
+        if (!srvOff) st.textContent = emptyText();
+        moreW.hidden = !(srvOff < srvTotal && r.items.length > 0);
+      } catch (e) {
+        if (!ok() || gone || my !== seq) return;
+        fail(() => srvLoad(true));
+      } finally { if (my === seq) { busy = false; more.disabled = false; } }
+    };
+    const init = async () => {
+      try {
+        let off = 0, total = 0, first = true;
+        for (;;) {
+          const r = await rpc("public_quizzes_list", { p_limit: PAGE, p_offset: off });
+          if (!ok() || gone) return;
+          if (!r || !r.ok || !Array.isArray(r.items)) throw new Error("x");
+          total = r.total || 0;
+          all = all.concat(r.items);
+          off += r.items.length;
+          complete = off >= total || !r.items.length;
+          if (first) {
+            first = false;
+            if (total > CAP) { all = []; q = inp.value.trim(); return srvLoad(true); }
+            if (!q) view();
+          }
+          if (complete || off >= CAP) break;
+        }
+        if (complete) { seq++; mode = "local"; view(); } else { all = []; srvLoad(true); }
+      } catch (e) {
+        if (!ok() || gone) return;
+        all = []; complete = false;
+        fail(init);
+      }
+    };
+    more.addEventListener("click", () => { if (mode === "local") { lim += PER; view(); } else srvLoad(false); });
+    const run = () => {
+      const v = inp.value.trim();
+      if (v === q) return;
+      q = v;
+      if (complete) { lim = PER; view(); } else srvLoad(true);
+    };
     inp.addEventListener("input", () => {
       clearTimeout(tmr);
-      tmr = setTimeout(() => { const v = inp.value.trim(); if (v === q) return; q = v; load(true); }, 350);
+      if (complete) run(); else tmr = setTimeout(run, 350);
     });
-    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); clearTimeout(tmr); const v = inp.value.trim(); if (v !== q) { q = v; load(true); } } });
-    load(true);
-    return () => clearTimeout(tmr);
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); clearTimeout(tmr); run(); } });
+    init();
+    return () => { gone = true; seq++; clearTimeout(tmr); };
   }
 
   function viewTerms() {
