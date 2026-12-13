@@ -12,6 +12,8 @@ REPO="${PZ_REPO:-motanjf-sudo/azmoon-saz}"
 SEED="${PZ_SEED_FILE:-}"
 GEN="${PZ_BANK_GEN:-/opt/pazmoonak/bank-gen.js}"
 WEB="${PZ_WEB:-/var/www/pazmoonak}"
+API="${PZ_API:-http://127.0.0.1:8787}"
+RESTART="${PZ_RESTART:-systemctl restart pazmoonak}"
 if [ -z "${PZ_PSQLCMD:-}" ]; then PZ_PSQLCMD="su postgres -c \"psql -q -v ON_ERROR_STOP=1 -At -d $DB\""; fi
 Q() { eval "$PZ_PSQLCMD"; }
 [ -n "${PZ_TEST:-}" ] || [ "$(id -u)" = "0" ] || { echo "ERR: run as root"; exit 1; }
@@ -74,6 +76,15 @@ chmod 644 "$T/search.sql"
 Q < "$T/search.sql" >/dev/null || { echo "ERR: installing the search function failed (see above)"; exit 1; }
 echo "notify pgrst, 'reload schema'" | Q >/dev/null 2>&1 || true
 [ "$(echo "select (public_quizzes_list(1,0,'پايهٔ')->>'ok')" | Q)" = "true" ] || { echo "ERR: the search function does not answer"; exit 1; }
+# the site service remembers each function's parameters; restart it so it sees the new search parameter (p_q)
+$RESTART || echo "  WARN: could not restart the site service; run: systemctl restart pazmoonak"
+ok=""
+for i in 1 2 3 4 5 6 7 8 9 10; do
+  sleep 2
+  r=$(curl -s -X POST -H 'content-type: application/json' -d '{"p_limit":1,"p_offset":0,"p_q":"test"}' "$API/rest/v1/rpc/public_quizzes_list" 2>/dev/null)
+  case "$r" in *'"ok"'*) ok=1; break;; esac
+done
+[ -n "$ok" ] && echo "OK search answers through the site" || echo "  WARN: the site did not answer the search yet: $(echo "$r" | head -c 160)"
 echo "OK"
 
 echo "[3/4] ready-made public quizzes"
@@ -110,6 +121,10 @@ begin
       update quizzes set title = p_title, description = p_desc where id = p_id;
     end if;
     return 'unchanged';
+  elsif translate(ex.questions::text, E'\\u2066\\u2067\\u2068\\u2069', '') = translate(p_q::text, E'\\u2066\\u2067\\u2068\\u2069', '') then
+    -- only the invisible direction marks differ (display fix for sums like "9 - 5"): the answers stay exactly the same, so results are not affected
+    update quizzes set questions = p_q where id = p_id;
+    return 'fixed';
   elsif exists (select 1 from submissions where quiz_id = p_id) then
     return 'kept';
   else
@@ -129,8 +144,8 @@ PZJS_END
 "$NODE" "$T/mk.js" "$SEED" > "$T/seed.sql" || { echo "ERR: the seed file is not valid"; exit 1; }
 chmod 644 "$T/seed.sql"
 OUT=$(Q < "$T/seed.sql" 2>&1) || { echo "ERR: adding the quizzes failed; nothing was changed. Details:"; echo "$OUT" | tail -5; exit 1; }
-echo "$OUT" | grep -E '^(added|updated|unchanged|kept|skipped):' | sed 's/^/  /'
-echo "  (added = new, updated = questions corrected, unchanged = already there, kept = has results so not changed, skipped = that id belongs to another quiz)"
+echo "$OUT" | grep -E '^(added|updated|fixed|unchanged|kept|skipped):' | sed 's/^/  /'
+echo "  (added = new, updated = questions corrected, fixed = how sums are shown, unchanged = already there, kept = has results so not changed, skipped = that id belongs to another quiz)"
 echo "  public quizzes now: $(echo "select count(*) from quizzes where is_public and group_id is null" | Q)"
 
 echo "[4/4] pages for Google (/bank)"
