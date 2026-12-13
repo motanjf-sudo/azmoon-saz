@@ -4883,8 +4883,44 @@
         moreW.hidden = !(off < total && r.items.length > 0);
       } catch (e) {
         if (!ok() || my !== seq) return;
-        if (!off) { st.hidden = false; st.innerHTML = 'فهرست بارگذاری نشد. اتصال اینترنت را بررسی کنید و <button class="btn ghost small" type="button" id="pubRe">دوباره تلاش کنید</button>'; const b = document.getElementById("pubRe"); if (b) b.addEventListener("click", () => { st.textContent = "در حال بارگذاری…"; busy = false; load(true); }); }
+        /* اگر جستجوی سرور جواب نداد، فهرست کامل گرفته و همین‌جا جستجو می‌شود */
+        if (q && !off) {
+          const hits = await localFind(q);
+          if (!ok() || my !== seq) return;
+          if (hits) {
+            list.innerHTML = hits.map(row).join("");
+            off = hits.length; total = hits.length;
+            list.hidden = !off; st.hidden = off > 0; moreW.hidden = true;
+            if (!off) st.textContent = "آزمونی با این عبارت پیدا نشد. کلمه‌ی دیگری را امتحان کنید.";
+            return;
+          }
+        }
+        if (!off) {
+          st.hidden = false;
+          st.innerHTML = (navigator.onLine === false ? "اتصال اینترنت برقرار نیست. اتصال را بررسی کنید و " : "فهرست الان بارگذاری نشد. چند لحظه بعد ") + '<button class="btn ghost small" type="button" id="pubRe">دوباره تلاش کنید</button>';
+          const b = document.getElementById("pubRe"); if (b) b.addEventListener("click", () => { st.textContent = "در حال بارگذاری…"; busy = false; load(true); });
+        }
       } finally { if (my === seq) { busy = false; more.disabled = false; } }
+    };
+    const nz = (t) => String(t || "").toLowerCase().replace(/[يى]/g, "ی").replace(/ك/g, "ک").replace(/[ةۀ]/g, "ه").replace(/[أإآ]/g, "ا").replace(/ؤ/g, "و")
+      .replace(/[۰-۹]/g, (d) => "۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d))
+      .replace(/[\u064B-\u065F\u0670\u0640\u200D\u200E\u200F\u2066-\u2069]/g, "").replace(/[\u200C\s.,،؛:!?؟()\-_«»"'/]+/g, " ").trim();
+    let allPub = null;
+    const localFind = async (term) => {
+      try {
+        if (!allPub) {
+          const acc = [];
+          for (let o = 0; o < 600; o += 100) {
+            const r = await rpc("public_quizzes_list", { p_limit: 100, p_offset: o });
+            if (!r || !r.ok || !Array.isArray(r.items)) return null;
+            acc.push(...r.items);
+            if (r.items.length < 100) break;
+          }
+          allPub = acc;
+        }
+        const words = nz(term).split(" ").filter(Boolean);
+        return allPub.filter((m) => { const t = nz(m.title); return words.every((w) => t.indexOf(w) >= 0); });
+      } catch (e) { return null; }
     };
     more.addEventListener("click", () => load(false));
     inp.addEventListener("input", () => {
@@ -6295,6 +6331,12 @@
       '<div id="admErr" class="err" role="alert" hidden></div>' +
       '<div id="admList" aria-live="polite"><p class="muted">در حال بارگذاری…</p></div>' +
       '<div class="adm-pager" id="admPager" hidden></div></div>' +
+      '<div class="card adm-card" id="acrCard"><div class="acr-h"><h2>سازندگان آزمون</h2></div>' +
+      '<p class="muted">فقط کاربرانی که دست‌کم یک آزمون ساخته‌اند؛ تازه‌ترین سازنده بالاتر. روی نام بزنید تا آزمون‌هایش را ببینید.</p>' +
+      '<div class="adm-st" id="acrSt" hidden></div>' +
+      '<div class="adm-search"><input type="text" id="acrQ" inputmode="search" autocomplete="off" spellcheck="false" maxlength="80" placeholder="جستجو در سازندگان" aria-label="جستجو در سازندگان آزمون"></div>' +
+      '<div id="acrList" aria-live="polite"><p class="muted">در حال بارگذاری…</p></div>' +
+      '<div class="adm-pager" id="acrPager" hidden></div></div>' +
       '<div class="card adm-card" id="apCard"><h2 class="apay-h">پرداخت‌ها</h2><div class="adm-st apay-st" id="apSt"></div><div id="apList" aria-live="polite"><p class="muted">در حال بارگذاری…</p></div></div>';
     const $ = (id) => document.getElementById(id);
     const en = (v) => String(v).replace(/[۰-۹]/g, (d) => "۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d));
@@ -6412,6 +6454,8 @@
       });
       setTimeout(() => { if (!done) { try { A.focus({ preventScroll: true }); } catch (e) { /* ignore */ } } }, 60);
     };
+    const SRC_NAME = { ai: "هوش مصنوعی · موضوع", file: "هوش مصنوعی · فایل", manual: "دستی" };
+    const srcBadge = (k, label) => SRC_NAME[k] ? '<span class="aq-src ' + k + '">' + esc(label || SRC_NAME[k]) + "</span>" : "";
     /* آزمون‌هایی که یک کاربر ساخته (فقط خواندنی) */
     const openQuizzes = (u) => {
       const prev = document.activeElement;
@@ -6444,13 +6488,16 @@
       ov.addEventListener("click", (e) => { if (e.target === ov) close(); });
       ov.querySelector("#aqNo").addEventListener("click", close);
       const box = ov.querySelector("#aqList");
-      rpc("admin_user_quizzes", { p_token: tokenOf(), p_user: u.id }).then((r) => {
+      /* نسخه‌ی تازه، نوع ساخت هر آزمون را هم می‌دهد؛ اگر روی سرور نصب نباشد، همان فهرست قبلی نشان داده می‌شود */
+      rpc("admin_user_quizzes2", { p_token: tokenOf(), p_user: u.id }).catch(() => rpc("admin_user_quizzes", { p_token: tokenOf(), p_user: u.id })).then((r) => {
         if (done) return;
         if (!r || r.ok !== true) { box.innerHTML = '<p class="muted">بارگذاری ممکن نشد.</p>'; return; }
         const items = r.items || [];
-        box.innerHTML = items.length ? items.map((x) => {
+        const c = r.counts;
+        const sum = c && items.length ? '<div class="aq-sum">' + srcBadge("ai", faNum(c.ai || 0) + " با هوش مصنوعی (موضوع)") + srcBadge("file", faNum(c.file || 0) + " با هوش مصنوعی (فایل)") + srcBadge("manual", faNum(c.manual || 0) + " دستی") + "</div>" : "";
+        box.innerHTML = items.length ? sum + items.map((x) => {
           const d = fmtD(x.created_at);
-          return '<div class="aq-row"><div class="aq-t"><b>' + esc(x.title) + "</b><small>" + faNum(x.questions || 0) + " سؤال · " + faNum(x.participants || 0) + " شرکت‌کننده" +
+          return '<div class="aq-row"><div class="aq-t"><b>' + esc(x.title) + "</b>" + (x.src ? srcBadge(x.src) : "") + "<small>" + faNum(x.questions || 0) + " سؤال · " + faNum(x.participants || 0) + " شرکت‌کننده" +
             (x.group_name ? " · گروه «" + esc(x.group_name) + "»" : "") + " · " + esc(d[0]) + "</small></div>" +
             '<a class="btn small ghost" href="/q/' + encodeURIComponent(x.id) + '">باز کردن</a></div>';
         }).join("") + (r.total > items.length ? '<p class="muted aq-more">' + faNum(items.length) + " آزمونِ تازه از " + faNum(r.total) + "</p>" : "")
@@ -6465,6 +6512,62 @@
       if (n) { const u = rowsById[n.dataset.id]; if (u) openQuizzes(u); }
     });
 
+
+    /* سازندگان آزمون: فقط کاربرانی که آزمون ساخته‌اند (اگر تابعش روی سرور نصب نباشد، این بخش پنهان می‌شود) */
+    let cPage = 0, cQ = "", cSeq = 0, cTimer = 0, cById = {};
+    const loadCr = async () => {
+      const my = ++cSeq;
+      const list = $("acrList");
+      if (!list) return;
+      list.classList.add("busy");
+      let r;
+      try { r = await rpc("admin_creators", { p_token: tokenOf(), p_q: cQ || null, p_limit: PER, p_offset: cPage * PER }); } catch (e) { r = null; }
+      if (my !== cSeq || !ok() || !$("acrList")) return;
+      list.classList.remove("busy");
+      if (!r || r.ok !== true) { const cd = $("acrCard"); if (cd && !cQ && !cPage) cd.hidden = true; else list.innerHTML = '<p class="muted">بارگذاری ممکن نشد.</p>'; return; }
+      if (!(r.rows || []).length && cPage > 0 && r.total > 0) { cPage = 0; return loadCr(); }
+      const st = r.stats || {};
+      const sb = $("acrSt");
+      sb.innerHTML = [["سازنده‌ی آزمون", st.creators], ["آزمون", st.quizzes], ["با هوش مصنوعی (موضوع)", st.ai], ["با هوش مصنوعی (فایل)", st.file], ["دستی", st.manual]]
+        .map((x) => "<div><b>" + faNum(x[1] || 0) + "</b><span>" + x[0] + "</span></div>").join("");
+      sb.hidden = false;
+      const rows = r.rows || [];
+      cById = {};
+      rows.forEach((x) => { if (x && x.id) cById[x.id] = x; });
+      list.innerHTML = rows.length
+        ? '<div class="adm-tw"><table class="adm-t"><thead><tr><th>ردیف</th><th>نام</th><th>موبایل</th><th>آزمون‌ها</th><th>آخرین آزمون</th></tr></thead><tbody>' + rows.map((x, i) => {
+            const d = fmtD(x.last_at), nm = cleanName(x.name);
+            const parts = [];
+            if (x.ai) parts.push(faNum(x.ai) + " موضوع");
+            if (x.file) parts.push(faNum(x.file) + " فایل");
+            if (x.manual) parts.push(faNum(x.manual) + " دستی");
+            return '<tr><td data-l="ردیف" class="adm-i">' + faNum(cPage * PER + i + 1) + "</td>" +
+              '<td data-l="نام"><button class="adm-n adm-nb" type="button" data-id="' + esc(x.id) + '" title="آزمون‌های این کاربر"><span class="av-s" aria-hidden="true">' + esc(nm ? initialOf(nm) : "؟") + "</span><span>" + (nm ? esc(nm) : '<em class="muted">بدون نام</em>') + "</span></button></td>" +
+              '<td data-l="موبایل">' + (x.phone ? '<span class="adm-ltr">' + esc(showPhone(x.phone)) + "</span>" : x.email ? '<span class="adm-ltr adm-em" dir="ltr">' + esc(x.email) + "</span>" : '<span class="muted">—</span>') + "</td>" +
+              '<td data-l="آزمون‌ها" class="acr-c"><b>' + faNum(x.quizzes || 0) + "</b><small>(" + esc(parts.join("، ")) + ")</small></td>" +
+              '<td data-l="آخرین آزمون"><span>' + esc(d[0]) + '</span> <small class="muted">' + esc(d[1]) + "</small></td></tr>";
+          }).join("") + "</tbody></table></div>"
+        : '<p class="muted adm-empty">' + (cQ ? "نتیجه‌ای پیدا نشد." : "هنوز کسی آزمونی نساخته است.") + "</p>";
+      const total2 = r.total || 0, pages = Math.max(1, Math.ceil(total2 / PER)), pg = $("acrPager");
+      pg.hidden = total2 <= PER;
+      pg.innerHTML =
+        '<button class="btn small ghost" type="button" id="acrPrev"' + (cPage <= 0 ? " disabled" : "") + ">قبلی</button>" +
+        "<span>صفحه‌ی " + faNum(cPage + 1) + " از " + faNum(pages) + (cQ ? " · " + faNum(total2) + " نتیجه" : "") + "</span>" +
+        '<button class="btn small ghost" type="button" id="acrNext"' + (cPage >= pages - 1 ? " disabled" : "") + ">بعدی</button>";
+      const goC = (n) => { cPage = n; loadCr(); const t = $("acrQ"); if (t) t.scrollIntoView({ block: "start", behavior: reduceMotion() ? "auto" : "smooth" }); };
+      const pv = $("acrPrev"), nx = $("acrNext");
+      if (pv) pv.addEventListener("click", () => goC(cPage - 1));
+      if (nx) nx.addEventListener("click", () => goC(cPage + 1));
+    };
+    $("acrList").addEventListener("click", (e) => {
+      const n = e.target.closest(".adm-nb");
+      if (n) { const x = cById[n.dataset.id]; if (x) openQuizzes(x); }
+    });
+    $("acrQ").addEventListener("input", (e) => {
+      clearTimeout(cTimer);
+      const v = cleanName(en(e.target.value));
+      cTimer = setTimeout(() => { if (v === cQ) return; cQ = v; cPage = 0; loadCr(); }, 300);
+    });
 
     const loadPay = async () => {
       let r;
@@ -6515,12 +6618,13 @@
       timer = setTimeout(() => { if (v === q) return; q = v; page = 0; load(); }, 300);
     });
     const loadSupB = () => rpc("admin_support_threads", { p_token: tokenOf(), p_limit: 1 }).then((r) => { const b = $("admSupB"); if (b && ok() && r && r.unread > 0) { b.textContent = faNum(r.unread); b.hidden = false; } }).catch(() => {});
-    $("admRef").addEventListener("click", () => { load(); loadPay(); loadQz(); loadSupB(); });
+    $("admRef").addEventListener("click", () => { load(); loadPay(); loadQz(); loadSupB(); loadCr(); });
     load();
     loadPay();
     loadQz();
     loadSupB();
-    return () => { clearTimeout(timer); seq++; };
+    loadCr();
+    return () => { clearTimeout(timer); clearTimeout(cTimer); seq++; cSeq++; };
   }
 
   /* ---------- گروه‌ها ---------- */
