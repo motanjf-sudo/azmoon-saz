@@ -4869,19 +4869,25 @@
     ["تماس با ما", 'برای پرسش، مشکل پرداخت یا گزارش سوءاستفاده، از <a href="/support">بخش پشتیبانی</a> داخل سایت پیام بدهید یا با شماره‌ی <a class="tm-tel" href="tel:+982126378190">۰۲۱-۲۶۳۷۸۱۹۰</a> تماس بگیرید.'],
   ];
   /* ---------- آزمون‌های عمومی: فهرست آزمون‌هایی که مدیر عمومی کرده؛ دیدن فهرست بدون ورود ممکن است، شرکت در آزمون با ورود ---------- */
+  /* تگ‌های فهرست آزمون‌های عمومی: ۱۲ پایه + «عمومی» (آزمون‌هایی که پایه در عنوانشان نیست) */
+  const PUB_GRADES = ["اول", "دوم", "سوم", "چهارم", "پنجم", "ششم", "هفتم", "هشتم", "نهم", "دهم", "یازدهم", "دوازدهم"];
+  const PUB_TAGS = PUB_GRADES.map((g, i) => [String(i + 1), "پایه‌ی " + g]).concat([["0", "عمومی"]]);
   function viewPublic(token) {
     setTitle("آزمون‌های عمومی");
     const ok = () => token === routeToken;
     const PER = 30, PAGE = 100, CAP = 1000;
-    let all = [], complete = false, mode = "local", q = "", lim = PER, seq = 0, tmr = 0, busy = false, srvOff = 0, srvTotal = 0, gone = false;
+    let all = [], complete = false, mode = "local", q = "", g = "", lim = PER, seq = 0, tmr = 0, busy = false, srvOff = 0, srvTotal = 0, gone = false;
     app.innerHTML =
       '<div class="page-head"><h1>آزمون‌های عمومی</h1></div>' +
       '<p class="muted">آزمون‌های آماده‌ای که پازمونک برای همه گذاشته است. روی هر آزمون بزنید، وارد شوید و آن را بدهید.</p>' +
+      '<style>.pub-tags{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}.pub-tag{padding:7px 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--chip);color:var(--text);font:inherit;font-size:.9rem;font-weight:700;cursor:pointer;transition:background .2s,border-color .2s,color .2s}.pub-tag:hover{border-color:var(--line-2)}.pub-tag[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}.pub-tag:focus-visible{outline:3px solid var(--accent);outline-offset:2px}@media (prefers-reduced-motion:reduce){.pub-tag{transition:none}}</style>' +
+      '<div class="pub-tags" id="pubTags" role="group" aria-label="دسته‌بندی آزمون‌ها بر اساس پایه">' +
+      PUB_TAGS.map((t) => '<button type="button" class="pub-tag" data-g="' + t[0] + '" aria-pressed="false">' + t[1] + "</button>").join("") + "</div>" +
       '<div class="card" id="pubCard">' +
       '<div style="display:flex;margin:0 0 12px"><input type="text" inputmode="search" id="pubQ" placeholder="جستجو در آزمون‌ها (مثلاً ریاضی پایه هفتم)" aria-label="جستجو در آزمون‌های عمومی" autocomplete="off" enterkeyhint="search" maxlength="100" style="width:100%"></div>' +
       '<p class="muted" id="pubSt" role="status">در حال بارگذاری…</p><div class="mine-list" id="pubList" hidden></div>' +
       '<div class="actions" id="pubMoreW" hidden><button class="btn ghost" type="button" id="pubMore">نمایش بیشتر</button></div></div>';
-    const st = document.getElementById("pubSt"), list = document.getElementById("pubList"), more = document.getElementById("pubMore"), moreW = document.getElementById("pubMoreW"), inp = document.getElementById("pubQ");
+    const tagsBox = document.getElementById("pubTags"), st = document.getElementById("pubSt"), list = document.getElementById("pubList"), more = document.getElementById("pubMore"), moreW = document.getElementById("pubMoreW"), inp = document.getElementById("pubQ");
     const row = (m) => '<div class="mine-row"><span class="mine-t">' + esc(m.title) +
       '<small class="mine-n">' + faNum(m.count || 0) + " سؤال</small></span>" +
       '<a class="btn small" href="/q/' + encodeURIComponent(m.id) + '">شروع آزمون</a></div>';
@@ -4889,7 +4895,9 @@
     const nz = (t) => String(t || "").toLowerCase().replace(/[يى]/g, "ی").replace(/ك/g, "ک").replace(/[ةۀ]/g, "ه").replace(/[أإآ]/g, "ا").replace(/ؤ/g, "و")
       .replace(/[۰-۹]/g, (d) => "۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d))
       .replace(/[\u064B-\u065F\u0670\u0640\u200D\u200E\u200F\u2066-\u2069]/g, "").replace(/[\u200C\s.,،؛:!?؟()\-_«»"'/]+/g, " ").trim();
-    const emptyText = () => (q ? "آزمونی با این عبارت پیدا نشد. کلمه‌ی دیگری را امتحان کنید." : "هنوز آزمون عمومی‌ای گذاشته نشده است. به‌زودی اینجا پر می‌شود.");
+    /* پایه از روی عنوان: «پایه‌ی هفتم» / «پایهٔ هفتم» / «کلاس هفتم»؛ اگر نبود «0» (عمومی). همان منطق صفحه‌های /bank */
+    const gradeOf = (x) => { if (x._g) return x._g; const m = (" " + nz(x.title) + " ").match(/ (?:پایه|کلاس) (?:ی )?(اول|دوم|سوم|چهارم|پنجم|ششم|هفتم|هشتم|نهم|دهم|یازدهم|دوازدهم) /); return (x._g = m ? String(PUB_GRADES.indexOf(m[1]) + 1) : "0"); };
+    const emptyText = () => (q ? "آزمونی با این عبارت پیدا نشد. کلمه‌ی دیگری را امتحان کنید." : g ? "هنوز آزمونی در این دسته نیست." : "هنوز آزمون عمومی‌ای گذاشته نشده است. به‌زودی اینجا پر می‌شود.");
     const paint = (items, hasMore) => {
       list.innerHTML = items.map(row).join("");
       list.hidden = !items.length;
@@ -4901,7 +4909,7 @@
     const view = () => {
       mode = "local";
       const words = nz(q).split(" ").filter(Boolean);
-      const m = words.length ? all.filter((x) => { const t = x._n || (x._n = nz(x.title)); return words.every((w) => t.indexOf(w) >= 0); }) : all;
+      const m = words.length || g ? all.filter((x) => { if (g && gradeOf(x) !== g) return false; const t = x._n || (x._n = nz(x.title)); return words.every((w) => t.indexOf(w) >= 0); }) : all;
       paint(m.slice(0, lim), m.length > lim);
     };
     const fail = (retry) => {
@@ -4914,6 +4922,7 @@
       if (busy && !reset) return;
       const my = ++seq, off = reset ? 0 : srvOff;
       mode = "srv";
+      if (tagsBox) tagsBox.hidden = true;
       busy = true; more.disabled = true;
       try {
         const r = await rpc("public_quizzes_list", q ? { p_limit: PER, p_offset: off, p_q: q } : { p_limit: PER, p_offset: off });
@@ -4967,6 +4976,14 @@
       if (complete) run(); else tmr = setTimeout(run, 350);
     });
     inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); clearTimeout(tmr); run(); } });
+    /* زدن روی یک تگ همان دسته را نشان می‌دهد؛ دوباره زدن روی همان تگ، همه را برمی‌گرداند */
+    tagsBox.addEventListener("click", (e) => {
+      const b = e.target.closest(".pub-tag");
+      if (!b || mode !== "local") return;
+      g = g === b.dataset.g ? "" : b.dataset.g;
+      tagsBox.querySelectorAll(".pub-tag").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.g === g)));
+      lim = PER; view();
+    });
     init();
     return () => { gone = true; seq++; clearTimeout(tmr); };
   }
