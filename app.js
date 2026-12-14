@@ -3477,7 +3477,8 @@
       '<div class="nm-orn" aria-hidden="true"><i></i><b></b><i></i></div>' +
       '<p class="nm-p q">پاسخ‌های شما برای سازنده‌ی آزمون ارسال شد.</p>' +
       '<p class="nm-p">' + (quiz.questions.some((q) => q && q.type !== "essay") ? "سؤال‌های تشریحی را سازنده‌ی آزمون تصحیح می‌کند؛ وقتی تصحیح شد در همین سایت به شما خبر می‌دهیم. نتیجه‌ی بخش تستی و درست/نادرست را همین الان در وضعیت آزمون می‌بینید." : "این آزمون خودکار تصحیح نمی‌شود. وقتی سازنده‌ی آزمون آن را تصحیح کند، در همین سایت به شما خبر می‌دهیم و نتیجه را همین‌جا می‌بینید.") + "</p>" +
-      '<div class="actions"><button class="btn" type="button" id="esSt">دیدن وضعیت آزمون</button><a class="btn ghost" href="/">صفحه‌ی اصلی</a></div></div>';
+      '<div class="actions"><button class="btn" type="button" id="esSt">دیدن وضعیت آزمون</button><a class="btn ghost" href="/">صفحه‌ی اصلی</a></div></div>' +
+      makeCta();
     document.getElementById("esSt").addEventListener("click", () => { viewTake(quiz.id, token); window.scrollTo(0, 0); });
   }
 
@@ -3525,6 +3526,7 @@
       (quiz.group_name ? groupChip(quiz.group_name) : "") +
       '<p class="muted">' + (hasAuto ? "سؤال‌های تشریحی این آزمون را سازنده‌ی آزمون تصحیح می‌کند." : "این آزمون تشریحی است و خودکار تصحیح نمی‌شود؛ سازنده‌ی آزمون آن را تصحیح می‌کند.") + "</p>" +
       subs.slice(0, 20).map(card).join("") +
+      makeCta() +
       '<div class="actions">' + (canAgain ? '<button class="btn" type="button" id="esAgain">شرکت دوباره</button>' : "") + '<a class="btn ghost" href="/">صفحه‌ی اصلی</a></div>';
     renderMath(app);
     const ag = document.getElementById("esAgain");
@@ -3924,6 +3926,15 @@
     }
   }
 
+  /* کارت بزرگ «ساخت آزمون خودم» بعد از پایان هر آزمون (برای همه‌ی آزمون‌ها و همه‌ی کاربران) */
+  const makeCta = () =>
+    '<style>.cta-mk{margin:18px 0;padding:24px 20px;border-radius:24px;background:var(--btn-grad);color:var(--on-accent);display:flex;flex-direction:column;align-items:center;text-align:center;gap:16px;box-shadow:0 22px 44px -24px var(--accent)}' +
+    '.cta-mk b{display:block;font-size:1.4rem;font-weight:900;line-height:1.6}.cta-mk span{display:block;max-width:34em;margin:4px auto 0;font-size:1rem;line-height:1.9;opacity:.93}' +
+    '.cta-mk .cta-mk-b{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-width:min(100%,300px);padding:15px 30px;border-radius:999px;background:var(--on-accent);color:var(--accent);font:inherit;font-size:1.15rem;font-weight:900;text-decoration:none;box-shadow:0 12px 26px -14px rgba(0,0,0,.55);animation:ctaMk 2.4s ease-in-out infinite}' +
+    '.cta-mk .cta-mk-b svg{width:22px;height:22px}.cta-mk .cta-mk-b:hover{transform:translateY(-2px)}.cta-mk .cta-mk-b:focus-visible{outline:3px solid var(--on-accent);outline-offset:3px}' +
+    '@keyframes ctaMk{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}@media (prefers-reduced-motion:reduce){.cta-mk .cta-mk-b{animation:none}}</style>' +
+    '<div class="cta-mk"><div><b>حالا نوبت خودت است!</b><span>آزمون خودت را بساز و لینکش را برای دوستان، شاگردان یا هم‌کلاسی‌هایت بفرست؛ دستی یا با هوش مصنوعی، در چند دقیقه.</span></div>' +
+    '<a class="cta-mk-b" href="/create">' + ICONS.plus + "ساخت آزمون خودم</a></div>";
   function showResult(quiz, qs, answers, r, token, note) {
     const pct = r.total ? Math.round((r.score / r.total) * 100) : 0;
 
@@ -3942,6 +3953,7 @@
     app.innerHTML =
       (note ? '<div class="warn" role="status">' + esc(note) + "</div>" : "") +
       '<div class="card"><p class="muted center">نمره‌ی شما</p><div class="score">' + faNum(r.score) + " از " + faNum(r.total) + '</div><p class="muted center">' + faNum(pct) + "٪</p></div>" +
+      makeCta() +
       "<h2>مرور پاسخ‌ها</h2>" + qs.map(review).join("") +
       '<div class="actions"><button class="btn" type="button" id="again">شرکت دوباره</button><a class="btn ghost" href="/create">ساخت آزمون خودم</a></div>';
     renderMath(app);
