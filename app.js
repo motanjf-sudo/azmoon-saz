@@ -209,6 +209,8 @@
   const BIDI_RUN = /[0-9\u06F0-\u06F9][0-9\u06F0-\u06F9\u066B.,]*(?:\s*[-+\u00D7\u00F7=<>\u2212]\s*[0-9\u06F0-\u06F9][0-9\u06F0-\u06F9\u066B.,]*)+/g;
   const BIDI_MATH = /(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$|\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\])/;
   const bidiDone = new WeakSet();
+  /* گزینه‌ای که فقط انگلیسی است (مثل «It's blue.») چپ‌به‌راست نوشته شود تا نقطه و علامت سؤالش سر جایش بماند */
+  const ltrOpt = (o) => { const t = String(o == null ? "" : o).replace(/\$[^$]*\$/g, ""); return /[A-Za-z]/.test(t) && !/[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(t) ? ' dir="ltr"' : ""; };
   function fixBidi(root) {
     if (!root || !/[0-9\u06F0-\u06F9]\s*[-+\u00D7\u00F7=<>\u2212]\s*[0-9\u06F0-\u06F9]/.test(root.textContent || "")) return;
     const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
@@ -224,8 +226,27 @@
       if (v !== n.data) n.data = v;
     });
   }
+  /* جمله‌ی انگلیسی وسط متن فارسی سؤال (مثل «جای خالی را کامل کنید: Look! The baby ___ .») یک‌جا و چپ‌به‌راست بماند تا نقطه و جای خالی جابه‌جا نشوند */
+  const LAT_RUN = /[A-Za-z][A-Za-z0-9\u2019' ,.!?"()_\-:;\/&]*[A-Za-z0-9.!?)"'_]|[A-Za-z]/g;
+  const latDone = new WeakSet();
+  function latBidi(root) {
+    if (!root || !root.querySelectorAll || !/[A-Za-z]/.test(root.textContent || "")) return;
+    root.querySelectorAll(".qcard h2, .rv-top + h2, .dq-t").forEach((h) => {
+      const w = document.createTreeWalker(h, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentNode.closest && n.parentNode.closest(".katex") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+      const nodes = [];
+      while (w.nextNode()) nodes.push(w.currentNode);
+      nodes.forEach((n) => {
+        if (latDone.has(n)) return;
+        latDone.add(n);
+        if (!/[A-Za-z]/.test(n.data) || !/[\u0600-\u06FF]/.test(n.data)) return;
+        const v = n.data.split(BIDI_MATH).map((part, k) => (k % 2 ? part : part.replace(LAT_RUN, (m) => "\u2066" + m + "\u2069"))).join("");
+        if (v !== n.data) n.data = v;
+      });
+    });
+  }
   function renderMath(root) {
     fixBidi(root);
+    latBidi(root);
     if (!root || !/[$\\]/.test(root.textContent || "")) return;
     const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
       acceptNode: (n) => (/^(INPUT|TEXTAREA|SCRIPT|STYLE|OPTION)$/.test(n.parentNode.nodeName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
@@ -3741,7 +3762,7 @@
             '<span class="ic">' + (j === 0 ? ICONS.tick : ICONS.cross) + "</span><span>" + esc(q.options[j] || (j === 0 ? "درست" : "نادرست")) + "</span></label>").join("") + "</div>";
       }
       return head + "<h2>" + esc(q.text) + "</h2>" +
-        q.options.map((o, j) => '<label class="opt"><input type="radio" name="q' + i + '" value="' + j + '"><span>' + esc(o) + "</span></label>").join("");
+        q.options.map((o, j) => '<label class="opt"><input type="radio" name="q' + i + '" value="' + j + '"><span' + ltrOpt(o) + '>' + esc(o) + "</span></label>").join("");
     };
 
     app.innerHTML =
@@ -3945,7 +3966,7 @@
       const opts = q.options.map((o, j) => {
         const cls = j === right ? "right" : j === mine ? "wrong" : "";
         const tag = j === right ? " ✓ پاسخ درست" : j === mine ? " ✗ پاسخ شما" : "";
-        return '<div class="opt ' + cls + '"><span>' + esc(o) + "</span><strong>" + tag + "</strong></div>";
+        return '<div class="opt ' + cls + '"><span' + ltrOpt(o) + '>' + esc(o) + "</span><strong>" + tag + "</strong></div>";
       }).join("");
       return '<div class="card"><div class="rv-top">' + state + "</div><h2>" + faNum(i + 1) + ". " + esc(q.text) + "</h2>" + opts + "</div>";
     };
