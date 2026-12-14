@@ -218,6 +218,8 @@ for (const q of indexable) { const g = +gradeOf(q); if (g) { if (!hubs.has(g)) h
 for (const [g, list] of [...hubs]) if (list.length < HUB_MIN) hubs.delete(g);
 const hubSlug = (g) => "payeh-" + g;
 const hubName = (g) => "پایه‌ی " + GRADES[g - 1];
+/* «کلاس هفتم» همان «پایه‌ی هفتم» است و خیلی‌ها با همین عبارت جستجو می‌کنند؛ هر دو در عنوان و متن می‌آیند */
+const klass = (g) => "کلاس " + GRADES[g - 1];
 const kindList = (kinds) => { const a = Object.entries(kinds).map(([k, c]) => `${fa(c)} سؤال ${k}`); return a.length > 1 ? a.slice(0, -1).join("، ") + " و " + a[a.length - 1] : a[0] || ""; };
 /* آزمون‌های مرتبط: اول همان درس در پایه‌های نزدیک، بعد درس‌های همان پایه، بعد بقیه (ترتیب اصلی در امتیاز برابر حفظ می‌شود) */
 function related(q, max) {
@@ -238,18 +240,21 @@ for (const q of quizzes) {
   const kinds = {};
   q.questions.forEach((x) => { const k = TYPE[x.type] || "سؤال"; kinds[k] = (kinds[k] || 0) + 1; });
   const sub = subjectOf(q), g = +gradeOf(q), topic = topicOf(q), hub = ok && hubs.has(g) ? g : 0;
-  const title = `${cut(strip(q.title), 60)}؛ نمونه سوال و آزمون آنلاین | پازمونک`;
+  /* عنوان: عبارت اصلی جستجو اول می‌آید («نمونه سوال ریاضی کلاس هفتم: …»)؛ خودِ «آزمون … پایه …» در h1 می‌ماند */
+  const kt = sub && g ? `نمونه سوال ${sub.name} ${klass(g)}${topic ? ": " + cut(topic, 50) : ""}` : "";
+  const title = kt ? (kt.length <= 58 ? kt + " | پازمونک" : kt) : `${cut(strip(q.title), 60)}؛ نمونه سوال و آزمون آنلاین | پازمونک`;
   const firstQ = cut(strip((q.questions[0] || {}).text), 70);
-  const desc = cut(strip(q.description) || `آزمون آنلاین «${strip(q.title)}» با ${fa(n)} سؤال در پازمونک. سؤال‌ها را ببینید، آزمون را آنلاین بدهید و نمره‌تان را همان لحظه بگیرید.${firstQ ? " سؤال اول: " + firstQ : ""}`, 160);
+  const desc = cut((sub && g ? `نمونه سوال ${sub.name} ${klass(g)} با پاسخ‌نامه‌ی آنلاین؛ ` : "") + (strip(q.description) || `آزمون آنلاین «${strip(q.title)}» با ${fa(n)} سؤال در پازمونک. سؤال‌ها را ببینید، آزمون را آنلاین بدهید و نمره‌تان را همان لحظه بگیرید.${firstQ ? " سؤال اول: " + firstQ : ""}`), 160);
   const crumbs = [["پازمونک", SITE + "/"], ["آزمون‌های عمومی", SITE + "/bank"]].concat(hub ? [["نمونه سوال " + hubName(hub), `${SITE}/bank/${hubSlug(hub)}`]] : []).concat([[cut(strip(q.title), 60), url]]);
   const ld = { "@context": "https://schema.org", "@graph": [
     { "@type": "WebPage", "@id": url + "#page", url, name: title, description: desc, inLanguage: "fa", isPartOf: { "@id": SITE + "/#site" }, dateModified: q.at, breadcrumb: { "@id": url + "#bc" } },
     Object.assign({ "@id": url + "#bc" }, BC(crumbs)),
     Object.assign({ "@type": "Quiz", "@id": url + "#quiz", name: strip(q.title), url, inLanguage: "fa", educationalUse: "practice", publisher: { "@id": SITE + "/#org" }, dateModified: q.at },
-      sub ? { about: sub.name } : {}, g ? { educationalLevel: hubName(g) } : {}),
+      sub ? { about: sub.name } : {}, g ? { educationalLevel: `${hubName(g)} (${klass(g)})` } : {},
+      sub && g ? { keywords: [`نمونه سوال ${sub.name} ${klass(g)}`, `آزمون ${sub.name} ${hubName(g)}`, `امتحان ${sub.name} ${GRADES[g - 1]}`].join("، ") } : {}),
   ] };
   /* یک پاراگراف معرفی از روی خود آزمون (درس، پایه، نوع و تعداد سؤال‌ها، موضوع) */
-  const intro = `این صفحه ${fa(n)} نمونه سوال${sub ? " " + sub.name : ""}${g ? ` ${hubName(g)} (${LEVEL(g)})` : ""} دارد${Object.keys(kinds).length ? "، شامل " + kindList(kinds) : ""}${topic ? (/^از /.test(topic) ? "، " + topic : `، درباره‌ی ${topic}`) : ""}. سؤال‌ها را همین‌جا بخوانید و با «شروع آزمون» آنلاین جواب بدهید؛ بعد از ثبت، نمره و پاسخ‌نامه همان لحظه نشان داده می‌شود. این آزمون برای تمرین و مرور پیش از امتحان مناسب است. برای شرکت در آزمون باید با شماره‌ی موبایل یا ایمیل وارد شوید.`;
+  const intro = `این صفحه ${fa(n)} نمونه سوال${sub ? " " + sub.name : ""}${g ? ` ${klass(g)} (${hubName(g)}، ${LEVEL(g)})` : ""} دارد${Object.keys(kinds).length ? "، شامل " + kindList(kinds) : ""}${topic ? (/^از /.test(topic) ? "، " + topic : `، درباره‌ی ${topic}`) : ""}. سؤال‌ها را همین‌جا بخوانید و با «شروع آزمون» آنلاین جواب بدهید؛ بعد از ثبت، نمره و پاسخ‌نامه همان لحظه نشان داده می‌شود. این آزمون برای تمرین و مرور پیش از امتحان مناسب است. برای شرکت در آزمون باید با شماره‌ی موبایل یا ایمیل وارد شوید.`;
   const items = q.questions.map((x) => {
     const opts = Array.isArray(x.options) && x.type !== "essay" ? x.options : [];
     return `<li class="card"><p>${txt(x.text)}</p>${opts.length ? `<ul class="qz-opts">${opts.map((o) => `<li>${ltr(o) ? `<bdi dir="ltr">${txt(o)}</bdi>` : txt(o)}</li>`).join("")}</ul>` : `<span class="qz-kind">${esc(TYPE[x.type] || "")}</span>`}</li>`;
@@ -264,7 +269,7 @@ ${strip(q.description) ? `<p class="lead">${esc(strip(q.description))}</p>` : `<
 <ul class="qz-meta"><li>${fa(n)} سؤال</li>${Object.entries(kinds).map(([k, c]) => `<li>${fa(c)} ${esc(k)}</li>`).join("")}</ul>
 <p>${esc(intro)}</p>
 <div class="cta">${start}</div>
-<h2>سؤال‌های آزمون</h2>
+<h2>سؤال‌های آزمون${sub && g ? ` ${esc(sub.name)} ${esc(klass(g))}` : ""}</h2>
 <p>پاسخ‌های درست اینجا نیامده‌اند؛ آزمون را بدهید تا نمره و پاسخ‌نامه را ببینید.</p>
 <ol class="qz-list">
 ${items}
@@ -284,8 +289,8 @@ for (const [g, list] of hubs) {
   const subs = [...groups.keys()];
   const subText = subs.length > 1 ? subs.slice(0, -1).join("، ") + " و " + subs[subs.length - 1] : subs[0];
   const nq = list.reduce((a, q) => a + q.questions.length, 0);
-  const title = `نمونه سوال پایه ${GRADES[g - 1]}${g <= 6 ? " دبستان" : ""} و آزمون آنلاین | پازمونک`;
-  const desc = cut(`نمونه سوال و آزمون آنلاین ${gn} (${LEVEL(g)}): ${fa(list.length)} آزمون و ${fa(nq)} سؤال در درس‌های ${subText}.`, 160);
+  const title = `نمونه سوال ${klass(g)} (پایه ${GRADES[g - 1]}${g <= 6 ? " دبستان" : ""}) و آزمون آنلاین | پازمونک`;
+  const desc = cut(`نمونه سوال و آزمون آنلاین ${klass(g)} (${gn}، ${LEVEL(g)}): ${fa(list.length)} آزمون و ${fa(nq)} سؤال در درس‌های ${subText}.`, 160);
   const ld = { "@context": "https://schema.org", "@graph": [
     { "@type": "CollectionPage", "@id": url + "#page", url, name: title, description: desc, inLanguage: "fa", isPartOf: { "@id": SITE + "/#site" }, breadcrumb: { "@id": url + "#bc" },
       mainEntity: { "@type": "ItemList", itemListElement: list.map((q, i) => ({ "@type": "ListItem", position: i + 1, url: `${SITE}/bank/${q.id}`, name: strip(q.title) })) } },
@@ -294,12 +299,12 @@ for (const [g, list] of hubs) {
   const html = head({ title, desc, url, robots: "index,follow,max-snippet:-1,max-image-preview:large", ld }) + `
 <section class="s"><div class="wrap"><div class="prose">
 <ol class="crumbs" aria-label="مسیر"><li><a href="/">پازمونک</a></li><li><a href="/bank">آزمون‌های عمومی</a></li><li aria-current="page">${esc(gn)}</li></ol>
-<h1>نمونه سوال و آزمون آنلاین ${esc(gn)}</h1>
+<h1>نمونه سوال و آزمون آنلاین ${esc(klass(g))} (${esc(gn)})</h1>
 <p class="lead">${esc(`همه‌ی آزمون‌های عمومی ${gn} (${LEVEL(g)}) در پازمونک: ${fa(list.length)} آزمون با ${fa(nq)} سؤال در درس‌های ${subText}.`)}</p>
 <p>روی هر آزمون بزنید تا سؤال‌هایش را ببینید، بعد با «شروع آزمون» آنلاین جواب بدهید؛ نمره و پاسخ‌نامه همان لحظه بعد از ثبت نشان داده می‌شود.</p>
 ${hubLinks(g)}
 </div>
-<div style="max-width:820px">${[...groups].map(([s, qs]) => `<h2 class="qz-sh">${esc(s === "سایر" ? "آزمون‌های دیگر " + gn : s + " " + gn)}</h2><div class="qz-rows">${qs.map(row).join("")}</div>`).join("\n")}</div>
+<div style="max-width:820px">${[...groups].map(([s, qs]) => `<h2 class="qz-sh">${esc(s === "سایر" ? "آزمون‌های دیگر " + klass(g) : "نمونه سوال " + s + " " + klass(g))}</h2><div class="qz-rows">${qs.map(row).join("")}</div>`).join("\n")}</div>
 <p style="margin-top:16px"><a href="/bank">همه‌ی آزمون‌های عمومی</a></p>
 <div class="cta" style="margin-top:20px"><a class="btn btn-p" href="/create">آزمون خودت را بساز</a></div>
 </div></section>
@@ -310,7 +315,7 @@ ${hubLinks(g)}
 /* ---------- 4. list page ---------- */
 {
   const url = `${SITE}/bank`;
-  const title = "آزمون‌های عمومی پازمونک | آزمون آنلاین رایگان";
+  const title = "آزمون‌های عمومی پازمونک | نمونه سوال و آزمون آنلاین رایگان";
   const desc = `آزمون‌های آنلاین آماده در پازمونک${indexable.length ? ` (${fa(indexable.length)} آزمون)` : ""}: سؤال‌ها را ببینید، آزمون را آنلاین بدهید و نمره‌تان را همان لحظه بگیرید.`;
   const ld = { "@context": "https://schema.org", "@graph": [
     { "@type": "CollectionPage", "@id": url + "#page", url, name: title, description: desc, inLanguage: "fa", isPartOf: { "@id": SITE + "/#site" }, breadcrumb: { "@id": url + "#bc" } },
@@ -325,7 +330,7 @@ ${hubLinks(g)}
 <ol class="crumbs" aria-label="مسیر"><li><a href="/">پازمونک</a></li><li aria-current="page">آزمون‌های عمومی</li></ol>
 <h1>آزمون‌های عمومی پازمونک</h1>
 <p class="lead">آزمون‌های آماده‌ای که پازمونک برای همه گذاشته است. روی هر آزمون بزنید، سؤال‌ها را ببینید و آزمون را آنلاین بدهید.</p>
-${hubs.size ? `<p class="qz-hubs"><b>نمونه سوال بر اساس پایه:</b> ${[...hubs.keys()].sort((a, b) => a - b).map((g) => `<a href="/bank/${hubSlug(g)}">${esc(hubName(g))}</a>`).join(" · ")}</p>` : ""}
+${hubs.size ? `<p class="qz-hubs"><b>نمونه سوال بر اساس پایه (کلاس اول تا دوازدهم):</b> ${[...hubs.keys()].sort((a, b) => a - b).map((g) => `<a href="/bank/${hubSlug(g)}">${esc(hubName(g))}</a>`).join(" · ")}</p>` : ""}
 </div>
 ${quizzes.length ? `<div style="max-width:820px">
 <input type="search" id="qzQ" class="qz-q" placeholder="جستجو در آزمون‌ها (مثلاً ریاضی پایه هفتم)" aria-label="جستجو در آزمون‌های عمومی" autocomplete="off" maxlength="100">
