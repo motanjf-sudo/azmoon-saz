@@ -88,7 +88,10 @@ function math(t) {
 /* in right-to-left text a sum like «۹ − ۵» is shown turned around (۵ − ۹); an invisible left-to-right isolate keeps it in reading order. Formulas ($...$) are left alone. */
 const BIDI_RUN = /[0-9\u06F0-\u06F9][0-9\u06F0-\u06F9\u066B.,]*(?:\s*[-+\u00D7\u00F7=<>\u2212]\s*[0-9\u06F0-\u06F9][0-9\u06F0-\u06F9\u066B.,]*)+/g;
 const bidi = (t) => (t.indexOf("\u2066") >= 0 ? t : t.split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$)/).map((x, k) => (k % 2 ? x : x.replace(BIDI_RUN, (m) => "\u2066" + m + "\u2069"))).join(""));
-const txt = (v) => esc(math(bidi(plain(v)))).replace(/\n/g, "<br>");
+/* an English sentence inside Persian text ("... کامل کنید: Look! The baby ___ .") stays together, left-to-right */
+const LAT_RUN = /[A-Za-z][A-Za-z0-9\u2019' ,.!?"()_\-:;\/&]*[A-Za-z0-9.!?)"'_]|[A-Za-z]/g;
+const latIso = (t) => (/[A-Za-z]/.test(t) && /[\u0600-\u06FF]/.test(t) ? t.split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$)/).map((x, k) => (k % 2 ? x : x.replace(LAT_RUN, (m) => "\u2066" + m + "\u2069"))).join("") : t);
+const txt = (v) => esc(math(latIso(bidi(plain(v))))).replace(/\n/g, "<br>");
 const strip = (v) => plain(v).replace(/\$+/g, "").replace(/\s+/g, " ").trim();
 const cut = (s, n) => (s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, "") + "…" : s);
 /* same as pz_norm in the database: one spelling for ي/ی، ك/ک، ة/ۀ/ه، أ/إ/آ/ا، اعراب و همزه (پایهٔ = پایه)، نیم‌فاصله، رقم فارسی/لاتین */
@@ -102,6 +105,8 @@ const gradeOf = (q) => {
   const m = (" " + norm(q.title) + " ").match(/ (?:پایه|کلاس) (?:ی )?(اول|دوم|سوم|چهارم|پنجم|ششم|هفتم|هشتم|نهم|دهم|یازدهم|دوازدهم) /);
   return m ? String(GRADES.indexOf(m[1]) + 1) : "0";
 };
+/* an option that is only English (like "It's blue.") is shown left-to-right, so its full stop stays at the end */
+const ltr = (o) => { const t = plain(o).replace(/\$[^$]*\$/g, ""); return /[A-Za-z]/.test(t) && !/[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(t); };
 const TYPE = { mcq: "چندگزینه‌ای", tf: "درست یا نادرست", essay: "تشریحی", blank: "جای خالی", fill: "جای خالی" };
 /* درس از روی عنوان (برای «آزمون‌های مرتبط» و صفحه‌ی هر پایه). fam: درس‌های هم‌خانواده کنار هم می‌آیند */
 const SUBJECTS = [["زیست شناسی", "زیست‌شناسی", "sci"], ["فیزیک", "فیزیک", "sci"], ["شیمی", "شیمی", "sci"], ["ریاضی", "ریاضی", "math"], ["علوم", "علوم", "sci"],
@@ -247,7 +252,7 @@ for (const q of quizzes) {
   const intro = `این صفحه ${fa(n)} نمونه سوال${sub ? " " + sub.name : ""}${g ? ` ${hubName(g)} (${LEVEL(g)})` : ""} دارد${Object.keys(kinds).length ? "، شامل " + kindList(kinds) : ""}${topic ? (/^از /.test(topic) ? "، " + topic : `، درباره‌ی ${topic}`) : ""}. سؤال‌ها را همین‌جا بخوانید و با «شروع آزمون» آنلاین جواب بدهید؛ بعد از ثبت، نمره و پاسخ‌نامه همان لحظه نشان داده می‌شود. این آزمون برای تمرین و مرور پیش از امتحان مناسب است. برای شرکت در آزمون باید با شماره‌ی موبایل یا ایمیل وارد شوید.`;
   const items = q.questions.map((x) => {
     const opts = Array.isArray(x.options) && x.type !== "essay" ? x.options : [];
-    return `<li class="card"><p>${txt(x.text)}</p>${opts.length ? `<ul class="qz-opts">${opts.map((o) => `<li>${txt(o)}</li>`).join("")}</ul>` : `<span class="qz-kind">${esc(TYPE[x.type] || "")}</span>`}</li>`;
+    return `<li class="card"><p>${txt(x.text)}</p>${opts.length ? `<ul class="qz-opts">${opts.map((o) => `<li>${ltr(o) ? `<bdi dir="ltr">${txt(o)}</bdi>` : txt(o)}</li>`).join("")}</ul>` : `<span class="qz-kind">${esc(TYPE[x.type] || "")}</span>`}</li>`;
   }).join("\n");
   const others = related(q, 8);
   const start = `<a class="btn btn-p" href="/q/${q.id}">شروع آزمون</a>`;
