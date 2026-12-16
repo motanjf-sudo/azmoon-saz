@@ -3773,11 +3773,17 @@
       '<div class="ap"><div class="ap-top"><span id="apTxt" role="status" aria-live="polite"></span>' +
       (dur ? '<span class="ap-time" id="tm" role="timer" aria-label="زمان باقی‌مانده">' + ICONS.clock + '<span id="tmTxt"></span></span>' : "") + '</div><div class="ap-bar"><i id="apBar"></i></div>' +
       (dur ? '<div class="ap-bar ap-tbar" aria-hidden="true"><i id="tmBar"></i></div><span class="sr-only" id="tmSr" role="status" aria-live="polite"></span>' : "") + "</div>" +
+      '<style>.qs-hide{display:none!important}.qnav{position:sticky;bottom:10px;z-index:6;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px 10px;margin:16px 0 10px;padding:10px;border-radius:22px;background:var(--bg)!important;border:1px solid var(--line);box-shadow:0 14px 34px -18px rgba(0,0,0,.45)}.qnav .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:104px;margin:0;width:auto;white-space:nowrap;padding-inline:16px}.qnav #qPrev{grid-column:1;justify-self:start}.qnav .qnav-pos{grid-column:2;text-align:center}.qnav #qNext,.qnav #submitBtn{grid-column:3;justify-self:end}.qnav #submitBtn.qs-extra{grid-column:1/-1;justify-self:center;min-width:min(100%,220px)}.qnav.qs-warn .btn{min-width:92px;min-height:40px;padding:8px 14px;font-size:.92rem;border-radius:14px}.qnav.qs-warn .btn svg{width:17px;height:17px}.qnav.qs-warn .qnav-pos{font-size:.85rem}.qnav .btn svg{width:20px;height:20px}.qnav-msg{grid-column:1/-1}.qnav-msg:empty{display:none}.qnav-msg>*{margin:0}.qnav-pos{color:var(--muted);font-weight:800;font-size:.92rem;white-space:nowrap}.qnav .btn[hidden]{display:none!important}.qnav .btn{translate:none!important}.qdots{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:6px 0 18px}.qdot{width:40px;height:40px;border-radius:50%;border:2px solid var(--line);background:var(--surface-solid,var(--surface));color:var(--text);font:inherit;font-weight:800;font-size:.95rem;cursor:pointer;padding:0;transition:transform .15s,background .2s}.qdot.done{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}.qdot.cur{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--accent);transform:scale(1.08)}.qdot.miss{border-color:var(--bad);color:var(--bad)}.qdot:focus-visible{outline:3px solid var(--accent);outline-offset:3px}.qcard.qs-in-n{animation:qsInN .28s ease}.qcard.qs-in-p{animation:qsInP .28s ease}@keyframes qsInN{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:none}}@keyframes qsInP{from{opacity:0;transform:translateX(10px)}to{opacity:1;transform:none}}@media (max-width:400px){.qnav{gap:10px 6px;padding:8px}.qnav .btn{min-width:0;padding-inline:12px}.qnav-pos{font-size:.8rem}.qnav.qs-warn .btn{min-width:0;padding-inline:10px}}@media (prefers-reduced-motion:reduce){.qcard.qs-in-n,.qcard.qs-in-p{animation:none}}</style>' +
       '<form id="f" novalidate>' +
       '<div class="card" id="nameCard"><div id="nameAcc" class="name-acc" hidden></div>' +
       '<div id="nameField"><label for="name">نام شما</label><input id="name" type="text" maxlength="100" autocomplete="name"></div></div>' +
-      qs.map((q, i) => '<fieldset class="card qcard" data-i="' + i + '">' + qHtml(q, i) + "</fieldset>").join("") +
-      '<div id="msg"></div><button class="btn" type="submit" id="submitBtn">' + (essay ? "ارسال پاسخ‌ها" : "ثبت پاسخ‌ها") + "</button></form>";
+      qs.map((q, i) => '<fieldset class="card qcard" tabindex="-1" data-i="' + i + '">' + qHtml(q, i) + "</fieldset>").join("") +
+      '<div class="qnav"><div id="msg" class="qnav-msg"></div><button class="btn ghost" type="button" id="qPrev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>قبلی</button>' +
+      '<span class="qnav-pos" id="qPos" aria-live="polite"></span>' +
+      '<button class="btn" type="button" id="qNext">بعدی<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>' +
+      '<button class="btn" type="submit" id="submitBtn" hidden>' + (essay ? "ارسال پاسخ‌ها" : "ثبت پاسخ‌ها") + "</button></div>" +
+      '<div class="qdots" id="qDots" aria-label="رفتن به سؤال">' + qs.map((q, i) => '<button type="button" class="qdot" data-go="' + i + '" aria-label="سؤال ' + faNum(i + 1) + '">' + faNum(i + 1) + "</button>").join("") + "</div>" +
+      "</form>";
 
     renderMath(app);
     const form = document.getElementById("f");
@@ -3807,6 +3813,7 @@
       const done = answers.filter((a, i) => isAnsAt(i)).length;
       document.getElementById("apTxt").textContent = faNum(done) + " از " + faNum(n) + " سؤال پاسخ داده شده";
       document.getElementById("apBar").style.setProperty("--v", n ? done / n : 0);
+      if (typeof syncDots === "function") syncDots();
     };
     /* پاسخ‌ها در همین زبانه نگه داشته می‌شوند تا اگر صفحه دوباره بارگذاری شد یا نشست منقضی شد و دوباره وارد شد، از دست نروند */
     const DKEY = "takeDraft:" + id;
@@ -3824,6 +3831,34 @@
         if (r) { r.checked = true; answers[i] = v; }
       });
     } catch (e) { /* بی‌اهمیت */ }
+    /* یک سؤال در هر صفحه، با دکمه‌های «بعدی» و «قبلی» و شماره‌ی سؤال‌ها برای پرش مستقیم */
+    let cur = 0, showSub = false;
+    const cards = [...form.querySelectorAll(".qcard")], dots = [...form.querySelectorAll(".qdot")];
+    const qPrev = document.getElementById("qPrev"), qNext = document.getElementById("qNext"), qPos = document.getElementById("qPos"), subBtn = document.getElementById("submitBtn");
+    const syncDots = () => dots.forEach((d, i) => { d.classList.toggle("done", isAnsAt(i)); d.classList.toggle("cur", i === cur); if (isAnsAt(i)) d.classList.remove("miss"); d.setAttribute("aria-current", i === cur ? "step" : "false"); });
+    const go = (i, focus) => {
+      i = Math.max(0, Math.min(n - 1, i));
+      const dir = i >= cur ? "qs-in-n" : "qs-in-p";
+      const moved = i !== cur;
+      cur = i;
+      cards.forEach((c, k) => { c.classList.toggle("qs-hide", k !== i); c.classList.remove("qs-in-n", "qs-in-p"); });
+      if (moved && !reduceMotion()) { void cards[i].offsetWidth; cards[i].classList.add(dir); }
+      nameCard.classList.toggle("qs-hide", i !== 0);
+      qPrev.hidden = i === 0;
+      qNext.hidden = i === n - 1; subBtn.hidden = i !== n - 1 && !showSub; subBtn.classList.toggle("qs-extra", i !== n - 1); subBtn.parentNode.classList.toggle("qs-warn", showSub);
+      qPos.textContent = "سؤال " + faNum(i + 1) + " از " + faNum(n);
+      syncDots();
+      if (moved) { const r = cards[i].getBoundingClientRect(); if (r.top < 72) window.scrollTo({ top: window.scrollY + r.top - 84, behavior: reduceMotion() ? "auto" : "smooth" }); }
+      if (focus) cards[i].focus({ preventScroll: true });
+    };
+    qNext.addEventListener("click", () => go(cur + 1, true));
+    qPrev.addEventListener("click", () => go(cur - 1, true));
+    form.querySelector("#qDots").addEventListener("click", (e) => { const b = e.target.closest(".qdot"); if (b) go(Number(b.dataset.go), true); });
+    form.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || !e.target || e.target.tagName === "TEXTAREA" || e.target.tagName === "BUTTON" || e.target.id === "name") return;
+      if (cur < n - 1) { e.preventDefault(); go(cur + 1, true); }
+    });
+    go(0, false);
     updateProgress();
 
     form.addEventListener("change", (e) => {
@@ -3862,6 +3897,7 @@
       if (!name) {
         if (!over) {
           fail("نام خود را وارد کنید.");
+          go(0, false);
           nameEl.classList.add("bad");
           nameEl.scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "center" });
           nameEl.focus({ preventScroll: true });
@@ -3876,10 +3912,10 @@
       if (essay && !over && left.length === n) { fail("حداقل به یک سؤال پاسخ بدهید."); return; }
       if (left.length && !skipOk && !over) {
         skipOk = true;
-        left.forEach((i) => { const c = form.querySelector('.qcard[data-i="' + i + '"]'); if (c) c.classList.add("unanswered"); });
+        left.forEach((i) => { const c = form.querySelector('.qcard[data-i="' + i + '"]'); if (c) c.classList.add("unanswered"); if (dots[i]) dots[i].classList.add("miss"); });
         msg.innerHTML = '<div class="warn" role="alert">به ' + faNum(left.length) + " سؤال پاسخ نداده‌اید. اگر می‌خواهید همین‌طور ثبت شود دوباره روی «ثبت پاسخ‌ها» بزنید.</div>";
-        const first = form.querySelector('.qcard[data-i="' + left[0] + '"]');
-        if (first) first.scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "center" });
+        showSub = true;
+        go(left[0], true);
         return;
       }
       const btn = document.getElementById("submitBtn");
