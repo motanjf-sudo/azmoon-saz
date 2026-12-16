@@ -31,13 +31,23 @@
   };
   const ACTIVE_MODES = ["tf", "mcq", "essay", "mixed"];
   /* ساخت با هوش مصنوعی: سه نوع سؤال که مستقل از هم انتخاب می‌شوند؛ ترکیبشان به یک «mode» برای سرور تبدیل می‌شود */
-  const AI_TYPES = [["tf", "درست / نادرست", "خودکار تصحیح می‌شود", "check"], ["mcq", "تستی", "چهارگزینه‌ای، خودکار", "list"], ["essay", "تشریحی", "تصحیح دستی", "pen"]];
+  const AI_TYPES = [["tf", "درست / نادرست", "خودکار تصحیح می‌شود", "check"], ["mcq", "تستی", "چهارگزینه‌ای، خودکار", "list"], ["essay", "تشریحی", "پاسخ نوشتاری", "pen"]];
   const AI_MODE_TYPES = { mcq: ["mcq"], tf: ["tf"], mixed: ["mcq", "tf"], essay: ["essay"], mcq_essay: ["mcq", "essay"], tf_essay: ["tf", "essay"], mixed_essay: ["mcq", "tf", "essay"] };
   const aiModeOf = (set) => {
     const k = (set.has("mcq") ? "m" : "") + (set.has("tf") ? "t" : ""), e = set.has("essay");
     return !k ? (e ? "essay" : "mcq") : (k === "mt" ? "mixed" : k === "m" ? "mcq" : "tf") + (e ? "_essay" : "");
   };
   const hasEssayQ = (qs) => Array.isArray(qs) && qs.some((q) => q && q.type === "essay");
+  /* هزینه‌ی ساخت: با تصحیح خودکار تشریحی‌ها ضریب (۱ + سهم تشریحی) دارد؛ k = تعداد نوع سؤال‌های انتخاب‌شده (۱ → ×۲، ۲ → ×۱٫۵، ۳ → ×۴/۳).
+     گرد به نزدیک‌ترین عدد صحیح و اگر دقیقاً وسط بود، عدد کمتر. (همان قاعده‌ی سرور) */
+  const genCost = (cnt, unit, k) => {
+    const base = cnt * unit;
+    if (!k) return base;
+    const num = base * (k + 1), q = Math.floor(num / k), r = num - q * k;
+    return 2 * r > k ? q + 1 : q;
+  };
+  /* آزمون‌هایی که پاسخ تشریحی‌شان خودکار تصحیح می‌شود (به‌ازای هر شناسه‌ی آزمون؛ فقط برای تنظیم متن صفحه‌ها) */
+  const ESAUTO = {};
 
   /* بزرگ‌شدن خودکار کادرهای چندخطی (متن طولانی و فرمول در موبایل بریده نشود) */
   function grow(t) {
@@ -614,6 +624,21 @@
       ".es-auto .es-a{opacity:.92}.es-autolbl{font-size:.82rem;font-weight:700;color:var(--muted);margin-top:6px}.es-autolbl.r-ok{color:var(--ok)}.es-autolbl.r-bad{color:var(--bad)}" +
       ".es-q.es-auto.r-ok{border-inline-start:3px solid var(--ok)}.es-q.es-auto.r-bad{border-inline-start:3px solid var(--bad)}" +
       ".es-note[hidden]{display:none}.es-note{margin:12px 0;border-inline-start:5px solid var(--accent);padding:12px 16px;line-height:2}" +
+      ".esAuto{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;margin:14px 0 2px;padding:14px 16px;border:1.5px solid var(--line);border-radius:18px;background:var(--field);color:var(--text);font:inherit;font-weight:800;text-align:start;cursor:pointer;transition:border-color .25s,background .25s}" +
+      ".esAuto[hidden]{display:none}.esAuto:hover{border-color:var(--line-2)}.esAuto:focus-visible{outline:3px solid var(--accent);outline-offset:2px}" +
+      ".esAuto[aria-checked=true]{border-color:var(--accent)}" +
+      ".esAuto .sw{position:relative;flex:none;width:52px;height:30px;border-radius:99px;background:var(--line-2);transition:background .2s}" +
+      ".esAuto .sw::after{content:\"\";position:absolute;top:3px;inset-inline-start:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.3);transition:transform .2s}" +
+      ".esAuto[aria-checked=true] .sw{background:var(--accent)}.esAuto[aria-checked=true] .sw::after{transform:translateX(-22px)}" +
+      "@media (prefers-reduced-motion:reduce){.esAuto,.esAuto .sw,.esAuto .sw::after{transition:none}}" +
+      "#esList .es-sub-b{padding:6px 14px 16px}" +
+      "#esList .es-q{background:var(--field);border:1px solid var(--line-2);border-radius:16px;padding:14px 14px 12px;margin-top:12px}" +
+      "#esList .es-qt{font-size:.97rem}" +
+      "#esList .es-qt b{display:inline-grid;place-items:center;min-width:26px;height:26px;padding:0 4px;border-radius:9px;background:var(--btn-grad);color:var(--on-accent);margin-inline-end:6px;font-size:.85rem}" +
+      "#esList .es-a{background:var(--surface-solid,#fff);border:1px dashed var(--line-2);border-radius:12px}" +
+      "#esList .es-mk{gap:10px}" +
+      "#esList .es-m{width:auto;flex:1;height:46px;border-radius:14px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font:inherit;font-weight:800;font-size:.95rem}" +
+      "#esList .es-m.ok::after{content:\"درست\"}#esList .es-m.no::after{content:\"نادرست\"}" +
       ".es-ans{display:block;width:100%;min-height:124px;margin-top:10px;overflow:hidden;resize:none;line-height:2}" +
       ".es-st-h{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}" +
       ".es-chip{display:inline-flex;align-items:center;gap:6px;flex:none;padding:3px 12px;border-radius:999px;font-size:.82rem;font-weight:800;white-space:nowrap}" +
@@ -1792,6 +1817,74 @@
     };
   }
 
+  /* گوی «در حال تصحیح»: همان گوی ساخت آزمون؛ وقتی تصحیح تمام شد، نتیجه‌ی شرکت‌کننده نشان داده می‌شود */
+  async function gradesSeen() {
+    try {
+      const list = await rpc("essay_notices", { p_token: tokenOf() });
+      const cur = auth.get() || {};
+      const key = "seenGrade_" + (cur.phone || cur.email);
+      if (!gr.seen) gr.seen = new Set(store.get(key, []));
+      (Array.isArray(list) ? list : []).forEach((x) => { if (x && x.sid) gr.seen.add(x.sid + "|" + x.graded_at); });
+      store.set(key, Array.from(gr.seen).slice(-100));
+    } catch (e) { /* بی‌اهمیت */ }
+  }
+  function viewGrading(quiz, id, token, note) {
+    genCss();
+    setTitle("در حال تصحیح…");
+    window.scrollTo(0, 0);
+    app.innerHTML =
+      '<section class="gv"><div class="gv-stage"><canvas class="gv-cv" aria-hidden="true"></canvas></div><div class="gv-body" id="gvBody" role="status" aria-live="polite"></div></section>';
+    const body = document.getElementById("gvBody");
+    body.innerHTML = '<span class="gv-sr">در حال تصحیح پاسخ‌ها</span>' +
+      '<div class="gv-msg" aria-hidden="true"><span>پاسخ‌ها را می‌خوانم</span><span>هر پاسخ را با سؤالش می‌سنجم</span><span>نمره‌ها را ثبت می‌کنم</span></div>';
+    const orb = GenOrb(app.querySelector(".gv-cv"));
+    const gvBox = app.querySelector(".gv");
+    const fit = () => {
+      let top = 0, n = gvBox;
+      while (n) { top += n.offsetTop || 0; n = n.offsetParent; }
+      const vh = window.innerHeight || document.documentElement.clientHeight;
+      gvBox.style.setProperty("--gv-h", String(Math.max(340, Math.round(vh - top))));
+      gvBox.style.setProperty("--gv-c", String(Math.round(vh / 2 - top)));
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    window.addEventListener("orientationchange", fit);
+    const fitT = setTimeout(fit, 400);
+    let gone = false, timer = 0, fin = 0, fails = 0;
+    const t0 = Date.now();
+    function leave() {
+      if (gone) return;
+      gone = true;
+      clearTimeout(timer);
+      clearTimeout(fitT);
+      clearTimeout(fin);
+      window.removeEventListener("resize", fit);
+      window.removeEventListener("orientationchange", fit);
+      orb.destroy();
+    }
+    const sent = () => { leave(); cleanup = null; showEssaySent(quiz, token, note, id); };
+    async function tick() {
+      timer = 0;
+      let r = null;
+      try { r = await rpc("essay_ai_state", { p_id: id, p_token: tokenOf() }); fails = 0; } catch (e) { fails++; }
+      if (gone || token !== routeToken) return;
+      const st = r && r.status;
+      if (r && st === "done") {
+        orb.finish(true);
+        setTitle("تصحیح شد");
+        body.innerHTML = '<h1 class="gv-h gv-fade">تصحیح شد</h1>';
+        await gradesSeen();
+        fin = setTimeout(() => { if (gone || token !== routeToken) return; leave(); cleanup = null; viewTake(id, token); }, 1100);
+        return;
+      }
+      if (r && st === "failed") { ESAUTO[id] = false; return sent(); }
+      if ((r && !st) || fails >= 5 || Date.now() - t0 > 150000) return sent();
+      timer = setTimeout(tick, fails ? 3000 : 2000);
+    }
+    timer = setTimeout(tick, 1500);
+    return leave;
+  }
+
   function viewAI() {
     setTitle("ساخت آزمون با هوش مصنوعی");
     fzCss();
@@ -1800,7 +1893,7 @@
     tkSync(true);
     const pf = GEN.prefill;
     GEN.prefill = null;
-    const st = { types: new Set(["mcq"]), level: "medium", count: 10 };
+    const st = { types: new Set(["mcq"]), level: "medium", count: 10, auto: true };
     if (pf) {
       if (AI_MODE_TYPES[pf.mode]) st.types = new Set(AI_MODE_TYPES[pf.mode]);
       if (pf.level === "easy" || pf.level === "medium" || pf.level === "hard") st.level = pf.level;
@@ -1828,8 +1921,9 @@
       '<label id="mtL">نوع سؤال‌ها</label>' +
       '<div class="mt-grid" id="mtGrid" role="group" aria-labelledby="mtL">' +
       AI_TYPES.map((t) => '<button type="button" class="mt-chip" data-v="' + t[0] + '" aria-pressed="' + String(st.types.has(t[0])) + '"><span class="mt-ck" aria-hidden="true">' + ICONS.tick + '</span><span class="mt-ic" aria-hidden="true">' + ICONS[t[3]] + '</span><span class="mt-t">' + t[1] + '</span><span class="mt-s">' + t[2] + "</span></button>").join("") + "</div>" +
+      '<button type="button" class="esAuto" id="esAuto" role="switch" aria-checked="' + String(st.auto) + '"' + (st.types.has("essay") ? "" : " hidden") + '><span class="esAuto-t">تصحیح خودکار پاسخ‌های تشریحی</span><span class="sw" aria-hidden="true"></span></button>' +
       '<p class="mt-hint" id="mtHint" role="status" aria-live="polite"></p>' +
-      '<div class="card es-note" id="esAiNote" role="note"' + (st.types.has("essay") ? "" : " hidden") + '><b>تشریحی‌ها خودکار تصحیح نمی‌شوند.</b> خودتان با ✓ و ✗ تصحیح می‌کنید و شرکت‌کننده با اعلان باخبر می‌شود.<span id="esAiMore"></span></div>' +
+      '<div class="card es-note" id="esAiNote" role="note"' + (st.types.has("essay") && !st.auto ? "" : " hidden") + '><b>تشریحی‌ها خودکار تصحیح نمی‌شوند.</b> خودتان با ✓ و ✗ تصحیح می‌کنید و شرکت‌کننده با اعلان باخبر می‌شود.<span id="esAiMore"></span></div>' +
       '<label>درجه‌ی سختی</label>' + seg("level", [["easy", "آسان"], ["medium", "متوسط"], ["hard", "سخت"]]) +
       '<label for="count">تعداد سؤال</label><div class="stepper"><button type="button" id="cm" aria-label="کمتر">−</button><input id="count" type="text" inputmode="numeric" value="' + faNum(st.count) + '" aria-label="تعداد سؤال"><button type="button" id="cp" aria-label="بیشتر">+</button><span class="hint">از ۱ تا ۳۰</span></div>' +
       durHtml(["none", "auto", "set"], "none", 15) +
@@ -1865,9 +1959,11 @@
       const hint = document.getElementById("mtHint");
       hint.classList.toggle("bad", !!warn);
       hint.textContent = warn ? "دست‌کم یک نوع سؤال باید انتخاب شود." : names.length > 1 ? "آزمون ترکیبی: " + names.join(" + ") : "برای ساخت آزمون ترکیبی، چند نوع را با هم انتخاب کنید.";
+      const sw = document.getElementById("esAuto");
+      if (sw) { sw.hidden = !st.types.has("essay"); sw.setAttribute("aria-checked", String(st.auto)); }
       const note = document.getElementById("esAiNote");
       if (note) {
-        note.hidden = !st.types.has("essay");
+        note.hidden = !st.types.has("essay") || st.auto;
         const more = document.getElementById("esAiMore");
         if (more) more.textContent = st.types.size > 1 ? " بقیه‌ی سؤال‌ها همان لحظه تصحیح می‌شود." : "";
       }
@@ -1885,18 +1981,21 @@
         st.types.delete(v);
       } else st.types.add(v);
       mtSync(false);
+      paintCost();
     });
+    $("esAuto").addEventListener("click", () => { if (busy) return; st.auto = !st.auto; mtSync(false); paintCost(); });
     mtSync(false);
 
     /* هزینه‌ی همین آزمون به پولک: همیشه روی صفحه و روی دکمه دیده می‌شود */
     const cost = $("tkCost"), goCost = $("goCost");
+    const essayK = () => (st.auto && st.types.has("essay") ? st.types.size : 0);
     const paintCost = () => {
-      const c = st.count, p = pick.price(), t = c * p, b = tk.bal;
+      const c = st.count, p = pick.price(), k = essayK(), t = genCost(c, p, k), b = tk.bal;
       const low = b != null && b < t;
       cost.className = "tk-cost" + (low ? " low" : "");
       cost.innerHTML = low
         ? "برای " + faNum(c) + " سؤال با «" + esc(pick.name()) + "»، " + faNum(t) + " پولک لازم است و موجودی شما " + faNum(b) + " پولک است. تعداد سؤال را کمتر کنید، مدل ارزان‌تر بردارید یا " + '<a href="/tokens">پولک بخرید</a>.'
-        : "هر سؤال با «" + esc(pick.name()) + "» " + faNum(p) + " پولک است؛ این آزمون <b>" + faNum(t) + " پولک</b> مصرف می‌کند.";
+        : (k ? "" : "هر سؤال با «" + esc(pick.name()) + "» " + faNum(p) + " پولک است؛ ") + "این آزمون <b>" + faNum(t) + " پولک</b> مصرف می‌کند.";
       goCost.textContent = " · " + faNum(t) + " پولک";
     };
     const setCount = (n) => { st.count = Math.min(30, Math.max(1, n)); $("count").value = faNum(st.count); paintCost(); };
@@ -1925,10 +2024,11 @@
       setCount(parseCount());
       const t = $("topic").value.trim();
       if (!t) { $("topic").classList.add("bad"); $("topic").focus(); return fail("موضوع آزمون را بنویسید."); }
-      const need = st.count * pick.price();
+      const need = genCost(st.count, pick.price(), essayK());
       if (tk.bal != null && tk.bal < need) return fail("پولک شما کافی نیست؛ موجودی شما " + faNum(tk.bal) + " پولک است و این آزمون " + faNum(need) + " پولک می‌خواهد. تعداد سؤال را کمتر کنید، مدل ارزان‌تر بردارید یا پولک بخرید.", buyLink);
       const wantDur = durCtl.mode();
       const params = { mode: aiModeOf(st.types), level: st.level, count: st.count, topic: t, ai: pick.id(), dur_mode: wantDur, dur_min: wantDur === "set" ? okDur(durCtl.min()) : null, group: createGroup || null };
+      if (essayK()) params.essay_auto = true;
       const sig = JSON.stringify(params);
       if (!idem || idem.sig !== sig) idem = { sig: sig, key: genKey() };
       lockUi(true);
@@ -3459,6 +3559,14 @@
     if (token !== routeToken) return;
     if (!quiz || !Array.isArray(quiz.questions)) return showError("این آزمون پیدا نشد.");
     setTitle(quiz.title);
+    /* آزمونی که پاسخ‌های تشریحی‌اش خودکار تصحیح می‌شود (اگر قابلیتش روی سرور نیست، همان حالت قبل می‌ماند) */
+    ESAUTO[id] = false;
+    if (!quiz.questions.length || hasEssayQ(quiz.questions)) {
+      let ai = null;
+      try { ai = await rpc("essay_ai_state", { p_id: id, p_token: tokenOf() }); } catch (e) { ai = null; }
+      if (token !== routeToken) return;
+      ESAUTO[id] = !!(ai && ai.auto);
+    }
     /* سقف دفعات شرکت: اگر تمام شده باشد، به‌جای آزمون صفحه‌ی پایان فرصت نشان داده می‌شود (اگر قابلیتش نصب نیست، نادیده گرفته می‌شود) */
     let att = null;
     try { att = await rpc("quiz_attempts", { p_id: id, p_token: tokenOf() }); } catch (e) { att = null; }
@@ -3487,7 +3595,8 @@
   /* ---------- آزمون تشریحی: صفحه‌ی ارسال، وضعیت و تصحیح ---------- */
   const faWhen = (v) => { const t = new Date(v); return isNaN(t) ? "" : t.toLocaleDateString("fa-IR") + " — " + t.toLocaleTimeString("fa-IR", { hour: "2-digit", minute: "2-digit" }); };
 
-  function showEssaySent(quiz, token, note) {
+  function showEssaySent(quiz, token, note, id) {
+    const au = !!ESAUTO[id || quiz.id];
     setTitle(quiz.title);
     window.scrollTo(0, 0);
     app.innerHTML =
@@ -3496,8 +3605,8 @@
       '<div class="nm-seal" aria-hidden="true">' + ICONS.tick + "</div>" +
       '<h1 class="nm-h">آزمون شما فرستاده شد</h1>' +
       '<div class="nm-orn" aria-hidden="true"><i></i><b></b><i></i></div>' +
-      '<p class="nm-p q">پاسخ‌های شما برای سازنده‌ی آزمون ارسال شد.</p>' +
-      '<p class="nm-p">' + (quiz.questions.some((q) => q && q.type !== "essay") ? "سؤال‌های تشریحی را سازنده‌ی آزمون تصحیح می‌کند؛ وقتی تصحیح شد در همین سایت به شما خبر می‌دهیم. نتیجه‌ی بخش تستی و درست/نادرست را همین الان در وضعیت آزمون می‌بینید." : "این آزمون خودکار تصحیح نمی‌شود. وقتی سازنده‌ی آزمون آن را تصحیح کند، در همین سایت به شما خبر می‌دهیم و نتیجه را همین‌جا می‌بینید.") + "</p>" +
+      '<p class="nm-p q">' + (au ? "پاسخ‌های شما ثبت شد." : "پاسخ‌های شما برای سازنده‌ی آزمون ارسال شد.") + "</p>" +
+      '<p class="nm-p">' + (au ? "نتیجه‌ی تصحیح را در «وضعیت آزمون» می‌بینید؛ وقتی تصحیح شد، در همین سایت هم به شما خبر می‌دهیم." : quiz.questions.some((q) => q && q.type !== "essay") ? "سؤال‌های تشریحی را سازنده‌ی آزمون تصحیح می‌کند؛ وقتی تصحیح شد در همین سایت به شما خبر می‌دهیم. نتیجه‌ی بخش تستی و درست/نادرست را همین الان در وضعیت آزمون می‌بینید." : "این آزمون خودکار تصحیح نمی‌شود. وقتی سازنده‌ی آزمون آن را تصحیح کند، در همین سایت به شما خبر می‌دهیم و نتیجه را همین‌جا می‌بینید.") + "</p>" +
       '<div class="actions"><button class="btn" type="button" id="esSt">دیدن وضعیت آزمون</button><a class="btn ghost" href="/">صفحه‌ی اصلی</a></div></div>' +
       makeCta();
     document.getElementById("esSt").addEventListener("click", () => { viewTake(quiz.id, token); window.scrollTo(0, 0); });
@@ -3525,8 +3634,8 @@
         (done
           ? '<p class="es-sum"><b>' + faNum(okN) + " از " + faNum(qs.length) + "</b> " + (hasAuto ? "نمره‌ی نهایی شما." : "پاسخ شما درست تشخیص داده شد.") + "</p>"
           : hasAuto
-            ? '<p class="es-sum">بخش تستی و درست/نادرست: <b>' + faNum(autoOk) + " از " + faNum(autoTot) + '</b> درست.</p><p class="hint">سؤال‌های تشریحی هنوز تصحیح نشده است؛ بعد از تصحیح سازنده، در همین سایت اعلان می‌گیرید.</p>'
-            : '<p class="hint">سازنده‌ی آزمون هنوز آن را تصحیح نکرده است؛ بعد از تصحیح، در همین سایت اعلان می‌گیرید.</p>') +
+            ? '<p class="es-sum">بخش تستی و درست/نادرست: <b>' + faNum(autoOk) + " از " + faNum(autoTot) + '</b> درست.</p><p class="hint">' + (ESAUTO[id] ? "سؤال‌های تشریحی هنوز تصحیح نشده است؛ بعد از تصحیح، در همین سایت اعلان می‌گیرید." : "سؤال‌های تشریحی هنوز تصحیح نشده است؛ بعد از تصحیح سازنده، در همین سایت اعلان می‌گیرید.") + "</p>"
+            : '<p class="hint">' + (ESAUTO[id] ? "تصحیح پاسخ‌ها هنوز انجام نشده است؛ بعد از تصحیح، در همین سایت اعلان می‌گیرید." : "سازنده‌ی آزمون هنوز آن را تصحیح نکرده است؛ بعد از تصحیح، در همین سایت اعلان می‌گیرید.") + "</p>") +
         qs.map((q, i) => {
           const m = mOf(i);
           let body;
@@ -3545,7 +3654,7 @@
     app.innerHTML =
       "<h1>" + esc(quiz.title) + "</h1>" +
       (quiz.group_name ? groupChip(quiz.group_name) : "") +
-      '<p class="muted">' + (hasAuto ? "سؤال‌های تشریحی این آزمون را سازنده‌ی آزمون تصحیح می‌کند." : "این آزمون تشریحی است و خودکار تصحیح نمی‌شود؛ سازنده‌ی آزمون آن را تصحیح می‌کند.") + "</p>" +
+      '<p class="muted">' + (ESAUTO[id] ? "پاسخ‌های تشریحی این آزمون تصحیح می‌شود و نتیجه را در همین صفحه می‌بینید." : hasAuto ? "سؤال‌های تشریحی این آزمون را سازنده‌ی آزمون تصحیح می‌کند." : "این آزمون تشریحی است و خودکار تصحیح نمی‌شود؛ سازنده‌ی آزمون آن را تصحیح می‌کند.") + "</p>" +
       subs.slice(0, 20).map(card).join("") +
       makeCta() +
       '<div class="actions">' + (canAgain ? '<button class="btn" type="button" id="esAgain">شرکت دوباره</button>' : "") + '<a class="btn ghost" href="/">صفحه‌ی اصلی</a></div>';
@@ -3566,7 +3675,7 @@
       '<div class="stat"><b id="esG">' + faNum(g) + "</b><span>تصحیح‌شده</span></div></div>" +
       '<div class="card"><h2>تصحیح آزمون</h2>' +
       (subs.length
-        ? '<p class="hint">پاسخ هر نفر را بخوانید و زیر هر پاسخ تشریحی ✓ (درست) یا ✗ (نادرست) را بزنید.' + (Array.isArray(qs) && qs.some((q) => q && q.type !== "essay") ? " سؤال‌های تستی و درست/نادرست خودکار تصحیح شده‌اند." : "") + " با «ثبت تصحیح»، برای همان شرکت‌کننده اعلان «آزمون شما تصحیح شد» می‌رود.</p>" + '<div id="esList"></div>'
+        ? '<p class="hint">پاسخ هر نفر را بخوانید و زیر هر پاسخ «درست» یا «نادرست» را بزنید. با «ثبت تصحیح»، برای همان شرکت‌کننده ثبت می‌شود.</p>' + '<div id="esList"></div>'
         : '<p class="muted">هنوز کسی در آزمون شرکت نکرده است. وقتی کسی پاسخ بدهد، همین‌جا پاسخ‌هایش را می‌بینید و تصحیح می‌کنید.</p>') +
       '<div class="actions"><button class="btn ghost small" type="button" id="refresh">به‌روزرسانی</button></div></div>';
   }
@@ -3604,19 +3713,7 @@
       body.hidden = true;
       const btns = [];
       qs.forEach((q, i) => {
-        if (!isEsQ(i)) {
-          /* تستی / درست‌نادرست: خودکار تصحیح شده؛ فقط نشان داده می‌شود */
-          const opts = Array.isArray(q.options) ? q.options : [];
-          const has = Number.isInteger(ans[i]) && ans[i] >= 0 && ans[i] < opts.length;
-          const r = au[i] === true ? "r-ok" : au[i] === false ? "r-bad" : "";
-          btns.push(null);
-          body.appendChild(el("div", { class: "es-q es-auto " + r }, [
-            el("div", { class: "es-qt", html: "<b>" + faNum(i + 1) + ".</b> " + esc(q.text) }),
-            has ? el("div", { class: "es-a", dir: "auto", text: opts[ans[i]] }) : el("div", { class: "es-a es-empty", text: "پاسخی داده نشده" }),
-            el("div", { class: "es-autolbl " + r, text: au[i] === true ? "✓ درست (خودکار)" : au[i] === false ? "✗ نادرست (خودکار)" : "خودکار" }),
-          ]));
-          return;
-        }
+        if (!isEsQ(i)) { btns.push(null); return; }   /* فقط سؤال‌های تشریحی به سازنده می‌رسد */
         const a = String(ans[i] == null ? "" : ans[i]);
         const ok = el("button", { class: "es-m ok", type: "button", "aria-pressed": "false", "aria-label": "پاسخ سؤال " + faNum(i + 1) + " درست است", html: ICONS.tick });
         const no = el("button", { class: "es-m no", type: "button", "aria-pressed": "false", "aria-label": "پاسخ سؤال " + faNum(i + 1) + " نادرست است", html: ICONS.cross });
@@ -3769,7 +3866,7 @@
       "<h1>" + esc(quiz.title) + "</h1>" +
       (quiz.group_name ? groupChip(quiz.group_name) : "") +
       (quiz.description ? '<p class="muted">' + esc(quiz.description) + "</p>" : "") +
-      (essay ? '<div class="card es-note" role="note"><b>' + (allEssay ? "این آزمون تشریحی است." : "این آزمون سؤال تشریحی دارد.") + "</b> " + (allEssay ? "پاسخ‌ها را بنویسید؛ نمره‌ی خودکار داده نمی‌شود و سازنده‌ی آزمون خودش آن را تصحیح می‌کند." : "سؤال‌های تشریحی را سازنده‌ی آزمون تصحیح می‌کند؛ بقیه‌ی سؤال‌ها همان لحظه تصحیح می‌شود.") + "</div>" : "") +
+      (essay ? '<div class="card es-note" role="note"><b>' + (allEssay ? "این آزمون تشریحی است." : "این آزمون سؤال تشریحی دارد.") + "</b> " + (ESAUTO[id] ? "پاسخ‌ها را بنویسید و ارسال کنید؛ نتیجه‌ی تصحیح را در همین سایت می‌بینید." : allEssay ? "پاسخ‌ها را بنویسید؛ نمره‌ی خودکار داده نمی‌شود و سازنده‌ی آزمون خودش آن را تصحیح می‌کند." : "سؤال‌های تشریحی را سازنده‌ی آزمون تصحیح می‌کند؛ بقیه‌ی سؤال‌ها همان لحظه تصحیح می‌شود.") + "</div>" : "") +
       (dur ? '<div class="ap"><div class="ap-top" style="justify-content:center;margin-bottom:0"><span class="ap-time" id="tm" role="timer" aria-label="زمان باقی‌مانده">' + ICONS.clock + '<span id="tmTxt"></span></span></div>' +
         '<div class="ap-bar ap-tbar" aria-hidden="true"><i id="tmBar"></i></div><span class="sr-only" id="tmSr" role="status" aria-live="polite"></span></div>' : "") +
       '<style>.qs-hide{display:none!important}.qnav{position:sticky;bottom:10px;z-index:6;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px 10px;margin:16px 0 10px;padding:10px;border-radius:22px;background:var(--bg)!important;border:1px solid var(--line);box-shadow:0 14px 34px -18px rgba(0,0,0,.45)}.qnav .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:104px;margin:0;width:auto;white-space:nowrap;padding-inline:16px}.qnav #qPrev{grid-column:1;justify-self:start}.qnav .qnav-pos{grid-column:2;text-align:center}.qnav #qNext,.qnav #submitBtn{grid-column:3;justify-self:end}.qnav #submitBtn.qs-extra{grid-column:1/-1;justify-self:center;min-width:min(100%,220px)}.qnav.qs-warn .btn{min-width:92px;min-height:40px;padding:8px 14px;font-size:.92rem;border-radius:14px}.qnav.qs-warn .btn svg{width:17px;height:17px}.qnav.qs-warn .qnav-pos{font-size:.85rem}.qnav .btn svg{width:20px;height:20px}.qnav-msg{grid-column:1/-1}.qnav-msg:empty{display:none}.qnav-msg>*{margin:0}.qnav-pos{color:var(--muted);font-weight:800;font-size:.92rem;white-space:nowrap}.qnav .btn[hidden]{display:none!important}.qnav .btn{translate:none!important}.qdots{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:6px 0 18px}.qdot{width:40px;height:40px;border-radius:50%;border:2px solid var(--line);background:var(--surface-solid,var(--surface));color:var(--text);font:inherit;font-weight:800;font-size:.95rem;cursor:pointer;padding:0;transition:transform .15s,background .2s}.qdot.done{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}.qdot.cur{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--accent);transform:scale(1.08)}.qdot.miss{border-color:var(--bad);color:var(--bad)}.qdot:focus-visible{outline:3px solid var(--accent);outline-offset:3px}.qcard.qs-in-n{animation:qsInN .28s ease}.qcard.qs-in-p{animation:qsInP .28s ease}@keyframes qsInN{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:none}}@keyframes qsInP{from{opacity:0;transform:translateX(10px)}to{opacity:1;transform:none}}@media (max-width:400px){.qnav{gap:10px 6px;padding:8px}.qnav .btn{min-width:0;padding-inline:12px}.qnav-pos{font-size:.8rem}.qnav.qs-warn .btn{min-width:0;padding-inline:10px}}@media (prefers-reduced-motion:reduce){.qcard.qs-in-n,.qcard.qs-in-p{animation:none}}</style>' +
@@ -3924,8 +4021,16 @@
         dropDraft();
         if (token !== routeToken) return;
         if (!accName() && name !== "بدون نام") store.set("lastName", name);
-        if (essay) showEssaySent(quiz, token, over ? "زمان آزمون تمام شد و پاسخ‌های شما خودکار ثبت شد." : "");
-        else showResult(quiz, qs, answers, r, token, over ? "زمان آزمون تمام شد و پاسخ‌های شما خودکار ثبت شد." : "");
+        if (essay) {
+          const enote = over ? "زمان آزمون تمام شد و پاسخ‌های شما خودکار ثبت شد." : "";
+          let ai = null;
+          try { ai = await rpc("essay_ai_state", { p_id: id, p_token: tokenOf() }); } catch (e2) { ai = null; }
+          if (token !== routeToken) return;
+          ESAUTO[id] = !!(ai && ai.auto);
+          if (ai && ai.auto && (ai.status === "queued" || ai.status === "running")) cleanup = viewGrading(quiz, id, token, enote);
+          else if (ai && ai.auto && ai.status === "done") viewTake(id, token);
+          else showEssaySent(quiz, token, enote, id);
+        } else showResult(quiz, qs, answers, r, token, over ? "زمان آزمون تمام شد و پاسخ‌های شما خودکار ثبت شد." : "");
       } catch (err) {
         sending = false;
         if (token !== routeToken) return;
@@ -4912,6 +5017,13 @@
       "سؤال‌ها، پاسخ‌ها و تحلیل‌ها را هوش مصنوعی می‌سازد. ممکن است گاهی اشتباه، ناقص یا نامناسب باشند.",
       "پازمونک صحت کامل خروجی را تضمین نمی‌کند. آزمون‌ها و پاسخ‌نامه‌ها را پیش از تکیه روی آن‌ها بررسی کنید، به‌ویژه برای امتحان‌های مهم.",
       "پازمونک ابزار کمک‌آموزشی است و جای معلم، کتاب درسی یا متخصص را نمی‌گیرد."]],
+    ["تصحیح سؤال‌های تشریحی", [
+      "در ساخت آزمون با هوش مصنوعی، اگر سؤال تشریحی انتخاب شود و گزینه‌ی «تصحیح خودکار پاسخ‌های تشریحی» روشن بماند، پاسخ‌های نوشتاری شرکت‌کنندگان خودکار تصحیح می‌شود و برای آن پولک اضافه کم می‌شود. این مبلغ پیش از ساخت آزمون، همراه هزینه‌ی عادی ساخت، روی دکمه و در کادر هزینه نشان داده می‌شود.",
+      "هزینه‌ی عادی ساخت در یک ضریب ضرب می‌شود: اگر همه‌ی سؤال‌ها تشریحی باشد ×۲؛ اگر تشریحی با یک نوع دیگر باشد ×۱٫۵؛ اگر تشریحی با دو نوع دیگر باشد ×۴/۳ (حدود ۱٫۳۳). نتیجه به نزدیک‌ترین عدد صحیح گرد می‌شود و اگر دقیقاً وسط دو عدد بود، عدد کمتر حساب می‌شود (مثلاً ۳ پولک × ۱٫۵ = ۴٫۵ می‌شود ۴ پولک).",
+      "اگر گزینه‌ی تصحیح خودکار را خاموش کنید، هزینه‌ی اضافه‌ای گرفته نمی‌شود و پاسخ‌های تشریحی را خودتان تصحیح می‌کنید. آزمون‌هایی که پیش‌تر ساخته شده‌اند یا دستی ساخته می‌شوند تغییری نمی‌کنند.",
+      "در تصحیح خودکار، هوش مصنوعی فقط پاسخ هر سؤال را «درست» یا «نادرست» می‌کند و توضیحی نمی‌دهد. ممکن است اشتباه کند و نمره‌ی آن را نباید قطعی یا رسمی دانست. سازنده‌ی آزمون هر نمره را می‌تواند خودش تغییر دهد.",
+      "تصحیح خودکار برای ۱۰۰ شرکت‌کننده‌ی اول هر آزمون انجام می‌شود (فقط برای اولین شرکت هر نفر)؛ پاسخ‌های بقیه را سازنده‌ی آزمون دستی تصحیح می‌کند. اگر تصحیح خودکار به هر دلیل انجام نشود هم، پاسخ‌ها برای تصحیح دستی می‌ماند.",
+      "اگر ساخت آزمون انجام نشود، کل مبلغ، از جمله بخش اضافه، برمی‌گردد. اگر کمتر از تعداد درخواستی سؤال ساخته شود، هزینه برای همان تعداد و با همان ضریب حساب می‌شود و باقی برمی‌گردد."]],
     ["حریم خصوصی و داده‌ها", [
       "شماره‌ی موبایل، ایمیل و اطلاعات حساب شما فقط برای ارائه‌ی خدمات و پشتیبانی استفاده می‌شود و فروخته نمی‌شود.",
       "برای ساخت آزمون، موضوع، متن و فایلی که وارد می‌کنید به سرویس‌دهنده‌ی مدل هوش مصنوعیِ انتخاب‌شده فرستاده می‌شود. پس اطلاعات شخصی، محرمانه یا حساس (مثل رمز، شماره‌ی کارت و مدارک هویتی) را وارد نکنید.",
