@@ -3608,8 +3608,10 @@
       '<p class="nm-p q">' + (au ? "پاسخ‌های شما ثبت شد." : "پاسخ‌های شما برای سازنده‌ی آزمون ارسال شد.") + "</p>" +
       '<p class="nm-p">' + (au ? "نتیجه‌ی تصحیح را در «وضعیت آزمون» می‌بینید؛ وقتی تصحیح شد، در همین سایت هم به شما خبر می‌دهیم." : quiz.questions.some((q) => q && q.type !== "essay") ? "سؤال‌های تشریحی را سازنده‌ی آزمون تصحیح می‌کند؛ وقتی تصحیح شد در همین سایت به شما خبر می‌دهیم. نتیجه‌ی بخش تستی و درست/نادرست را همین الان در وضعیت آزمون می‌بینید." : "این آزمون خودکار تصحیح نمی‌شود. وقتی سازنده‌ی آزمون آن را تصحیح کند، در همین سایت به شما خبر می‌دهیم و نتیجه را همین‌جا می‌بینید.") + "</p>" +
       '<div class="actions"><button class="btn" type="button" id="esSt">دیدن وضعیت آزمون</button><a class="btn ghost" href="/">صفحه‌ی اصلی</a></div></div>' +
+      '<div id="dnRes" aria-live="polite"></div>' +
       makeCta();
     document.getElementById("esSt").addEventListener("click", () => { viewTake(quiz.id, token); window.scrollTo(0, 0); });
+    daneCard(quiz.id, token);
   }
 
   /* وضعیت آزمون تشریحی برای شرکت‌کننده: در انتظار تصحیح، یا نتیجه‌ی تصحیح (✓ / ✗ برای هر پاسخ) */
@@ -3655,10 +3657,12 @@
       "<h1>" + esc(quiz.title) + "</h1>" +
       (quiz.group_name ? groupChip(quiz.group_name) : "") +
       '<p class="muted">' + (ESAUTO[id] ? "پاسخ‌های تشریحی این آزمون تصحیح می‌شود و نتیجه را در همین صفحه می‌بینید." : hasAuto ? "سؤال‌های تشریحی این آزمون را سازنده‌ی آزمون تصحیح می‌کند." : "این آزمون تشریحی است و خودکار تصحیح نمی‌شود؛ سازنده‌ی آزمون آن را تصحیح می‌کند.") + "</p>" +
+      '<div id="dnRes" aria-live="polite"></div>' +
       subs.slice(0, 20).map(card).join("") +
       makeCta() +
       '<div class="actions">' + (canAgain ? '<button class="btn" type="button" id="esAgain">شرکت دوباره</button>' : "") + '<a class="btn ghost" href="/">صفحه‌ی اصلی</a></div>';
     renderMath(app);
+    daneCard(id, token);
     const ag = document.getElementById("esAgain");
     if (ag) ag.addEventListener("click", () => { viewTake(id, token, true); window.scrollTo(0, 0); });
   }
@@ -4111,12 +4115,158 @@
     app.innerHTML =
       (note ? '<div class="warn" role="status">' + esc(note) + "</div>" : "") +
       '<div class="card"><p class="muted center">نمره‌ی شما</p><div class="score">' + faNum(r.score) + " از " + faNum(r.total) + '</div><p class="muted center">' + faNum(pct) + "٪</p></div>" +
+      '<div id="dnRes" aria-live="polite"></div>' +
       makeCta() +
       "<h2>مرور پاسخ‌ها</h2>" + qs.map(review).join("") +
       '<div class="actions"><button class="btn" type="button" id="again">شرکت دوباره</button><a class="btn ghost" href="/create">ساخت آزمون خودم</a></div>';
     renderMath(app);
+    daneCard(quiz.id, token);
     document.getElementById("again").addEventListener("click", () => { viewTake(quiz.id, token); window.scrollTo(0, 0); });
     window.scrollTo(0, 0);
+  }
+
+  /* ---------- دانه: فقط با پاسخ درست جمع می‌شود (خریدنی نیست) ---------- */
+  let daneOff = false;                                   /* اگر قابلیتش روی سرور نصب نباشد، هیچ‌جا نشان داده نمی‌شود */
+  const DANE_LV = { easy: "آسان", medium: "متوسط", hard: "سخت" };
+  const DANE_IC = '<svg class="dn-ic" viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="25.5" rx="6.6" ry="4.2" fill="#b98545"/><ellipse cx="14.2" cy="24.4" rx="2.2" ry="1.1" fill="#d9a865" opacity=".8"/><g class="dn-lf"><path d="M16 23V13.5" stroke="#1f7a4c" stroke-width="2.2" stroke-linecap="round"/><path d="M16 16c-5.6 0-8.8-3.6-8.8-8.2 5.2 0 8.8 3.4 8.8 8.2z" fill="#3a9d5d"/><path d="M16 13.6c5-.1 8.6-3.3 8.6-8.4-5.1.1-8.6 3.4-8.6 8.4z" fill="#4cb36f"/></g></svg>';
+  const danePlus = (n) => '<bdi dir="ltr">+' + faNum(n) + "</bdi>";
+  const daneTxt = () => { const v = store.get("pzDane", null); return typeof v === "number" && v >= 0 ? fmtN(v) : "…"; };
+  function daneSet(v) {
+    if (typeof v !== "number" || !(v >= 0)) return;
+    store.set("pzDane", v);
+    document.querySelectorAll("[data-dane]").forEach((e) => { e.textContent = fmtN(v); });
+  }
+  const daneMissing = (e) => /\(404\)|could not find|does not exist|dane_(me|last)/i.test(String((e && e.message) || ""));
+  let daneCssOn = false;
+  function daneCss() {
+    if (daneCssOn || document.getElementById("pzDaneCss")) { daneCssOn = true; return; }
+    daneCssOn = true;
+    const st = document.createElement("style");
+    st.id = "pzDaneCss";
+    st.textContent =
+      ".dn-ic{width:100%;height:100%;display:block}" +
+      ".dn-card{margin:16px 0}" +
+      ".dn-top{display:flex;align-items:center;gap:14px}" +
+      ".dn-big{display:grid;place-items:center;width:58px;height:58px;border-radius:18px;background:color-mix(in srgb,var(--accent) 12%,transparent);padding:7px;flex:none}" +
+      ".dn-plus{font-size:1.5rem;font-weight:900;color:var(--accent);line-height:1.4}" +
+      ".dn-sub{font-size:.95rem;opacity:.82;line-height:1.85;margin:2px 0 0}" +
+      ".dn-bar{height:10px;border-radius:99px;background:color-mix(in srgb,var(--accent) 12%,transparent);overflow:hidden;margin:14px 0 6px}" +
+      ".dn-bar i{display:block;height:100%;width:0;border-radius:99px;background:var(--btn-grad,var(--accent));transition:width .9s cubic-bezier(.2,.8,.2,1)}" +
+      ".dn-row{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:.92rem}" +
+      ".dn-row a{font-weight:800;color:var(--accent);text-decoration:none;white-space:nowrap}" +
+      ".dn-h{margin:6px 0 10px}" +
+      ".dn-bal{font-size:2.3rem;font-weight:900;line-height:1.2}.dn-bal small{font-size:1.05rem;font-weight:800;margin-inline-start:6px}" +
+      ".dn-note{font-size:.9rem;opacity:.78;line-height:1.9;margin:8px 0 0}" +
+      ".dn-card h2{margin:0 0 8px;font-size:1.15rem}" +
+      ".dn-t{width:100%;border-collapse:separate;border-spacing:0 6px;font-size:.95rem;text-align:center}" +
+      ".dn-t th{font-weight:800;opacity:.75;font-size:.85rem;padding:4px}" +
+      ".dn-t td{padding:9px 4px;background:color-mix(in srgb,var(--accent) 7%,transparent)}" +
+      ".dn-t td:first-child{text-align:right;font-weight:800;border-radius:0 12px 12px 0;padding-right:12px}" +
+      ".dn-t td:last-child{border-radius:12px 0 0 12px}" +
+      ".dn-t b{color:var(--accent);font-size:1.05rem}" +
+      ".dn-ul{margin:4px 0 0;padding-right:20px;line-height:2.05;font-size:.95rem}.dn-ul li{margin:2px 0}" +
+      ".dn-hist{list-style:none;margin:0;padding:0}" +
+      ".dn-hist li{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:11px 0;border-bottom:1px dashed color-mix(in srgb,var(--accent) 22%,transparent);font-size:.93rem}" +
+      ".dn-hist li:last-child{border-bottom:0}.dn-hist li>span{min-width:0;overflow-wrap:anywhere}" +
+      ".dn-hist b{color:var(--accent);white-space:nowrap}.dn-hist small{display:block;opacity:.68;font-size:.8rem;margin-top:2px}" +
+      ".dn-foot{text-align:center;font-size:.9rem;opacity:.7;margin:18px 0 8px}" +
+      ".dn-lf{transform-origin:16px 23px;animation:dnGrow .8s cubic-bezier(.2,.9,.3,1.25) both}" +
+      ".dn-pop{animation:dnPop .55s ease-out both}" +
+      "@keyframes dnGrow{from{transform:scale(0)}to{transform:scale(1)}}" +
+      "@keyframes dnPop{0%{opacity:0;transform:translateY(6px)}100%{opacity:1;transform:none}}" +
+      "@media (prefers-reduced-motion:reduce){.dn-lf,.dn-pop{animation:none}.dn-bar i{transition:none}}";
+    document.head.appendChild(st);
+  }
+  /* موجودی منو: یک‌بار از سرور گرفته می‌شود؛ اگر قابلیت نصب نیست، ردیف منو برداشته می‌شود */
+  async function daneRefresh(root) {
+    if (daneOff || !tokenOf()) return;
+    let d = null;
+    try { d = await rpc("dane_me", { p_token: tokenOf() }); } catch (e) {
+      if (daneMissing(e)) { daneOff = true; const a = root && root.querySelector('a[href="/dane"]'); if (a) a.remove(); }
+      return;
+    }
+    if (d && d.ok) daneSet(d.bal);
+  }
+  /* کارت «دانه گرفتی» زیر نمره؛ فقط برای آزمون‌های عمومی و ساخته‌شده با هوش مصنوعی */
+  async function daneCard(qid, token) {
+    const box = document.getElementById("dnRes");
+    if (!box || daneOff || !tokenOf()) return;
+    let d = null;
+    try { d = await rpc("dane_last", { p_token: tokenOf(), p_quiz: qid }); } catch (e) { if (daneMissing(e)) daneOff = true; return; }
+    if (token !== routeToken || !box.isConnected || !d || !d.ok || !d.eligible) return;
+    const earned = Number(d.earned) || 0, nNew = Number(d.n_new) || 0, nOld = Number(d.n_old) || 0, nCap = Number(d.n_cap) || 0;
+    const pend = d.essay_pending === true, cap = Number(d.cap) || 0, today = Math.max(0, Number(d.today) || 0);
+    const capTxt = "سقف امروز (" + faNum(cap) + " دانه) پر شد. اگر روز بعد دوباره همین آزمون را بزنی، دانه‌ی بقیه‌ی پاسخ‌های درستت را می‌گیری.";
+    const lv = DANE_LV[d.level] ? " (سطح " + DANE_LV[d.level] + ")" : "";
+    let big, sub;
+    if (earned > 0) {
+      big = danePlus(earned) + (pend ? " دانه تا الان" : " دانه گرفتی");
+      sub = pend ? "دانه‌ی پاسخ‌های تشریحی بعد از تصحیح اضافه می‌شود." : nCap ? capTxt : "برای " + faNum(nNew) + " پاسخ درست در این آزمون" + lv;
+    } else if (nCap) { big = "سقف امروز پر شد"; sub = capTxt; }
+    else if (pend) { big = "دانه بعد از تصحیح"; sub = "دانه‌ی پاسخ‌های تشریحی بعد از تصحیح اضافه می‌شود."; }
+    else if (nOld) { big = "دانه‌ی تازه‌ای نبود"; sub = "هر سؤال فقط یک بار دانه می‌دهد. یک آزمون تازه بزن تا دانه جمع کنی."; }
+    else return;                                         /* پاسخ درستی نبود: کارتی لازم نیست */
+    daneCss();
+    const pct = cap > 0 ? Math.min(100, Math.round((today / cap) * 100)) : 0;
+    box.innerHTML = '<div class="card dn-card dn-pop"><div class="dn-top"><span class="dn-big">' + DANE_IC + '</span><div><div class="dn-plus">' + big + '</div><p class="dn-sub">' + esc(sub) + "</p></div></div>" +
+      (cap > 0 ? '<div class="dn-bar" role="img" aria-label="امروز ' + faNum(today) + " از " + faNum(cap) + ' دانه"><i></i></div>' : "") +
+      '<div class="dn-row"><span>' + (cap > 0 ? "امروز: " + faNum(today) + " از " + faNum(cap) + " دانه" : "") + '</span><a href="/dane">دانه‌های من ←</a></div></div>';
+    const bar = box.querySelector(".dn-bar i");
+    if (bar) requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.width = pct + "%"; }));
+    daneSet(Number(d.bal));
+  }
+  function viewDane(token) {
+    daneCss();
+    setTitle("دانه‌های من");
+    app.innerHTML = '<p class="muted">در حال بارگذاری…</p>';
+    (async () => {
+      let d;
+      try { d = await rpc("dane_me", { p_token: tokenOf() }); } catch (e) {
+        if (token !== routeToken) return;
+        if (daneMissing(e)) { daneOff = true; return showError("این بخش هنوز فعال نشده است."); }
+        return showError(e.message, () => viewDane(token));
+      }
+      if (token !== routeToken) return;
+      if (!d || !d.ok) {
+        if (d && d.error === "no_session") { auth.clear(); return go("/signup?next=dane", true); }
+        return showError("دانه‌ها بارگذاری نشد.", () => viewDane(token));
+      }
+      daneSet(d.bal);
+      const cap = Number(d.cap) || 0, today = Math.max(0, Number(d.today) || 0), rh = Number.isInteger(d.reset_hour) ? d.reset_hour : 4;
+      const pct = cap > 0 ? Math.min(100, Math.round((today / cap) * 100)) : 0;
+      const hist = Array.isArray(d.hist) ? d.hist : [];
+      const day = (v) => {
+        const t = new Date(v); if (isNaN(t)) return "";
+        const k = (x) => x.toLocaleDateString("fa-IR");
+        const y = new Date(); y.setDate(y.getDate() - 1);
+        return k(t) === k(new Date()) ? "امروز" : k(t) === k(y) ? "دیروز" : k(t);
+      };
+      const row = (h) => '<li><span>' + esc(h.title || "آزمون") + "<small>" + [day(h.at), DANE_LV[h.level] || "", Number(h.n) > 0 ? faNum(h.n) + " پاسخ درست" : ""].filter(Boolean).join(" · ") + '</small></span><b dir="ltr">+' + faNum(Number(h.amount) || 0) + "</b></li>";
+      const t = (a, b, c) => "<td><b>" + faNum(a) + "</b></td><td><b>" + faNum(b) + "</b></td><td><b>" + faNum(c) + "</b></td>";
+      app.innerHTML =
+        '<h1 class="dn-h">دانه‌های من</h1>' +
+        '<div class="card dn-card"><div class="dn-top"><span class="dn-big">' + DANE_IC + '</span><div class="dn-bal">' + '<span data-dane>' + fmtN(Number(d.bal) || 0) + "</span><small>دانه</small></div></div>" +
+        '<p class="dn-note">دانه با پول خریده نمی‌شود؛ فقط با پاسخ درست جمع می‌شود.</p></div>' +
+        (cap > 0 ? '<div class="card dn-card"><div class="dn-row" style="font-weight:800"><span>امروز</span><span>' + faNum(today) + " از " + faNum(cap) + ' دانه</span></div><div class="dn-bar" role="img" aria-label="امروز ' + faNum(today) + " از " + faNum(cap) + ' دانه"><i></i></div>' +
+          '<p class="dn-note">هر روز تا ' + faNum(cap) + " دانه می‌توانی جمع کنی. ساعت " + faNum(rh) + " صبح دوباره پر می‌شود.</p></div>" : "") +
+        '<div class="card dn-card"><h2>هر پاسخ درست چند دانه؟</h2>' +
+        '<table class="dn-t"><thead><tr><th><span class="sr-only">نوع سؤال</span></th><th>آسان</th><th>متوسط</th><th>سخت</th></tr></thead><tbody>' +
+        "<tr><td>درست / نادرست</td>" + t(1, 2, 3) + "</tr><tr><td>تستی</td>" + t(2, 4, 6) + "</tr><tr><td>تشریحی</td>" + t(4, 8, 12) + "</tr></tbody></table></div>" +
+        '<div class="card dn-card"><h2>قوانین دانه</h2><ul class="dn-ul">' +
+        "<li>دانه فقط با پاسخ درست به دست می‌آید. با پول خریده نمی‌شود، به پولک یا پول تبدیل نمی‌شود و به حساب دیگری منتقل نمی‌شود.</li>" +
+        "<li>هر سؤال فقط بار اولی که درست جواب بدهی دانه می‌دهد. اگر دوباره در همان آزمون شرکت کنی، فقط سؤال‌هایی که قبلاً درست نزده بودی دانه دارند.</li>" +
+        "<li>آزمون‌های عمومی و آزمون‌هایی که با هوش مصنوعی ساخته شده‌اند (آزمون‌های خودت هم) دانه می‌دهند. سؤال‌هایی که دستی نوشته یا بعداً ویرایش شده‌اند دانه نمی‌دهند.</li>" +
+        "<li>پاسخ تشریحی بعد از تصحیح، اگر درست باشد، دانه می‌دهد.</li>" +
+        (cap > 0 ? "<li>هر روز تا " + faNum(cap) + " دانه می‌توانی جمع کنی و روز تازه ساعت " + faNum(rh) + " صبح شروع می‌شود. پاسخ‌های درستی که بعد از پر شدن سقف بدهی از دست نمی‌روند: اگر روز بعد دوباره همان آزمون را بزنی، دانه‌شان را می‌گیری.</li>" : "") +
+        "<li>اگر از دانه سوءاستفاده شود (مثلاً با ساختن چند حساب)، پازمونک می‌تواند دانه‌هایی را که از راه نادرست به دست آمده حذف کند.</li>" +
+        "<li>عددها و قوانین دانه ممکن است برای منصفانه‌تر شدن تغییر کند؛ هر تغییری همین‌جا نوشته می‌شود.</li></ul></div>" +
+        '<div class="card dn-card"><h2>آخرین دانه‌ها</h2>' +
+        (hist.length ? '<ul class="dn-hist">' + hist.map(row).join("") + "</ul>" : '<p class="muted" style="margin:0">هنوز دانه‌ای نگرفته‌ای. یک <a href="/public">آزمون عمومی</a> بزن و اولین دانه‌هایت را جمع کن.</p>') + "</div>" +
+        '<p class="dn-foot">به‌زودی: شرکت در تورنمنت‌ها با دانه</p>';
+      const bar = app.querySelector(".dn-bar i");
+      if (bar) requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.width = pct + "%"; }));
+      window.scrollTo(0, 0);
+    })();
   }
 
   /* ---------- مدیریت و نتایج ---------- */
@@ -4915,7 +5065,7 @@
     html += item("/", MENU_IC.home, "خانه") + item("/create", MENU_IC.plus, "ساخت آزمون") + item("/public", MENU_IC.globe, "آزمون‌های عمومی") + (TUTOR_ON ? item("/tutor", TT_CAP, "معلم هوشمند") : "");
     if (s) {
       if (visible("grpBtn")) html += item("/groups", MENU_IC.users, "گروه‌ها", gcount ? '<b class="dr-badge">' + esc(gcount) + "</b>" : "");
-      html += item("/tokens", COIN, "پولک‌های من", '<b class="dr-bal">' + tkTxt() + "</b>") + item("/wallet", MENU_IC.wallet, "بخش مالی");
+      html += item("/tokens", COIN, "پولک‌های من", '<b class="dr-bal">' + tkTxt() + "</b>") + (daneOff ? "" : item("/dane", DANE_IC, "دانه‌های من", '<b class="dr-bal" data-dane>' + daneTxt() + "</b>")) + item("/wallet", MENU_IC.wallet, "بخش مالی");
       if (visible("admBtn")) html += item("/admin", MENU_IC.shield, "پنل مدیریت", '<b class="dr-badge" id="drAdmB" hidden></b>');
     }
     html += item("/support", MENU_IC.chat, "پشتیبانی", '<b class="dr-badge" id="drSupB" hidden></b>') + item("/terms", MENU_IC.doc, "قوانین و مقررات");
@@ -4938,6 +5088,7 @@
     dr.setAttribute("aria-modal", "true");
     dr.setAttribute("aria-label", "منو");
     dr.innerHTML = html;
+    if (s) daneRefresh(dr);
     document.body.appendChild(ov);
     document.body.appendChild(dr);
     const prevOv = document.body.style.overflow;
@@ -5840,9 +5991,9 @@
         '<div class="okmark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg></div></div>' +
         "<h1>" + (created ? "ثبت‌نام شما انجام شد 🎉" : "خوش آمدید 👋") + "</h1>" +
         (fullName ? '<p class="auth-hello">' + esc(fullName) + "</p>" : "") +
-        '<p class="sub">' + (created ? "به پازمونک خوش آمدید." : "با موفقیت وارد شدید.") + " در حال انتقال به " + (/^q\//.test(signupNext) ? "آزمون…" : /^(groups|g\/)/.test(signupNext) ? "گروه‌ها…" : signupNext === "tutor" ? "معلم هوشمند…" : signupNext ? "صفحه‌ی ساخت آزمون…" : "صفحه‌ی اصلی…") + "</p>" +
+        '<p class="sub">' + (created ? "به پازمونک خوش آمدید." : "با موفقیت وارد شدید.") + " در حال انتقال به " + (/^q\//.test(signupNext) ? "آزمون…" : /^(groups|g\/)/.test(signupNext) ? "گروه‌ها…" : signupNext === "tutor" ? "معلم هوشمند…" : signupNext === "dane" ? "دانه‌های من…" : signupNext ? "صفحه‌ی ساخت آزمون…" : "صفحه‌ی اصلی…") + "</p>" +
         (created ? '<div class="tk-gift">' + COIN + "<span><b>" + faNum(TK_FREE) + " پولک</b> هدیه‌ی ثبت‌نام برای ساخت آزمون با هوش مصنوعی</span></div>" : "") +
-        '<a class="btn wide" href="' + nextHash + '">' + (/^q\//.test(signupNext) ? "ادامه و شرکت در آزمون" : /^(groups|g\/)/.test(signupNext) || signupNext === "tutor" ? "ادامه" : signupNext ? "ادامه و ساخت آزمون" : "ورود به سایت") + "</a></div>"
+        '<a class="btn wide" href="' + nextHash + '">' + (/^q\//.test(signupNext) ? "ادامه و شرکت در آزمون" : /^(groups|g\/)/.test(signupNext) || signupNext === "tutor" || signupNext === "dane" ? "ادامه" : signupNext ? "ادامه و ساخت آزمون" : "ورود به سایت") + "</a></div>"
       );
       const prog = document.getElementById("ringProg");
       prog.style.strokeDashoffset = "100";
@@ -7873,7 +8024,8 @@
     const tut = target === "tutor";
     const tok = target === "tokens" || target === "wallet";
     const sup = target === "support";
-    setTitle(sup ? "ورود برای پشتیبانی" : tut ? "ورود برای معلم هوشمند" : tok ? "ورود برای خرید پولک" : grp ? "ورود برای گروه‌ها" : take ? "ورود برای شرکت در آزمون" : "ورود برای ساخت آزمون");
+    const dn = target === "dane";
+    setTitle(dn ? "ورود برای دیدن دانه‌ها" : sup ? "ورود برای پشتیبانی" : tut ? "ورود برای معلم هوشمند" : tok ? "ورود برای خرید پولک" : grp ? "ورود برای گروه‌ها" : take ? "ورود برای شرکت در آزمون" : "ورود برای ساخت آزمون");
     viewHome();                               /* پس‌زمینه‌ی تار: صفحه‌ی اصلی */
     gateOn = true;
     document.documentElement.classList.add("gate-on");
@@ -7885,8 +8037,8 @@
     g.innerHTML =
       '<div class="gate-box" role="dialog" aria-modal="true" aria-labelledby="gateT" aria-describedby="gateD">' +
       '<div class="gate-ic">' + LOCK_ICON + "</div>" +
-      '<h2 id="gateT">' + (sup ? "برای گفتگو با پشتیبانی وارد شوید" : tut ? "برای استفاده از معلم هوشمند وارد شوید" : tok ? "برای خرید پولک وارد شوید" : grp ? "برای دیدن گروه‌ها وارد شوید" : take ? "برای شرکت در آزمون وارد شوید" : "برای ساخت آزمون وارد شوید") + "</h2>" +
-      '<p id="gateD">' + (sup ? "گفتگو با پشتیبانی" : tut ? "معلم هوشمند" : tok ? "خرید پولک" : grp ? "گروه‌ها" : take ? "شرکت در آزمون" : "ساخت آزمون") + " فقط برای کاربران ثبت‌نام‌شده است. ثبت‌نام با شماره‌ی موبایل یا ایمیل است و کمتر از یک دقیقه طول می‌کشد." + (take ? " بعد از ورود، مستقیم به همین آزمون برمی‌گردید." : "") + "</p>" +
+      '<h2 id="gateT">' + (dn ? "برای دیدن دانه‌هایتان وارد شوید" : sup ? "برای گفتگو با پشتیبانی وارد شوید" : tut ? "برای استفاده از معلم هوشمند وارد شوید" : tok ? "برای خرید پولک وارد شوید" : grp ? "برای دیدن گروه‌ها وارد شوید" : take ? "برای شرکت در آزمون وارد شوید" : "برای ساخت آزمون وارد شوید") + "</h2>" +
+      '<p id="gateD">' + (dn ? "دانه‌ها" : sup ? "گفتگو با پشتیبانی" : tut ? "معلم هوشمند" : tok ? "خرید پولک" : grp ? "گروه‌ها" : take ? "شرکت در آزمون" : "ساخت آزمون") + " فقط برای کاربران ثبت‌نام‌شده است. ثبت‌نام با شماره‌ی موبایل یا ایمیل است و کمتر از یک دقیقه طول می‌کشد." + (take ? " بعد از ورود، مستقیم به همین آزمون برمی‌گردید." : "") + "</p>" +
       '<a class="btn wide" id="gateGo" href="/signup' + (/^create/.test(target) ? "" : "?next=" + target) + '">ثبت‌نام / ورود</a>' +
       '<a class="gate-back" href="/">بازگشت به صفحه‌ی اصلی</a></div>';
     document.body.appendChild(g);
@@ -12397,11 +12549,13 @@
     } else if (parts[0] === "signup") {
       const nx = ((/(^|&)next=([^&]*)/.exec(query) || [])[2] || "");
       /* بعد از ثبت‌نام/ورود همیشه به خانه می‌رود؛ فقط لینک مستقیم یک آزمون (q/…) یا نتایجش (m/…) بعد از ورود باز می‌شود */
-      signupNext = /^((q|m)\/[A-Za-z0-9_-]{1,64}|wallet|tokens|support)$/.test(nx) ? nx : "";
+      signupNext = /^((q|m)\/[A-Za-z0-9_-]{1,64}|wallet|tokens|support|dane)$/.test(nx) ? nx : "";
       cleanup = viewSignup();
     } else if (parts[0] === "tutor") {
       if (!TUTOR_ON) go("/", true);
       else cleanup = auth.get() ? viewTutor(token) : viewGate("tutor", token);
+    } else if (parts[0] === "dane") {
+      cleanup = auth.get() ? viewDane(token) : viewGate("dane", token);
     } else if (parts[0] === "tokens") {
       cleanup = auth.get() ? viewTokens(token) : viewGate("tokens", token);
     } else if (parts[0] === "wallet") {
