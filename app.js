@@ -4129,6 +4129,7 @@
   let daneOff = false;                                   /* اگر قابلیتش روی سرور نصب نباشد، هیچ‌جا نشان داده نمی‌شود */
   const DANE_LV = { easy: "آسان", medium: "متوسط", hard: "سخت" };
   const DANE_IC = '<svg class="dn-ic" viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="25.5" rx="6.6" ry="4.2" fill="#b98545"/><ellipse cx="14.2" cy="24.4" rx="2.2" ry="1.1" fill="#d9a865" opacity=".8"/><g class="dn-lf"><path d="M16 23V13.5" stroke="#1f7a4c" stroke-width="2.2" stroke-linecap="round"/><path d="M16 16c-5.6 0-8.8-3.6-8.8-8.2 5.2 0 8.8 3.4 8.8 8.2z" fill="#3a9d5d"/><path d="M16 13.6c5-.1 8.6-3.3 8.6-8.4-5.1.1-8.6 3.4-8.6 8.4z" fill="#4cb36f"/></g></svg>';
+  const daneRhTxt = (h) => (h === 0 ? "ساعت ۱۲ شب" : h < 12 ? "ساعت " + faNum(h) + " صبح" : h === 12 ? "ساعت ۱۲ ظهر" : "ساعت " + faNum(h - 12) + (h < 17 ? " بعدازظهر" : " شب"));
   const danePlus = (n) => '<bdi dir="ltr">+' + faNum(n) + "</bdi>";
   const daneTxt = () => { const v = store.get("pzDane", null); return typeof v === "number" && v >= 0 ? fmtN(v) : "…"; };
   function daneSet(v) {
@@ -4232,7 +4233,7 @@
         return showError("دانه‌ها بارگذاری نشد.", () => viewDane(token));
       }
       daneSet(d.bal);
-      const cap = Number(d.cap) || 0, today = Math.max(0, Number(d.today) || 0), rh = Number.isInteger(d.reset_hour) ? d.reset_hour : 4;
+      const cap = Number(d.cap) || 0, today = Math.max(0, Number(d.today) || 0), rh = Number.isInteger(d.reset_hour) ? d.reset_hour : 0;
       const pct = cap > 0 ? Math.min(100, Math.round((today / cap) * 100)) : 0;
       const hist = Array.isArray(d.hist) ? d.hist : [];
       const day = (v) => {
@@ -4248,7 +4249,7 @@
         '<div class="card dn-card"><div class="dn-top"><span class="dn-big">' + DANE_IC + '</span><div class="dn-bal">' + '<span data-dane>' + fmtN(Number(d.bal) || 0) + "</span><small>دانه</small></div></div>" +
         '<p class="dn-note">دانه با پول خریده نمی‌شود؛ فقط با پاسخ درست جمع می‌شود.</p></div>' +
         (cap > 0 ? '<div class="card dn-card"><div class="dn-row" style="font-weight:800"><span>امروز</span><span>' + faNum(today) + " از " + faNum(cap) + ' دانه</span></div><div class="dn-bar" role="img" aria-label="امروز ' + faNum(today) + " از " + faNum(cap) + ' دانه"><i></i></div>' +
-          '<p class="dn-note">هر روز تا ' + faNum(cap) + " دانه می‌توانی جمع کنی. ساعت " + faNum(rh) + " صبح دوباره پر می‌شود.</p></div>" : "") +
+          '<p class="dn-note">هر روز تا ' + faNum(cap) + " دانه می‌توانی جمع کنی. " + daneRhTxt(rh) + " دوباره پر می‌شود.</p></div>" : "") +
         '<div class="card dn-card"><h2>هر پاسخ درست چند دانه؟</h2>' +
         '<table class="dn-t"><thead><tr><th><span class="sr-only">نوع سؤال</span></th><th>آسان</th><th>متوسط</th><th>سخت</th></tr></thead><tbody>' +
         "<tr><td>درست / نادرست</td>" + t(1, 2, 3) + "</tr><tr><td>تستی</td>" + t(2, 4, 6) + "</tr><tr><td>تشریحی</td>" + t(4, 8, 12) + "</tr></tbody></table></div>" +
@@ -4257,7 +4258,7 @@
         "<li>هر سؤال فقط بار اولی که درست جواب بدهی دانه می‌دهد. اگر دوباره در همان آزمون شرکت کنی، فقط سؤال‌هایی که قبلاً درست نزده بودی دانه دارند.</li>" +
         "<li>آزمون‌های عمومی و آزمون‌هایی که با هوش مصنوعی ساخته شده‌اند (آزمون‌های خودت هم) دانه می‌دهند. سؤال‌هایی که دستی نوشته یا بعداً ویرایش شده‌اند دانه نمی‌دهند.</li>" +
         "<li>پاسخ تشریحی بعد از تصحیح، اگر درست باشد، دانه می‌دهد.</li>" +
-        (cap > 0 ? "<li>هر روز تا " + faNum(cap) + " دانه می‌توانی جمع کنی و روز تازه ساعت " + faNum(rh) + " صبح شروع می‌شود. پاسخ‌های درستی که بعد از پر شدن سقف بدهی از دست نمی‌روند: اگر روز بعد دوباره همان آزمون را بزنی، دانه‌شان را می‌گیری.</li>" : "") +
+        (cap > 0 ? "<li>هر روز تا " + faNum(cap) + " دانه می‌توانی جمع کنی و روز تازه " + daneRhTxt(rh) + " به وقت تهران شروع می‌شود. پاسخ‌های درستی که بعد از پر شدن سقف بدهی از دست نمی‌روند: اگر روز بعد دوباره همان آزمون را بزنی، دانه‌شان را می‌گیری.</li>" : "") +
         "<li>اگر از دانه سوءاستفاده شود (مثلاً با ساختن چند حساب)، پازمونک می‌تواند دانه‌هایی را که از راه نادرست به دست آمده حذف کند.</li>" +
         "<li>عددها و قوانین دانه ممکن است برای منصفانه‌تر شدن تغییر کند؛ هر تغییری همین‌جا نوشته می‌شود.</li></ul></div>" +
         '<div class="card dn-card"><h2>آخرین دانه‌ها</h2>' +

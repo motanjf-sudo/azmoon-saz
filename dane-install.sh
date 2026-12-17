@@ -76,14 +76,14 @@ cat > "$T/dane.sql" <<'PZDANE_SQL_END'
 -- Pazmoonak: «دانه» — a second unit that is only earned by answering correctly (never bought, never turned into money or pulak).
 -- Earned once per question (first correct answer), only on quizzes that have a level (public + AI quizzes),
 -- only for the questions the quiz had when it got its level (questions typed by hand later earn nothing).
--- Points = type (true/false 1, multiple choice 2, essay 4) x level (easy 1, medium 2, hard 3). Daily cap (pz_cfg dane_cap, 150), day starts 04:00 Tehran.
+-- Points = type (true/false 1, multiple choice 2, essay 4) x level (easy 1, medium 2, hard 3). Daily cap (pz_cfg dane_cap, 150), day starts 00:00 Tehran.
 -- Safe to run more than once.
 set client_min_messages = warning;
 set lock_timeout = '15s';
 begin;
 
 create table if not exists public.pz_cfg (k text primary key, v text not null);
-insert into public.pz_cfg(k, v) values ('dane_cap', '150'), ('dane_reset_hour', '4') on conflict (k) do nothing;
+insert into public.pz_cfg(k, v) values ('dane_cap', '150'), ('dane_reset_hour', '0') on conflict (k) do nothing;
 
 alter table public.quizzes add column if not exists dane_keys text[];
 
@@ -146,13 +146,13 @@ create or replace function public.pz_dane_keys(qs jsonb) returns text[]
 language sql immutable as $$
   select case when jsonb_typeof(qs) = 'array' then coalesce((select array_agg(public.pz_dane_qkey(x)) from jsonb_array_elements(qs) x), '{}'::text[]) else '{}'::text[] end;
 $$;
--- today's date in the dane calendar (a new day starts at 04:00 Tehran time)
+-- today's date in the dane calendar (a new day starts at 00:00 Tehran time)
 create or replace function public.pz_dane_day() returns date
 language plpgsql stable set search_path = public as $$
 declare h int;
 begin
   begin select v::int into h from pz_cfg where k = 'dane_reset_hour'; exception when others then h := null; end;
-  if h is null or h < 0 or h > 23 then h := 4; end if;
+  if h is null or h < 0 or h > 23 then h := 0; end if;
   return ((now() at time zone 'Asia/Tehran') - make_interval(hours => h))::date;
 end $$;
 create or replace function public.pz_dane_cap() returns int
@@ -262,7 +262,7 @@ begin
     'bal', coalesce(d.bal, 0),
     'today', case when d.day is not distinct from dday then coalesce(d.today, 0) else 0 end,
     'cap', pz_dane_cap(),
-    'reset_hour', case when h between 0 and 23 then h else 4 end,
+    'reset_hour', case when h between 0 and 23 then h else 0 end,
     'hist', coalesce((select jsonb_agg(jsonb_build_object('quiz', l.quiz_id, 'title', l.title, 'level', l.level, 'amount', l.amount, 'n', l.n_new, 'at', l.created_at) order by l.id desc)
                       from (select * from pz_dane_log where user_id = uid and amount > 0 order by id desc limit 20) l), '[]'::jsonb));
 end $$;
