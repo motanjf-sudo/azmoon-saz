@@ -745,6 +745,243 @@
     };
   }
 
+  /* ---------- ظاهر آزمون: رنگ پس‌زمینه، متن سؤال، متن گزینه‌ها و دکمه‌ها (سازنده انتخاب می‌کند؛ حالت شیشه‌ای سایت همان می‌ماند) ---------- */
+  const QT_DEF = { b: "#FAF7F0", b2: "#F1EBDA", k: ["rgba(30,138,99,.30)", "rgba(15,81,50,.20)", "rgba(214,196,140,.55)"] };
+  const QT_BG = {
+    sky: { n: "آسمانی", sw: "#3B82F6", b: "#EEF4FF", b2: "#DCE6FA", k: ["rgba(59,130,246,.34)", "rgba(37,99,235,.22)", "rgba(165,180,252,.5)"] },
+    lilac: { n: "یاسی", sw: "#8B5CF6", b: "#F6F1FF", b2: "#E8DDFB", k: ["rgba(139,92,246,.34)", "rgba(109,40,217,.2)", "rgba(244,171,220,.5)"] },
+    peach: { n: "هلویی", sw: "#FB7185", b: "#FFF4EE", b2: "#FBE3D6", k: ["rgba(251,113,133,.3)", "rgba(234,88,12,.18)", "rgba(253,186,116,.5)"] },
+    mint: { n: "نعنایی", sw: "#14B8A6", b: "#EEFBF8", b2: "#D6F2EC", k: ["rgba(20,184,166,.32)", "rgba(13,148,136,.2)", "rgba(153,246,228,.5)"] },
+    night: { n: "شب سرمه‌ای", sw: "#4F46E5", dark: true, b: "#0E1630", b2: "#17224A", k: ["rgba(99,102,241,.42)", "rgba(30,64,175,.65)", "rgba(56,189,248,.16)"] },
+  };
+  const QT_BG_IDS = ["sky", "lilac", "peach", "mint", "night"];
+  const QT_Q = ["#0C2A20", "#1E3A8A", "#5B21B6", "#9F1239", "#0F766E", "#B45309", "#FDE68A", "#FFFFFF"];
+  const QT_A = ["#0C2A20", "#1E293B", "#2E1065", "#431407", "#134E4A", "#E0E7FF", "#FFFFFF"];
+  const QT_BTN = ["#2563EB", "#7C3AED", "#E2553D", "#F59E0B", "#0F766E", "#DB2777", "#334155"];
+  const QT_TXT_L = "#0C2A20", QT_TXT_D = "#F5F0E4";
+  const qtHex = (v) => (typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : null);
+  /* فقط کلیدها و مقدارهای مجاز می‌مانند (هر چیز دیگری دور ریخته می‌شود)؛ خالی = ظاهر پیش‌فرض */
+  const qtClean = (t) => {
+    if (!t || typeof t !== "object" || Array.isArray(t)) return null;
+    const o = {};
+    if (typeof t.bg === "string") { if (QT_BG_IDS.indexOf(t.bg) >= 0) o.bg = t.bg; else if (qtHex(t.bg)) o.bg = qtHex(t.bg); }
+    ["q", "a", "btn"].forEach((k) => { const h = qtHex(t[k]); if (h) o[k] = h; });
+    return Object.keys(o).length ? o : null;
+  };
+  const qtRgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const qtOut = (c) => "#" + c.map((x) => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, "0")).join("");
+  const qtMix = (h, w, t) => { const a = qtRgb(h), b = qtRgb(w); return qtOut(a.map((x, i) => x + (b[i] - x) * t)); };
+  const qtA = (h, al) => "rgba(" + qtRgb(h).join(",") + "," + al + ")";
+  const qtLum = (h) => { const c = qtRgb(h).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const qtCr = (x, y) => { const a = qtLum(x), b = qtLum(y); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
+  /* رنگ را آن‌قدر تیره/روشن می‌کند که روی زمینه خوانا شود */
+  const qtFit = (c, bgc, min, dark) => { let x = c; for (let i = 0; i < 14 && qtCr(x, bgc) < min; i++) x = qtMix(x, dark ? "#ffffff" : "#000000", 0.14); return x; };
+  /* ظاهر ذخیره‌شده ← رنگ‌های واقعی صفحه (همه از رنگ‌های بررسی‌شده ساخته می‌شوند؛ هیچ متن آزادی وارد CSS نمی‌شود) */
+  function qtSpec(raw) {
+    const t = qtClean(raw);
+    if (!t) return null;
+    let dark = false, p = null;
+    if (t.bg && QT_BG[t.bg]) { p = QT_BG[t.bg]; dark = !!p.dark; }
+    else if (t.bg) {
+      const h = t.bg;
+      dark = qtLum(h) < 0.18;
+      p = dark
+        ? { b: qtMix(h, "#000000", 0.55), b2: qtMix(h, "#000000", 0.3), k: [qtA(qtMix(h, "#ffffff", 0.2), 0.42), qtA(h, 0.6), qtA(qtMix(h, "#ffffff", 0.6), 0.16)] }
+        : { b: qtMix(h, "#ffffff", 0.9), b2: qtMix(h, "#ffffff", 0.78), k: [qtA(h, 0.34), qtA(qtMix(h, "#000000", 0.25), 0.22), qtA(qtMix(h, "#ffffff", 0.5), 0.5)] };
+    }
+    const base = p ? p.b : QT_DEF.b;
+    const card = dark ? qtMix(base, "#ffffff", 0.1) : qtMix(base, "#ffffff", 0.62);
+    const fits = (c) => qtCr(c, card) >= 3 && qtCr(c, base) >= 3;
+    const sp = { mode: dark ? "dark" : "light", dark: dark, bgv: p || QT_DEF, root: null, app: null, q: null, a: null, qBad: false, aBad: false, base: base, card: card, t: t };
+    if (p) sp.root = { "--bg": p.b, "--bg-2": p.b2, "--blob-1": p.k[0], "--blob-2": p.k[1], "--blob-3": p.k[2] };
+    if (t.q) { if (fits(t.q)) sp.q = t.q; else sp.qBad = true; }
+    if (t.a) { if (fits(t.a)) sp.a = t.a; else sp.aBad = true; }
+    if (t.btn) {
+      const b = t.btn;
+      const ac = qtFit(dark ? qtMix(b, "#ffffff", 0.1) : b, card, 3, dark);
+      const ac2 = qtFit(dark ? qtMix(b, "#ffffff", 0.45) : qtMix(b, "#000000", 0.2), card, 4.5, dark);
+      const g1 = dark ? qtMix(b, "#ffffff", 0.15) : b, g2 = dark ? b : qtMix(b, "#000000", 0.25);
+      const mid = qtMix(g1, g2, 0.5);
+      const on = qtCr("#ffffff", mid) >= qtCr("#1a1405", mid) ? "#ffffff" : "#1a1405";
+      sp.app = { "--accent": ac, "--accent-2": ac2, "--btn-grad": "linear-gradient(135deg," + g1 + " 0%," + g2 + " 100%)", "--on-accent": on,
+        "--chip": qtA(b, 0.12), "--ring": qtA(b, 0.25), "--glow": qtA(b, 0.16),
+        "--h-grad": dark ? "linear-gradient(120deg," + QT_TXT_D + " 10%," + ac + " 95%)" : "linear-gradient(120deg," + ac2 + " 10%," + ac + " 90%)" };
+      sp.btnG = [g1, g2]; sp.on = on; sp.ac = ac; sp.ac2 = ac2;
+    }
+    return sp;
+  }
+  let qtState = null;
+  function qtOff() {
+    const s = qtState;
+    if (!s) return;
+    qtState = null;
+    try { if (s.mo) s.mo.disconnect(); } catch (e) { /* ignore */ }
+    if (s.el && s.el.parentNode) s.el.parentNode.removeChild(s.el);
+    const de = document.documentElement;
+    de.removeAttribute("data-pzqt");
+    if (de.getAttribute("data-theme") === s.forced) { if (s.prev == null) de.removeAttribute("data-theme"); else de.setAttribute("data-theme", s.prev); }
+  }
+  /* روی صفحه‌ی آزمون اعمال می‌شود و با رفتن به هر صفحه‌ی دیگر (یا عوض کردن حالت روشن/تیره توسط کاربر) برداشته می‌شود */
+  function qtOn(raw) {
+    qtOff();
+    const sp = qtSpec(raw);
+    if (!sp || (!sp.root && !sp.app && !sp.q && !sp.a)) return;
+    const decl = (o) => Object.keys(o).map((k) => k + ":" + o[k] + " !important").join(";");
+    let css = "";
+    if (sp.root) css += ":root[data-pzqt]{" + decl(sp.root) + "}";
+    if (sp.app) css += ":root[data-pzqt] #app{" + decl(sp.app) + "}";
+    if (sp.q) css += ":root[data-pzqt] #app .qcard h2{color:" + sp.q + " !important}";
+    if (sp.a) css += ":root[data-pzqt] #app .qcard .opt span{color:" + sp.a + " !important}";
+    const de = document.documentElement;
+    const el = document.createElement("style");
+    el.id = "pzQTheme";
+    el.textContent = css;
+    document.head.appendChild(el);
+    const st = { el: el, prev: de.getAttribute("data-theme"), forced: sp.mode, mo: null };
+    qtState = st;
+    de.setAttribute("data-pzqt", "1");
+    de.setAttribute("data-theme", sp.mode);
+    if (typeof MutationObserver === "function") {
+      st.mo = new MutationObserver(() => { if (qtState === st && de.getAttribute("data-theme") !== st.forced) { st.forced = null; qtOff(); } });
+      st.mo.observe(de, { attributes: true, attributeFilter: ["data-theme"] });
+    }
+  }
+  let qtCssOn = false;
+  function qtCss() {
+    if (qtCssOn || document.getElementById("pzQtCss")) { qtCssOn = true; return; }
+    qtCssOn = true;
+    const st = document.createElement("style");
+    st.id = "pzQtCss";
+    st.textContent =
+      ".qt-card .hint{margin:4px 0 12px}" +
+      ".qt-prev{position:relative;overflow:hidden;border-radius:20px;padding:14px;background:linear-gradient(180deg,var(--pb),var(--pb2));border:1px solid var(--line);isolation:isolate}" +
+      ".qt-prev .qp-k1,.qt-prev .qp-k2{position:absolute;border-radius:50%;pointer-events:none;z-index:-1}" +
+      ".qt-prev .qp-k1{width:300px;height:300px;top:-150px;inset-inline-start:-90px;background:radial-gradient(circle,var(--pk1),transparent 66%)}" +
+      ".qt-prev .qp-k2{width:260px;height:260px;bottom:-150px;inset-inline-end:-90px;background:radial-gradient(circle,var(--pk3),transparent 66%)}" +
+      ".qp-card{border-radius:16px;padding:12px 12px 10px;background:var(--pcard);border:1px solid var(--pcb);box-shadow:inset 0 1px 0 var(--pcb),0 14px 30px -20px rgba(0,0,0,.45)}" +
+      ".qp-bd{display:inline-block;font-size:.72rem;font-weight:800;color:var(--pac2);border:1px solid var(--pcb);background:var(--pchip);border-radius:99px;padding:1px 10px}" +
+      ".qp-q{margin:8px 0 8px;font-size:.98rem;font-weight:900;line-height:1.7;color:var(--pq)}" +
+      ".qp-o{display:flex;align-items:center;gap:8px;padding:7px 10px;margin:6px 0;border-radius:11px;font-size:.88rem;font-weight:700;color:var(--pa);background:var(--popt);border:1px solid var(--pcb)}" +
+      ".qp-o i{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--pcb);background:transparent;flex:none}" +
+      ".qp-o.on{border-color:var(--pac);background:var(--pchip)}.qp-o.on i{border-color:var(--pac);background:radial-gradient(circle,var(--pac) 42%,transparent 48%)}" +
+      ".qp-btn{display:inline-flex;margin-top:4px;padding:6px 16px;border-radius:11px;font-size:.84rem;font-weight:800;background:var(--pbtn);color:var(--pon)}" +
+      ".qt-warn{margin-top:10px;font-size:.86rem;font-weight:700;color:var(--bad);background:var(--bad-bg);border-radius:12px;padding:8px 12px}.qt-warn[hidden]{display:none}" +
+      ".qt-row{margin-top:14px}.qt-lbl{font-weight:800;font-size:.95rem;margin-bottom:8px;color:var(--text)}" +
+      ".qt-sw{display:flex;flex-wrap:wrap;gap:8px;align-items:center}" +
+      ".qt-s{position:relative;width:38px;height:38px;border-radius:50%;padding:0;border:0;cursor:pointer;background:var(--c);box-shadow:inset 0 0 0 1px rgba(0,0,0,.14);transition:transform .15s;flex:none}" +
+      ".qt-s:active{transform:scale(.92)}.qt-s:focus-visible,.qt-cu:focus-within{outline:3px solid var(--ring);outline-offset:2px}" +
+      ".qt-s[aria-pressed=true]{box-shadow:0 0 0 3px var(--bg),0 0 0 5.5px var(--accent)}" +
+      ".qt-bg .qt-s{width:38px;height:38px;border-radius:12px}" +
+      ".qt-s.qt-def{background:var(--field);box-shadow:inset 0 0 0 1.5px var(--line-2)}" +
+      ".qt-s.qt-def::after{content:\"\";position:absolute;left:8px;right:8px;top:50%;height:2px;margin-top:-1px;background:var(--muted);transform:rotate(-45deg);border-radius:2px}" +
+      ".qt-bg .qt-s.qt-def::after{display:none}" +
+      ".qt-cu{display:inline-grid;place-items:center;overflow:hidden;color:var(--muted);font-weight:900;font-size:1.2rem;background:conic-gradient(rgba(239,68,68,.3),rgba(234,179,8,.3),rgba(34,197,94,.3),rgba(59,130,246,.3),rgba(168,85,247,.3),rgba(239,68,68,.3));box-shadow:inset 0 0 0 1.5px var(--line-2)}" +
+      ".qt-cu.set{background:var(--c);color:transparent}" +
+      ".qt-cu input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0}" +
+      ".qt-foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:16px}.qt-foot .btn{width:auto}" +
+      ".qt-dirty{font-size:.85rem;color:var(--muted);font-weight:700}.qt-dirty[hidden]{display:none}" +
+      "@media (prefers-reduced-motion:reduce){.qt-s{transition:none}}";
+    document.head.appendChild(st);
+  }
+  function qtHtml() {
+    const row = (k, lbl, list, withDef) => {
+      const named = k === "bg";
+      let s = '<div class="qt-row"><div class="qt-lbl" id="qtL-' + k + '">' + lbl + '</div><div class="qt-sw' + (named ? " qt-bg" : "") + '" role="group" aria-labelledby="qtL-' + k + '" data-k="' + k + '">';
+      if (withDef) s += '<button type="button" class="qt-s qt-def" data-v="" aria-pressed="false" aria-label="پیش‌فرض سایت" title="پیش‌فرض سایت"' + (named ? ' style="background:radial-gradient(circle at 75% 20%,' + QT_DEF.k[0] + ',transparent 60%),linear-gradient(' + QT_DEF.b + "," + QT_DEF.b2 + ')"' : "") + "></button>";
+      list.forEach((v) => {
+        const p = named ? QT_BG[v] : null;
+        const bgc = named ? "radial-gradient(circle at 75% 20%," + p.k[0] + ",transparent 60%),linear-gradient(" + p.b + "," + p.b2 + ")" : v;
+        s += '<button type="button" class="qt-s" data-v="' + v + '" aria-pressed="false" aria-label="' + (named ? p.n : "رنگ " + v) + '"' + (named ? ' title="' + p.n + '"' : "") + ' style="--c:' + bgc + '"></button>';
+      });
+      s += '<label class="qt-s qt-cu" title="رنگ دلخواه"><span aria-hidden="true">+</span><input type="color" value="#7c3aed" aria-label="' + lbl + ': رنگ دلخواه"></label></div></div>';
+      return s;
+    };
+    return '<div class="card qt-card"><div class="att-head"><h2 style="margin:0">ظاهر آزمون</h2><span class="att-saved" role="status" aria-live="polite"></span></div>' +
+      '<p class="hint">شرکت‌کننده‌ها آزمون را با همین رنگ‌ها می‌بینند. حالت شیشه‌ای سایت عوض نمی‌شود.</p>' +
+      '<div class="qt-prev" aria-hidden="true"><i class="qp-k1"></i><i class="qp-k2"></i><div class="qp-card"><span class="qp-bd">سؤال ۱ از ۱۰</span>' +
+      '<div class="qp-q">حاصل ۳ × ۴ چند است؟</div><div class="qp-o on"><i></i><span>۱۲</span></div><div class="qp-o"><i></i><span>۷</span></div><span class="qp-btn">بعدی</span></div></div>' +
+      '<div class="qt-warn" role="alert" hidden></div>' +
+      row("bg", "رنگ پس‌زمینه", QT_BG_IDS, true) + row("q", "رنگ متن سؤال", QT_Q, true) + row("a", "رنگ متن گزینه‌ها", QT_A, true) + row("btn", "رنگ دکمه‌ها", QT_BTN, true) +
+      '<div class="qt-foot"><button class="btn small" type="button" id="qtSave" disabled>ذخیره‌ی ظاهر</button><button class="btn ghost small" type="button" id="qtReset">برگشت به پیش‌فرض</button><span class="qt-dirty" hidden>تغییرات هنوز ذخیره نشده</span></div></div>';
+  }
+  /* save(ظاهر) باید Promise برگرداند؛ ظاهر null یعنی پیش‌فرض */
+  function qtBind(root, cur, save) {
+    const card = root.querySelector(".qt-card");
+    if (!card) return;
+    let saved = qtClean(cur) || {};
+    let st = Object.assign({}, saved);
+    const prev = card.querySelector(".qt-prev"), warn = card.querySelector(".qt-warn"), saveBtn = card.querySelector("#qtSave");
+    const resetBtn = card.querySelector("#qtReset"), dirtyEl = card.querySelector(".qt-dirty"), flashEl = card.querySelector(".att-saved");
+    const same = (x, y) => JSON.stringify(qtClean(x) || {}) === JSON.stringify(qtClean(y) || {});
+    let busy = false;
+    const paint = () => {
+      const sp = qtSpec(st);
+      const dark = !!(sp && sp.dark), bv = sp ? sp.bgv : QT_DEF;
+      const txt = dark ? QT_TXT_D : QT_TXT_L;
+      const ac = sp && sp.ac ? sp.ac : dark ? "#7FDDB4" : "#14684A", ac2 = sp && sp.ac2 ? sp.ac2 : dark ? "#B9F0D6" : "#0F5132";
+      const set = (k, v) => prev.style.setProperty(k, v);
+      set("--pb", bv.b); set("--pb2", bv.b2); set("--pk1", bv.k[0]); set("--pk3", bv.k[2]);
+      set("--pcard", dark ? "linear-gradient(150deg,rgba(255,255,255,.14),rgba(255,255,255,.05))" : "linear-gradient(150deg,rgba(255,255,255,.66),rgba(255,255,255,.34))");
+      set("--pcb", dark ? "rgba(255,255,255,.2)" : "rgba(255,255,255,.8)");
+      set("--popt", dark ? "rgba(255,255,255,.06)" : "rgba(255,255,255,.55)");
+      set("--pq", sp && sp.q ? sp.q : txt); set("--pa", sp && sp.a ? sp.a : txt);
+      set("--pac", ac); set("--pac2", ac2); set("--pchip", qtA(qtHex(st.btn) || (dark ? "#7FDDB4" : "#14684A"), 0.14));
+      set("--pbtn", sp && sp.btnG ? "linear-gradient(135deg," + sp.btnG[0] + "," + sp.btnG[1] + ")" : dark ? "linear-gradient(135deg,#8CE6BF,#3FB584)" : "linear-gradient(135deg,#1C8059,#0F5132)");
+      set("--pon", sp && sp.on ? sp.on : dark ? "#04241A" : "#FAF7F0");
+      card.querySelectorAll(".qt-sw").forEach((g) => {
+        const k = g.dataset.k, v = st[k] || "";
+        let hit = false;
+        g.querySelectorAll("button.qt-s").forEach((b) => { const on = b.dataset.v.toLowerCase() === v; if (on) hit = true; b.setAttribute("aria-pressed", String(on)); });
+        const cu = g.querySelector(".qt-cu"), inp = cu.querySelector("input");
+        const custom = !hit && !!qtHex(v);
+        cu.classList.toggle("set", custom);
+        if (custom) { cu.style.setProperty("--c", v); if (inp.value.toLowerCase() !== v) inp.value = v; } else cu.style.removeProperty("--c");
+      });
+      const bad = [];
+      if (sp && sp.qBad) bad.push("رنگ متن سؤال");
+      if (sp && sp.aBad) bad.push("رنگ متن گزینه‌ها");
+      warn.hidden = !bad.length;
+      warn.textContent = bad.length ? bad.join(" و ") + " روی این پس‌زمینه خوانا نیست؛ رنگ دیگری انتخاب کنید." : "";
+      const dirty = !same(st, saved);
+      dirtyEl.hidden = !dirty;
+      saveBtn.disabled = busy || !dirty || bad.length > 0;
+    };
+    card.addEventListener("click", (e) => {
+      const b = e.target.closest("button.qt-s");
+      if (!b || !card.contains(b)) return;
+      const k = b.closest(".qt-sw").dataset.k;
+      if (b.dataset.v) st[k] = qtHex(b.dataset.v) || b.dataset.v; else delete st[k];
+      paint();
+    });
+    card.querySelectorAll(".qt-cu input").forEach((inp) => {
+      inp.addEventListener("input", () => {
+        const k = inp.closest(".qt-sw").dataset.k, h = qtHex(inp.value);
+        if (!h) return;
+        st[k] = h;
+        paint();
+      });
+    });
+    resetBtn.addEventListener("click", () => { st = {}; paint(); });
+    const flash = (ok) => {
+      flashEl.textContent = ok ? "ذخیره شد ✓" : "ذخیره نشد؛ دوباره تلاش کنید";
+      flashEl.className = "att-saved on" + (ok ? "" : " bad");
+      clearTimeout(flashEl._t);
+      flashEl._t = setTimeout(() => { flashEl.className = "att-saved"; }, ok ? 1800 : 4000);
+    };
+    saveBtn.addEventListener("click", async () => {
+      if (saveBtn.disabled || busy) return;
+      const want = qtClean(st);
+      busy = true; saveBtn.classList.add("loading"); paint();
+      let ok = false;
+      try { const r = await save(want); if (r && typeof r === "object" && "theme" in r) { saved = qtClean(r.theme) || {}; ok = true; } } catch (e) { ok = false; }
+      busy = false; saveBtn.classList.remove("loading");
+      if (!card.isConnected) return;
+      if (ok) st = Object.assign({}, saved);
+      paint(); flash(ok);
+    });
+    paint();
+  }
+
   /* سقف دفعات برای آزمون‌هایی که در پس‌زمینه ساخته می‌شوند (هوش مصنوعی و فایل): بعد از آماده‌شدن آزمون روی آن گذاشته می‌شود */
   const attPend = {
     all() { const o = store.get("attPend", {}); return o && typeof o === "object" && !Array.isArray(o) ? o : {}; },
@@ -3555,10 +3792,15 @@
     setTitle();
     app.innerHTML = '<p class="muted">در حال بارگذاری…</p>';
     let quiz;
+    /* ظاهر آزمون هم‌زمان با خود آزمون گرفته می‌شود (نبودِ قابلیت یا خطا = ظاهر پیش‌فرض) */
+    const thP = rpc("quiz_theme", { p_id: id }).then((r) => (r && typeof r === "object" ? r.theme : null), () => null);
     try { quiz = await rpc("get_quiz", { p_id: id, p_token: tokenOf() }); } catch (e) { if (token !== routeToken) return; return showError(e.message, () => viewTake(id, token)); }
     if (token !== routeToken) return;
     if (!quiz || !Array.isArray(quiz.questions)) return showError("این آزمون پیدا نشد.");
     setTitle(quiz.title);
+    const qth = await Promise.race([thP, new Promise((r) => setTimeout(() => r(null), 2500))]);
+    if (token !== routeToken) return;
+    qtOn(qth);
     /* آزمونی که پاسخ‌های تشریحی‌اش خودکار تصحیح می‌شود (اگر قابلیتش روی سرور نیست، همان حالت قبل می‌ماند) */
     ESAUTO[id] = false;
     if (!quiz.questions.length || hasEssayQ(quiz.questions)) {
@@ -4327,6 +4569,11 @@
     let attSet = null;
     try { const as = await rpc("quiz_settings", { p_id: id, p_secret: secret }); if (as && typeof as === "object" && "max_attempts" in as) attSet = as; } catch (e) { /* قابلیت نصب نیست */ }
     if (token !== routeToken) return;
+    /* ظاهر آزمون؛ اگر قابلیتش روی سرور نصب نباشد، این کارت نشان داده نمی‌شود */
+    let qtCur = null;
+    try { const tr = await rpc("quiz_theme", { p_id: id }); if (tr && typeof tr === "object" && "theme" in tr) qtCur = qtClean(tr.theme) || {}; } catch (e) { /* قابلیت نصب نیست */ }
+    if (token !== routeToken) return;
+    if (qtCur) qtCss();
     let es = null;
     if (isEssay) {
       try { es = await rpc("essay_list", { p_id: id, p_secret: secret }); } catch (e) { es = { error: e.message }; }
@@ -4364,6 +4611,7 @@
       (navigator.share ? '<button class="btn small" type="button" id="shareBtn">اشتراک‌گذاری</button>' : "") + "</div></div>" +
       (attBad ? '<div class="err" role="alert">آزمون ساخته شد ولی سقف تعداد دفعات شرکت ثبت نشد؛ از کارت «تعداد دفعات شرکت» همین صفحه دوباره تنظیمش کنید.</div>' : "") +
       (attSet ? attHtml(attSet.max_attempts) : "") +
+      (qtCur ? qtHtml() : "") +
       (qs.length ? '<div class="card"><h2>دریافت آزمون برای چاپ</h2>' +
         '<div class="actions"><button class="btn small exp exp-w" type="button" id="expDocx">' + EXP_IC_W + '<span class="exp-t">فایل Word</span></button><button class="btn small exp exp-p" type="button" id="expPdf">' + EXP_IC_P + '<span class="exp-t">فایل PDF</span></button></div><p class="hint" id="expMsg" role="status" hidden></p></div>' : "") +
       filesCard +
@@ -4550,6 +4798,8 @@
         });
       });
     }
+    /* ظاهر آزمون: با دکمه‌ی «ذخیره‌ی ظاهر» ثبت می‌شود */
+    if (qtCur) qtBind(app, qtCur, (t) => rpc("set_quiz_theme", { p_id: id, p_secret: secret, p_theme: t }));
     /* دریافت آزمون برای چاپ (Word و PDF) */
     const expMsg = document.getElementById("expMsg");
     const expRun = (btn, label, fn) => {
@@ -12555,6 +12805,7 @@
   function route() {
     if (gateOn) closeGate();
     if (cleanup) { try { cleanup(); } catch (e) { /* ignore */ } cleanup = null; }
+    qtOff();
     const token = ++routeToken;
     const initial = first;
     first = false;
