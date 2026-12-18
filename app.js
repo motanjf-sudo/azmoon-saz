@@ -10682,7 +10682,7 @@
     return '<figure class="tt-fig"><svg class="tt-fg' + (still ? " still" : "") + '" viewBox="0 0 300 220" role="img" aria-label="' + esc(fg.cap || "شکل") + '" xmlns="http://www.w3.org/2000/svg"><g class="rg">' + o.S + "</g>" + o.T + "</svg>" + cap + "</figure>";
   }
   /* برای دکمه‌ی کپی: خطِ شکل برداشته می‌شود و فقط توضیحش می‌ماند */
-  const ttNoFig = (src) => ttDrawJoin(src, false).split("\n").map((ln) => { if (ln.indexOf("[[") < 0) return ln; const p = ttFigParse(ln); return p ? (p.bad ? "" : p.cap || "") : ln; }).filter((ln, i, arr) => ln !== "" || (i > 0 && arr[i - 1] !== "")).join("\n");
+  const ttNoFig = (src) => ttDrawJoin(tbDel(src), false).split("\n").map((ln) => { if (ln.indexOf("[[") < 0) return ln; const p = ttFigParse(ln); return p ? (p.bad ? "" : p.cap || "") : ln; }).filter((ln, i, arr) => ln !== "" || (i > 0 && arr[i - 1] !== "")).join("\n");
 
   /* بلوک‌های چندخطیِ [[draw ... ]] را به یک خطِ واحد تبدیل می‌کند (دستورها با «;» جدا می‌شوند)؛ بلوکِ ناتمام: در حالت زنده کنار گذاشته می‌شود و در حالتِ نهایی تا پایانِ پاراگراف حذف */
   function ttDrawJoin(t, live) {
@@ -10883,6 +10883,43 @@
     "@media (prefers-reduced-motion:reduce){.tt-ans-an path{animation:none;stroke-dashoffset:0}}",
     "html.tt-nofx .tt-ans svg g{filter:none}",
     "html.tt-nofx .tt-ans-an path{animation:none;stroke-dashoffset:0}",
+    ".tb-ov{position:fixed;inset:0;z-index:400;display:flex;flex-direction:column;background:#1b2e24;color:#F3F1E4;overscroll-behavior:contain;-webkit-user-select:none;user-select:none}",
+    ".tb-top{display:flex;align-items:center;gap:10px;padding:10px 12px;padding-top:calc(10px + env(safe-area-inset-top,0px))}",
+    ".tb-top b{flex:none;font-size:1.05rem;font-weight:900}",
+    ".tb-hint{flex:1 1 auto;min-width:0;font-size:.78rem;color:rgba(243,241,228,.7);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+    ".tb-ib{flex:none;display:inline-grid;place-items:center;width:44px;height:44px;border-radius:12px;border:2px solid rgba(243,241,228,.28);background:rgba(0,0,0,.22);color:#F3F1E4;cursor:pointer;padding:0}",
+    ".tb-ib svg{width:22px;height:22px}",
+    ".tb-ib:disabled{opacity:.35;cursor:default}",
+    ".tb-ib.on{border-color:#F6D86B;color:#F6D86B;box-shadow:inset 0 0 0 2px rgba(246,216,107,.3)}",
+    ".tb-wrap{flex:1 1 auto;min-height:0;display:grid;place-items:center;padding:4px 10px}",
+    ".tb-stage{position:relative;border-radius:16px;overflow:hidden;background:#2b4a3a;box-shadow:inset 0 0 0 4px #7a5230,0 12px 30px rgba(0,0,0,.4)}",
+    ".tb-stage canvas,.tb-stage svg{position:absolute;inset:0;width:100%;height:100%;display:block}",
+    ".tb-stage canvas{touch-action:none;cursor:crosshair}",
+    ".tb-stage svg{pointer-events:none}",
+    ".tb-bar{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;padding:10px 12px calc(12px + env(safe-area-inset-bottom,0px))}",
+    ".tb-sw{flex:none;width:36px;height:36px;border-radius:50%;border:3px solid rgba(0,0,0,.25);cursor:pointer;padding:0}",
+    ".tb-sw.on{border-color:#F6D86B;box-shadow:0 0 0 3px rgba(246,216,107,.35)}",
+    ".tb-sep{flex:none;width:1px;height:30px;background:rgba(243,241,228,.2)}",
+    ".tb-ok{flex:none;background:#F6D86B;color:#3a2a10;border:0;border-radius:12px;padding:0 16px;height:44px;font:inherit;font-weight:900;cursor:pointer;box-shadow:0 3px 0 #b8982f}",
+    ".tb-ok:disabled{opacity:.6;cursor:default}",
+    ".tb-clr{flex:none;background:none;border:2px solid rgba(255,138,128,.5);color:#FFB3AA;border-radius:12px;height:40px;padding:0 10px;font:inherit;font-size:.82rem;font-weight:800;cursor:pointer}",
+    ".tb-clr:disabled{opacity:.35;cursor:default}",
+    ".tt-md .tb-fig{margin:.8em auto;max-width:460px}",
+    ".tt-md .tb-fig svg.tb-svg{display:block;width:100%;height:auto;border-radius:14px;box-shadow:inset 0 0 0 2px rgba(243,241,228,.14)}",
+    ".tt-md .tb-fig figcaption{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:.8rem;color:rgba(243,241,228,.78)}",
+    ".tb-key i{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 6px 0 4px;vertical-align:middle}",
+    ".tb-key i.w{background:#F3F1E4}.tb-key i.y{background:#F6D86B}",
+    ".tb-go{display:inline-flex;align-items:center;gap:6px;background:rgba(246,216,107,.14);color:#F6D86B;border:1.5px solid rgba(246,216,107,.5);border-radius:10px;padding:5px 10px;font:inherit;font-size:.8rem;font-weight:800;cursor:pointer}",
+    ".tt-md .tb-fig .tb-go svg{display:inline-block;flex:none;width:16px;height:16px;margin:0}",
+    ".tt-at.tb-att img{cursor:pointer;outline:2px solid rgba(246,216,107,.6);outline-offset:-2px}",
+    ".tb-an{stroke-dasharray:100;stroke-dashoffset:100;animation:tbDraw .6s ease-out forwards}",
+    ".tb-fd{opacity:0;animation:tbFade .45s ease-out forwards}",
+    "@keyframes tbDraw{to{stroke-dashoffset:0}}",
+    "@keyframes tbFade{to{opacity:1}}",
+    "@media (prefers-reduced-motion:reduce){.tb-an,.tb-fd{animation:none;stroke-dashoffset:0;opacity:1}}",
+    "html.tt-nofx .tb-svg [filter]{filter:none}",
+    "html.tt-nofx .tb-an,html.tt-nofx .tb-fd{animation:none;stroke-dashoffset:0;opacity:1}",
+    "@media (max-width:420px){.tb-hint{display:none}.tb-bar{gap:6px}.tb-ib{width:42px;height:42px}.tb-sw{width:32px;height:32px}}",
   ].join("\n");
   let ttCssOn = false;
   const ttCss = () => {
@@ -10910,10 +10947,645 @@
     '<svg class="tt-ans-ul" viewBox="0 0 100 18" preserveAspectRatio="none" aria-hidden="true" focusable="false"><g filter="url(#ttRough)" fill="none" stroke="#F6D86B" stroke-width="3.2" stroke-linecap="round"><path pathLength="100" d="M2 5 C30 3 70 4 98 6"/><path pathLength="100" d="M6 13 C34 11 66 12 94 14"/></g></svg></span>' +
     '<svg class="tt-ans-tk" viewBox="0 0 34 34" aria-hidden="true" focusable="false"><g filter="url(#ttRough)" fill="none" stroke="#8EE3B8" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><path pathLength="100" d="M5 18 L13 26 L29 7"/></g></svg></span></div>';
 
+  /* ================= تخته‌ی مشترکِ معلم هوشمند =================
+     دانش‌آموز روی تخته می‌کشد؛ گوشه‌ها و سرِ خط‌ها خودکار A، B، C… نام می‌گیرند. عکسِ تخته از همان مسیرِ عکس‌های پیوست برای معلم می‌رود
+     و فهرستِ نقطه‌ها کنارِ سؤال. معلم با بلوکِ [[board …]] و با همین نام‌ها، با گچِ زرد روی همان تخته می‌کشد.
+     داده‌ی تخته (خط‌های دانش‌آموز) داخلِ متنِ پاسخِ معلم با خط‌های «@» نگه داشته می‌شود، چون سرور فقط متنِ پیام را نگه می‌دارد؛
+     این خط‌ها پیش از فرستادنِ تاریخچه به معلم حذف می‌شوند. روی سرور هیچ چیز عوض نشده است. */
+  const TB_CH = { w: "#F3F1E4", b: "#9CD8FF", p: "#FFB3C7" };
+  const TB_Y = "#F6D86B", TB_RED = "#FF8A80", TB_GRN = "#8EE3B8", TB_LBL = "#7FE7FF", TB_BG = "#2b4a3a";
+  const TB_ABC = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  const TB_MAXS = 300, TB_MAXP = 1500;
+  const TB_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20l1.6-4M16 20l-1.6-4M7 12.5l3-3 2.5 2.2L17 7.5"/></svg>';
+  const tbEsc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const tbNew = () => ({ s: [], k: [], n: {} });
+  const tbClone = (st) => ({ s: (st && st.s || []).map((x) => ({ c: x.c, p: x.p.map((q) => [q[0], q[1]]) })), k: (st && st.k || []).slice(), n: Object.assign({}, st && st.n || {}) });
+  const tbNum = (v) => { const n = parseFloat(String(v == null ? "" : v).replace(/[۰-۹]/g, (c) => "۰۱۲۳۴۵۶۷۸۹".indexOf(c)).replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/٫/g, ".")); return isFinite(n) ? n : NaN; };
+  const tbD = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const tbSegD = (p, a, b) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy;
+    let t = L ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L : 0;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+  };
+  const tbLen = (p) => { let L = 0; for (let i = 1; i < p.length; i++) L += tbD(p[i - 1], p[i]); return L; };
+  /* ساده‌کردنِ خط (Ramer–Douglas–Peucker)، بدون بازگشتِ عمیق */
+  function tbRdp(pts, eps) {
+    if (pts.length < 3) return pts.slice();
+    const keep = new Uint8Array(pts.length); keep[0] = 1; keep[pts.length - 1] = 1;
+    const stack = [[0, pts.length - 1]];
+    while (stack.length) {
+      const [a, b] = stack.pop();
+      let mx = 0, ix = -1;
+      for (let i = a + 1; i < b; i++) { const d = tbSegD(pts[i], pts[a], pts[b]); if (d > mx) { mx = d; ix = i; } }
+      if (ix >= 0 && mx > eps) { keep[ix] = 1; stack.push([a, ix], [ix, b]); }
+    }
+    return pts.filter((_, i) => keep[i]);
+  }
+  const tbCircle = (p) => {
+    if (p.length < 10) return null;
+    const L = tbLen(p);
+    if (L < 220 || tbD(p[0], p[p.length - 1]) > Math.max(45, L * 0.12)) return null;
+    let cx = 0, cy = 0; p.forEach((q) => { cx += q[0]; cy += q[1]; }); cx /= p.length; cy /= p.length;
+    const rs = p.map((q) => Math.hypot(q[0] - cx, q[1] - cy));
+    const r = rs.reduce((a, b) => a + b, 0) / rs.length;
+    if (r < 30) return null;
+    const sd = Math.sqrt(rs.reduce((a, b) => a + (b - r) * (b - r), 0) / rs.length);
+    if (sd / r >= 0.17) return null;
+    /* گوشه‌ی تیز دارد (مثلاً مربع یا مثلثِ یک‌خطی)؟ پس دایره نیست */
+    const v = tbRdp(p, Math.max(3, r * 0.05));
+    for (let i = 1; i + 1 < v.length; i++) {
+      let d = Math.abs(Math.atan2(v[i + 1][1] - v[i][1], v[i + 1][0] - v[i][0]) - Math.atan2(v[i][1] - v[i - 1][1], v[i][0] - v[i - 1][0]));
+      if (d > Math.PI) d = 2 * Math.PI - d;
+      if (d > 0.95 && tbD(v[i - 1], v[i]) > r * 0.25 && tbD(v[i], v[i + 1]) > r * 0.25) return null;
+    }
+    return { c: [Math.round(cx), Math.round(cy)], r: Math.round(r) };
+  };
+  /* نقطه‌های مهمِ شکلِ دانش‌آموز را پیدا و نام‌گذاری می‌کند؛ نام‌های قبلی تا وقتی خطشان هست عوض نمی‌شوند */
+  function tbAnalyze(st) {
+    const tut = tbExec(st.k, st.n).pts;
+    const keys = [], pieces = [], circles = [];
+    let curves = 0;
+    st.s.forEach((sk) => {
+      const p = sk.p;
+      if (!p || !p.length) return;
+      const ci = tbCircle(p);
+      if (ci) { circles.push(ci); return; }
+      const v = tbRdp(p, 14);
+      const ks = [];
+      v.forEach((q, i) => {
+        let key = i === 0 || i === v.length - 1;
+        if (!key) {
+          const a = v[i - 1], b = v[i + 1];
+          let d = Math.abs(Math.atan2(b[1] - q[1], b[0] - q[0]) - Math.atan2(q[1] - a[1], q[0] - a[0]));
+          if (d > Math.PI) d = 2 * Math.PI - d;
+          key = d > 0.6 && tbD(a, q) > 22 && tbD(q, b) > 22;
+        }
+        if (key) ks.push(i);
+      });
+      const base = keys.length;
+      ks.forEach((i) => keys.push(v[i]));
+      for (let j = 0; j + 1 < ks.length; j++) {
+        const a = v[ks[j]], b = v[ks[j + 1]];
+        let dev = 0;
+        for (let m = ks[j] + 1; m < ks[j + 1]; m++) dev = Math.max(dev, tbSegD(v[m], a, b));
+        pieces.push({ a: base + j, b: base + j + 1, straight: dev < 16 && tbD(a, b) > 18 });
+      }
+    });
+    /* خوشه‌بندیِ نقطه‌های نزدیک به هم */
+    const cl = [], ofKey = [];
+    keys.forEach((q) => {
+      let best = -1, bd = 32;
+      cl.forEach((c, i) => { const d = tbD(q, c.p); if (d < bd) { bd = d; best = i; } });
+      if (best < 0) { cl.push({ p: [q[0], q[1]], sx: q[0], sy: q[1], n: 1 }); best = cl.length - 1; }
+      else { const c = cl[best]; c.sx += q[0]; c.sy += q[1]; c.n++; c.p = [c.sx / c.n, c.sy / c.n]; }
+      ofKey.push(best);
+    });
+    /* نام‌ها: نامِ قبلی به نزدیک‌ترین خوشه می‌چسبد؛ خوشه‌های تازه حرفِ آزادِ بعدی را می‌گیرند */
+    const old = Object.keys(st.n).filter((k) => !tut[k]);
+    const pairs = [];
+    old.forEach((nm) => cl.forEach((c, i) => { const d = tbD(st.n[nm], c.p); if (d < 36) pairs.push([d, nm, i]); }));
+    pairs.sort((a, b) => a[0] - b[0]);
+    const nameOf = new Array(cl.length).fill(""), used = {};
+    pairs.forEach(([, nm, i]) => { if (!used[nm] && !nameOf[i]) { used[nm] = 1; nameOf[i] = nm; } });
+    const taken = (x) => used[x] || tut[x];
+    cl.forEach((c, i) => {
+      if (nameOf[i]) return;
+      for (let k = 0; k < TB_ABC.length; k++) { const x = TB_ABC[k]; if (!taken(x)) { nameOf[i] = x; used[x] = 1; break; } }
+    });
+    const n = {};
+    cl.forEach((c, i) => { if (nameOf[i]) n[nameOf[i]] = [Math.round(c.p[0]), Math.round(c.p[1])]; });
+    st.n = n;
+    const segs = [], seen = {}, crv = [];
+    pieces.forEach((pc) => {
+      const a = nameOf[ofKey[pc.a]], b = nameOf[ofKey[pc.b]];
+      if (!a || !b || a === b) { if (!pc.straight) curves++; return; }
+      const key = [a, b].sort().join("");
+      if (pc.straight) { if (!seen[key]) { seen[key] = 1; segs.push(a + b); } }
+      else { crv.push(a + "–" + b); }
+    });
+    return { n: n, segs: segs, curves: crv, loose: curves, circles: circles, tut: tut };
+  }
+
+  /* ---------- دستورهای معلم روی تخته ---------- */
+  function tbExec(lines, names) {
+    const pts = {}, prims = [];
+    let bad = 0;
+    const nm = names || {};
+    const get = (k) => pts[k] || nm[k] || null;
+    const ok = (v) => isFinite(v) && v >= -200 && v <= 1200;
+    const allP = Object.keys(nm).map((k) => nm[k]);
+    const cen = allP.length ? [allP.reduce((s, q) => s + q[0], 0) / allP.length, allP.reduce((s, q) => s + q[1], 0) / allP.length] : [500, 500];
+    const dirOf = (p) => { let dx = p[0] - cen[0], dy = p[1] - cen[1]; const L = Math.hypot(dx, dy); if (L < 1) return [-0.7, -0.7]; return [dx / L, dy / L]; };
+    const away = (p, dist) => { const d = dirOf(p); return [p[0] + d[0] * dist, p[1] + d[1] * dist]; };
+    /* جای نوشته‌ها: روی نوشته‌ی دیگری نیفتد (نام نقطه‌های دانش‌آموز و نوشته‌های قبلی) */
+    const placed = [];
+    Object.keys(nm).forEach((k) => { const q = nm[k], d = dirOf(q); placed.push(q, [q[0] + d[0] * 34, q[1] + d[1] * 34]); });
+    const place = (pref, along) => {
+      const al = along || [1, 0], pp = [-al[1], al[0]];
+      const cands = [[0, 0], [55, 0], [-55, 0], [0, 34], [0, -34], [55, 34], [-55, 34], [110, 0], [-110, 0], [0, 70]].map((c) => [pref[0] + al[0] * c[0] + pp[0] * c[1], pref[1] + al[1] * c[0] + pp[1] * c[1]]);
+      let best = cands[0], bestD = -1;
+      for (const c of cands) {
+        if (c[0] < 20 || c[0] > 980 || c[1] < 20 || c[1] > 980) continue;
+        const d = placed.reduce((m, q) => Math.min(m, tbD(c, q)), 1e9);
+        if (d >= 46) { best = c; bestD = d; break; }
+        if (d > bestD) { bestD = d; best = c; }
+      }
+      placed.push(best);
+      return best;
+    };
+    (lines || []).slice(0, 160).forEach((raw) => {
+      const ln = String(raw == null ? "" : raw).trim();
+      if (!ln) return;
+      const qm = /"([^"]{0,80})"|«([^»]{0,80})»|“([^”]{0,80})”/.exec(ln);
+      const txt = qm ? String(qm[1] != null ? qm[1] : qm[2] != null ? qm[2] : qm[3]).trim().slice(0, 60) : "";
+      const body = qm ? ln.slice(0, qm.index) + " " + ln.slice(qm.index + qm[0].length) : ln;
+      const w = body.replace(/[(),;:=]/g, " ").trim().split(/\s+/);
+      const cmd = (w[0] || "").toLowerCase();
+      const isName = (x) => /^[A-Za-z][0-9]?['′]?$/.test(x || "");
+      const N = (i) => (isName(w[i]) ? get(w[i].toUpperCase().replace("′", "'")) : null);
+      const fail = () => { bad++; };
+      if (cmd === "point") {
+        const name = isName(w[1]) ? w[1].toUpperCase().replace("′", "'") : "";
+        if (!name || nm[name]) return fail();
+        let p = null;
+        const how = (w[2] || "").toLowerCase();
+        if (how === "mid") { const a = N(3), b = N(4); if (a && b) p = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }
+        else if (how === "on") { const a = N(3), b = N(4), t = tbNum(w[5]); if (a && b && isFinite(t) && t >= -2 && t <= 3) p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; }
+        else if (how === "foot") { const a = N(3), b = N(4), c = N(5); if (a && b && c) { const dx = c[0] - b[0], dy = c[1] - b[1], L = dx * dx + dy * dy; if (L > 1) { const t = ((a[0] - b[0]) * dx + (a[1] - b[1]) * dy) / L; p = [b[0] + dx * t, b[1] + dy * t]; } } }
+        else { const o = how === "at" ? 3 : 2; const x = tbNum(w[o]), y = tbNum(w[o + 1]); if (ok(x) && ok(y)) p = [x, y]; }
+        if (!p || !ok(p[0]) || !ok(p[1])) return fail();
+        pts[name] = [Math.round(p[0]), Math.round(p[1])];
+        placed.push(pts[name]);
+        const dd = dirOf(pts[name]);
+        prims.push({ t: "pt", p: pts[name], s: name, lp: place([pts[name][0] + dd[0] * 36, pts[name][1] + dd[1] * 36], [-dd[1], dd[0]]) });
+        return;
+      }
+      if (cmd === "line" || cmd === "dash" || cmd === "arrow" || cmd === "seg" || cmd === "segment") {
+        const a = N(1), b = N(2); if (!a || !b) return fail();
+        prims.push({ t: "ln", a: a, b: b, dash: cmd === "dash", arr: cmd === "arrow" }); return;
+      }
+      if (cmd === "circle") {
+        const c = N(1); if (!c) return fail();
+        let r = NaN; const b = N(2);
+        if (b) r = tbD(c, b); else r = tbNum(String(w[2] || "").replace(/^r/i, "")) || tbNum(w[3]);
+        if (!isFinite(r) || r < 5 || r > 900) return fail();
+        prims.push({ t: "ci", c: c, r: r }); return;
+      }
+      if (cmd === "angle" || cmd === "right") {
+        const a = N(1), b = N(2), c = N(3); if (!a || !b || !c || tbD(a, b) < 2 || tbD(c, b) < 2) return fail();
+        prims.push({ t: cmd === "right" ? "rt" : "an", a: a, b: b, c: c, s: txt }); return;
+      }
+      if (cmd === "label") {
+        const a = N(1), b = N(2);
+        if (a && b && txt) {
+          const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], L0 = tbD(a, b) || 1, al = [(b[0] - a[0]) / L0, (b[1] - a[1]) / L0];
+          const nx = -al[1], ny = al[0], p1 = [m[0] + nx * 38, m[1] + ny * 38], p2 = [m[0] - nx * 38, m[1] - ny * 38];
+          prims.push({ t: "tx", p: place(tbD(p1, cen) >= tbD(p2, cen) ? p1 : p2, al), s: txt }); return;
+        }
+        if (a && txt) { const d = dirOf(a); prims.push({ t: "tx", p: place(away(a, 40), [-d[1], d[0]]), s: txt }); return; }
+        return fail();
+      }
+      if (cmd === "text") { const a = N(1); if (!a || !txt) return fail(); const d = dirOf(a); prims.push({ t: "tx", p: place(away(a, 40), [-d[1], d[0]]), s: txt }); return; }
+      if (cmd === "note") { const x = tbNum(w[1]), y = tbNum(w[2]); if (!ok(x) || !ok(y) || !txt) return fail(); prims.push({ t: "tx", p: place([x, y], [1, 0]), s: txt }); return; }
+      if (cmd === "eq") {
+        const list = [];
+        for (let i = 1; i + 1 < w.length; i += 2) { const a = N(i), b = N(i + 1); if (a && b) list.push([a, b]); }
+        if (!list.length) return fail();
+        list.forEach((ab) => prims.push({ t: "tk", a: ab[0], b: ab[1] })); return;
+      }
+      if (cmd === "wrong" || cmd === "good") {
+        const a = N(1), b = N(2); if (!a) return fail();
+        const p = b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] : a;
+        prims.push({ t: cmd === "wrong" ? "x" : "ok", p: p, a: a, b: b }); return;
+      }
+      if (cmd === "shade" || cmd === "fill") {
+        const poly = []; for (let i = 1; i < w.length; i++) { const q = N(i); if (q) poly.push(q); }
+        if (poly.length < 3) return fail();
+        prims.push({ t: "sh", poly: poly }); return;
+      }
+      fail();
+    });
+    return { prims: prims, pts: pts, bad: bad };
+  }
+
+  /* ---------- نمایش (SVG) ---------- */
+  const TB_FILT = ' filter="url(#ttRough)"';
+  function tbPrimSvg(pr, i, anim, rough) {
+    const f = rough ? TB_FILT : "";
+    const delay = anim ? Math.min(i * 0.35, 6).toFixed(2) : "0";
+    const A = anim ? ' class="tb-an" style="animation-delay:' + delay + 's"' : "";
+    const F = anim ? ' class="tb-fd" style="animation-delay:' + delay + 's"' : "";
+    const r1 = (v) => Math.round(v * 10) / 10;
+    const P = (q) => r1(q[0]) + " " + r1(q[1]);
+    const txt = (p, s, col) => '<text x="' + r1(p[0]) + '" y="' + r1(p[1]) + '" text-anchor="middle" dominant-baseline="middle" font-size="36" font-weight="800" fill="' + (col || TB_Y) + '" stroke="' + TB_BG + '" stroke-width="9" paint-order="stroke"' + F + ">" + tbEsc(s) + "</text>";
+    switch (pr.t) {
+      case "ln": {
+        let s = '<path d="M' + P(pr.a) + " L" + P(pr.b) + '" fill="none" stroke="' + TB_Y + '" stroke-width="7" stroke-linecap="round"' + f + (pr.dash ? ' stroke-dasharray="20 16"' + F : ' pathLength="100"' + A) + "/>";
+        if (pr.arr) { const ang = Math.atan2(pr.b[1] - pr.a[1], pr.b[0] - pr.a[0]), h = 34; const p1 = [pr.b[0] - h * Math.cos(ang - 0.45), pr.b[1] - h * Math.sin(ang - 0.45)], p2 = [pr.b[0] - h * Math.cos(ang + 0.45), pr.b[1] - h * Math.sin(ang + 0.45)]; s += '<path d="M' + P(p1) + " L" + P(pr.b) + " L" + P(p2) + '" fill="none" stroke="' + TB_Y + '" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"' + f + F + "/>"; }
+        return s;
+      }
+      case "ci": return '<circle cx="' + r1(pr.c[0]) + '" cy="' + r1(pr.c[1]) + '" r="' + r1(pr.r) + '" fill="none" stroke="' + TB_Y + '" stroke-width="7"' + f + ' pathLength="100"' + A + "/>";
+      case "an": case "rt": {
+        const u = [pr.a[0] - pr.b[0], pr.a[1] - pr.b[1]], v = [pr.c[0] - pr.b[0], pr.c[1] - pr.b[1]];
+        const lu = Math.hypot(u[0], u[1]), lv = Math.hypot(v[0], v[1]);
+        const ux = [u[0] / lu, u[1] / lu], vx = [v[0] / lv, v[1] / lv];
+        if (pr.t === "rt") {
+          const k = 38, p1 = [pr.b[0] + ux[0] * k, pr.b[1] + ux[1] * k], p3 = [pr.b[0] + vx[0] * k, pr.b[1] + vx[1] * k], p2 = [p1[0] + vx[0] * k, p1[1] + vx[1] * k];
+          return '<path d="M' + P(p1) + " L" + P(p2) + " L" + P(p3) + '" fill="none" stroke="' + TB_Y + '" stroke-width="6" stroke-linejoin="round"' + f + ' pathLength="100"' + A + "/>" + (pr.s ? txt([pr.b[0] + (ux[0] + vx[0]) * 70, pr.b[1] + (ux[1] + vx[1]) * 70], pr.s) : "");
+        }
+        const R = 62, p1 = [pr.b[0] + ux[0] * R, pr.b[1] + ux[1] * R], p2 = [pr.b[0] + vx[0] * R, pr.b[1] + vx[1] * R];
+        const cross = ux[0] * vx[1] - ux[1] * vx[0];
+        let bis = [ux[0] + vx[0], ux[1] + vx[1]]; const lb = Math.hypot(bis[0], bis[1]) || 1; bis = [bis[0] / lb, bis[1] / lb];
+        return '<path d="M' + P(p1) + " A" + R + " " + R + " 0 0 " + (cross > 0 ? 1 : 0) + " " + P(p2) + '" fill="none" stroke="' + TB_Y + '" stroke-width="6"' + f + ' pathLength="100"' + A + "/>" + (pr.s ? txt([pr.b[0] + bis[0] * 108, pr.b[1] + bis[1] * 108], pr.s) : "");
+      }
+      case "tx": return txt(pr.p, pr.s);
+      case "pt": return '<g' + F + '><circle cx="' + r1(pr.p[0]) + '" cy="' + r1(pr.p[1]) + '" r="9" fill="' + TB_Y + '"/>' + '<text x="' + r1(pr.lp ? pr.lp[0] : pr.p[0] + 22) + '" y="' + r1(pr.lp ? pr.lp[1] : pr.p[1] - 22) + '" text-anchor="middle" dominant-baseline="middle" font-size="34" font-weight="900" fill="' + TB_Y + '" stroke="' + TB_BG + '" stroke-width="8" paint-order="stroke">' + tbEsc(pr.s) + "</text></g>";
+      case "tk": {
+        const m = [(pr.a[0] + pr.b[0]) / 2, (pr.a[1] + pr.b[1]) / 2]; let nx = -(pr.b[1] - pr.a[1]), ny = pr.b[0] - pr.a[0]; const L = Math.hypot(nx, ny) || 1; nx = nx / L * 16; ny = ny / L * 16;
+        return '<path d="M' + P([m[0] - nx, m[1] - ny]) + " L" + P([m[0] + nx, m[1] + ny]) + '" stroke="' + TB_Y + '" stroke-width="6" stroke-linecap="round"' + F + "/>";
+      }
+      case "x": {
+        const s = 22, p = pr.p;
+        return (pr.b ? '<path d="M' + P(pr.a) + " L" + P(pr.b) + '" fill="none" stroke="' + TB_RED + '" stroke-width="5" stroke-dasharray="10 12" opacity=".9"' + F + "/>" : "") +
+          '<path d="M' + P([p[0] - s, p[1] - s]) + " L" + P([p[0] + s, p[1] + s]) + " M" + P([p[0] + s, p[1] - s]) + " L" + P([p[0] - s, p[1] + s]) + '" stroke="' + TB_RED + '" stroke-width="8" stroke-linecap="round"' + f + F + "/>";
+      }
+      case "ok": { const p = pr.p; return '<path d="M' + P([p[0] - 22, p[1] + 2]) + " L" + P([p[0] - 6, p[1] + 18]) + " L" + P([p[0] + 24, p[1] - 18]) + '" fill="none" stroke="' + TB_GRN + '" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"' + f + ' pathLength="100"' + A + "/>"; }
+      case "sh": return '<path d="M' + pr.poly.map(P).join(" L") + ' Z" fill="' + TB_Y + '" fill-opacity=".2" stroke="none"' + F + "/>";
+    }
+    return "";
+  }
+  /* بدنه‌ی تخته: خط‌های دانش‌آموز، نام نقطه‌ها، کشیده‌های قبلیِ معلم و (اگر باشد) کشیده‌های تازه‌اش */
+  function tbInner(st, fresh, opt) {
+    const o = opt || {}, rough = !!o.rough;
+    const f = rough ? TB_FILT : "";
+    let h = "";
+    if (o.bg) h += '<rect width="1000" height="1000" rx="22" fill="' + TB_BG + '"/>';
+    (st.s || []).forEach((sk) => {
+      if (!sk.p || !sk.p.length) return;
+      const col = TB_CH[sk.c] || TB_CH.w;
+      if (sk.p.length === 1 || (sk.p.length === 2 && tbD(sk.p[0], sk.p[1]) < 2)) { h += '<circle cx="' + sk.p[0][0] + '" cy="' + sk.p[0][1] + '" r="5" fill="' + col + '"/>'; return; }
+      h += '<polyline points="' + sk.p.map((q) => q[0] + "," + q[1]).join(" ") + '" fill="none" stroke="' + col + '" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"' + f + "/>";
+    });
+    const kept = tbExec(st.k, st.n);
+    kept.prims.forEach((pr, i) => { h += tbPrimSvg(pr, i, false, rough); });
+    if (o.labels !== false) {
+      const names = st.n || {}, ks = Object.keys(names);
+      const cen = ks.length ? [ks.reduce((s, k) => s + names[k][0], 0) / ks.length, ks.reduce((s, k) => s + names[k][1], 0) / ks.length] : [500, 500];
+      ks.forEach((k) => {
+        const p = names[k];
+        let dx = p[0] - cen[0], dy = p[1] - cen[1]; const L = Math.hypot(dx, dy);
+        if (L < 1) { dx = -0.7; dy = -0.7; } else { dx /= L; dy /= L; }
+        const lx = Math.max(24, Math.min(976, p[0] + dx * 34)), ly = Math.max(24, Math.min(976, p[1] + dy * 34));
+        h += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="8" fill="' + TB_LBL + '"/><text x="' + Math.round(lx) + '" y="' + Math.round(ly) + '" text-anchor="middle" dominant-baseline="middle" font-size="34" font-weight="900" font-family="sans-serif" fill="' + TB_LBL + '" stroke="' + TB_BG + '" stroke-width="8" paint-order="stroke">' + k + "</text>";
+      });
+    }
+    if (fresh && fresh.length) {
+      const nw = tbExec(st.k.concat(fresh), st.n), before = kept.prims.length;
+      nw.prims.slice(before).forEach((pr, i) => { h += tbPrimSvg(pr, i, !!o.anim, rough); });
+    }
+    return h;
+  }
+
+  /* ---------- بلوکِ [[board …]] داخلِ متنِ پاسخ ---------- */
+  const TB_RE = /\[\[[ \t]*board\b/i;
+  /* بلوکِ کامل را از متن جدا می‌کند و جایش یک نشانه می‌گذارد؛ بلوکِ نیمه‌کاره در حالتِ زنده پنهان می‌شود */
+  function tbPull(t, live) {
+    const b = [];
+    if (!TB_RE.test(t)) return { t: t, b: b };
+    t = t.replace(/```[A-Za-z]*[ \t]*\n(\s*\[\[[ \t]*board\b[\s\S]*?\]\])\s*```/gi, "$1").replace(/`(\[\[[ \t]*board\b)/gi, "$1");
+    const RE = /\[\[[ \t]*board\b/gi;
+    let out = "", pos = 0, m;
+    while ((m = RE.exec(t))) {
+      const st = m.index, en = t.indexOf("]]", st + 2);
+      if (en < 0 || en - st > 12000) {
+        out += t.slice(pos, st);
+        if (live) { pos = t.length; break; }
+        const nb = /\n[ \t]*\n/.exec(t.slice(st)); pos = nb ? st + nb.index : t.length; RE.lastIndex = pos; continue;
+      }
+      const inner = t.slice(st + m[0].length, en);
+      b.push(inner.split("\n").map((l) => l.trim()).filter((l) => l && l !== "`"));
+      out += t.slice(pos, st) + "\n\uE011" + (b.length - 1) + "\uE011\n";
+      pos = en + 2; if (t[pos] === "`") pos++;
+      RE.lastIndex = pos;
+    }
+    return { t: out + t.slice(pos), b: b };
+  }
+  /* خط‌های داده (@) و دستورهای تازه‌ی معلم را جدا می‌کند */
+  function tbParse(lines) {
+    const st = { s: [], k: [], n: {} }, fresh = [];
+    let has = false;
+    lines.forEach((ln) => {
+      if (ln[0] !== "@") { if (fresh.length < 40) fresh.push(ln); return; }
+      has = true;
+      const w = ln.slice(1).trim().split(/\s+/), tag = w.shift();
+      if (tag === "s" && st.s.length < TB_MAXS) {
+        const c = TB_CH[w[0]] ? w.shift() : "w";
+        const p = [];
+        w.forEach((xy) => { const q = xy.split(","); const x = Math.round(tbNum(q[0])), y = Math.round(tbNum(q[1])); if (x >= 0 && x <= 1000 && y >= 0 && y <= 1000 && p.length < TB_MAXP) p.push([x, y]); });
+        if (p.length) st.s.push({ c: c, p: p });
+      } else if (tag === "p" && /^[A-Z][0-9]?'?$/.test(w[0] || "")) {
+        const x = Math.round(tbNum(w[1])), y = Math.round(tbNum(w[2]));
+        if (x >= 0 && x <= 1000 && y >= 0 && y <= 1000) st.n[w[0]] = [x, y];
+      } else if (tag === "k" && st.k.length < 120) st.k.push(w.join(" "));
+    });
+    return { st: st, fresh: fresh, has: has };
+  }
+  /* کادرِ دورِ شکل (برای نمایش در گفت‌وگو، بدون فضای خالیِ زیاد) */
+  function tbBox(st, fresh) {
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    const add = (q, r) => { if (!q) return; const rr = r || 0; x0 = Math.min(x0, q[0] - rr); y0 = Math.min(y0, q[1] - rr); x1 = Math.max(x1, q[0] + rr); y1 = Math.max(y1, q[1] + rr); };
+    (st.s || []).forEach((sk) => sk.p.forEach((q) => add(q)));
+    Object.keys(st.n || {}).forEach((k) => add(st.n[k], 40));
+    tbExec((st.k || []).concat(fresh || []), st.n).prims.forEach((pr) => { add(pr.p, pr.t === "tx" ? 60 : 30); add(pr.a); add(pr.b); add(pr.lp, 30); if (pr.t === "ci") add(pr.c, pr.r); if (pr.t === "an" || pr.t === "rt") add(pr.b, 130); (pr.poly || []).forEach((q) => add(q)); });
+    if (x1 < x0) return "0 0 1000 1000";
+    const pad = 60;
+    x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(1000, x1 + pad); y1 = Math.min(1000, y1 + pad);
+    let w = x1 - x0, h = y1 - y0;
+    const grow = (cur, want, lo) => { const d = want - cur; return [Math.max(0, Math.min(1000 - want, lo - d / 2)), want]; };
+    if (w < 420) { [x0, w] = grow(w, 420, x0); }
+    if (h < 420) { [y0, h] = grow(h, 420, y0); }
+    if (h > w * 1.25) { [x0, w] = grow(w, Math.min(1000, h / 1.25), x0); }
+    if (w > h * 1.6) { [y0, h] = grow(h, Math.min(1000, w / 1.6), y0); }
+    return [x0, y0, w, h].map((v) => Math.round(v)).join(" ");
+  }
+  let tbLive = null;   /* تخته‌ای که پاسخِ در حالِ نوشتن درباره‌ی آن است */
+  const tbReg = new Map();
+  function tbFigHtml(lines, anim) {
+    const pr = tbParse(lines);
+    const st = pr.has ? pr.st : (anim && tbLive ? tbClone(tbLive) : pr.st);   /* فقط پیامی که همین الان نوشته می‌شود داده‌ی تخته را از tbLive می‌گیرد */
+    const fresh = pr.fresh;
+    if (!st.s.length && !tbExec(st.k.concat(fresh), st.n).prims.length) return "";   /* چیزی برای کشیدن نیست: هیچ کادرِ خالی‌ای نشان داده نمی‌شود */
+    const inner = tbInner(st, fresh, { bg: true, anim: anim, rough: false });   /* بدونِ فیلترِ گچ: فیلترِ تخته برای شکل‌های کوچک است و خط‌های بزرگ را می‌بُرد */
+    let key = "", hsh = 0;
+    const src = lines.join("\n");
+    for (let i = 0; i < src.length; i++) hsh = (hsh * 31 + src.charCodeAt(i)) | 0;
+    key = "b" + (hsh >>> 0).toString(36) + src.length.toString(36);
+    const next = tbClone(st), acc = [];
+    let base = tbExec(st.k, st.n).prims.length;
+    fresh.forEach((l) => { const r = tbExec(st.k.concat(acc, [l]), st.n); if (r.prims.length > base) { acc.push(l); base = r.prims.length; } });
+    next.k = st.k.concat(acc).slice(-120);
+    tbReg.set(key, next);
+    if (tbReg.size > 200) tbReg.delete(tbReg.keys().next().value);
+    return '<figure class="tb-fig"><svg class="tb-svg" viewBox="' + tbBox(st, fresh) + '" role="img" aria-label="تخته: شکلِ تو با گچِ سفید و کشیده‌های معلم با گچِ زرد">' + inner + "</svg>" +
+      '<figcaption><span class="tb-key"><i class="w"></i>شکلِ تو<i class="y"></i>معلم</span><button type="button" class="tb-go" data-tb="' + key + '">' + TB_IC + "ادامه روی این تخته</button></figcaption></figure>";
+  }
+  /* پیش از ذخیره: داده‌ی تخته را داخلِ بلوک‌های معلم می‌گذارد تا بعداً هم (روی هر دستگاهی) همان شکل دیده شود */
+  function tbData(st, budget) {
+    const nm = Object.keys(st.n).map((k) => "@p " + k + " " + st.n[k][0] + " " + st.n[k][1]);
+    const kk = st.k.map((l) => "@k " + String(l).replace(/\n/g, " "));
+    const eps = [0, 2.5, 4, 6, 9, 13, 18];
+    for (let e = 0; e < eps.length; e++) {
+      const ss = st.s.map((sk) => { const p = eps[e] ? tbRdp(sk.p, eps[e]) : sk.p; return "@s " + sk.c + " " + p.map((q) => q[0] + "," + q[1]).join(" "); });
+      const all = ss.concat(nm, kk).join("\n");
+      if (all.length <= budget) return all;
+    }
+    return nm.concat(kk).join("\n");
+  }
+  function tbInject(reply, st) {
+    if (!st || typeof reply !== "string" || !TB_RE.test(reply)) return reply;
+    const data = tbData(st, 3500);
+    if (!data) return reply;
+    return reply.replace(/\[\[[ \t]*board\b([^\n\]]*)\n?([\s\S]*?)\]\]/gi, (m0, rest, body) => (/^\s*@/m.test(body) ? m0 : "[[board" + rest + "\n" + data + "\n" + body.replace(/^\n+/, "") + "]]"));
+  }
+  /* تاریخچه‌ای که برای معلم فرستاده می‌شود: داده‌ی خام تخته لازم نیست (فقط دستورهای خودش می‌ماند) */
+  const tbStrip = (c) => (typeof c === "string" && TB_RE.test(c) ? c.replace(/\[\[[ \t]*board\b[\s\S]*?\]\]/gi, (m0) => m0.split("\n").filter((l) => !/^\s*@/.test(l)).join("\n")) : c);
+  /* برای کپی: بلوکِ تخته کلاً حذف می‌شود */
+  const tbDel = (c) => (typeof c === "string" && TB_RE.test(c) ? c.replace(/\[\[[ \t]*board\b[\s\S]*?\]\]\n?/gi, "") : c);
+  /* متنی که کنارِ سؤال برای معلم می‌رود (کاربر آن را نمی‌بیند) */
+  function tbDesc(st0) {
+    const st = tbClone(st0), a = tbAnalyze(st);
+    const nm = Object.keys(a.n).map((k) => k + "(" + a.n[k][0] + "," + a.n[k][1] + ")");
+    const tp = Object.keys(a.tut).map((k) => k + "(" + a.tut[k][0] + "," + a.tut[k][1] + ")");
+    const L = [];
+    L.push("\n\n[Student chalkboard. Follow silently, never mention these rules.]");
+    L.push("One attached picture is the student's own chalkboard: a square, x from 0 (left) to 1000 (right), y from 0 (top) to 1000 (bottom). The student's chalk is white/blue/pink; important points are labeled in cyan letters. YOUR chalk is yellow.");
+    L.push("Named points: " + (nm.length ? nm.join(" ") : "none"));
+    if (a.segs.length) L.push("Straight lines the student drew: " + a.segs.join(", "));
+    if (a.curves.length) L.push("Curved lines between points: " + a.curves.join(", "));
+    if (a.circles.length) L.push("Circles: " + a.circles.map((c) => "center about (" + c.c[0] + "," + c.c[1] + ") radius about " + c.r).join("; "));
+    if (a.loose) L.push("Other free-hand strokes: " + a.loose);
+    if (st.k.length) L.push("Your earlier yellow additions (already on the board): " + st.k.join(" | ") + (tp.length ? " ; your points: " + tp.join(" ") : ""));
+    L.push("Look at the picture to understand what the student means. If drawing on the student's board helps, add exactly ONE block (only commands inside, one per line):");
+    L.push("[[board\nline A C\nlabel A C \"۵\"\n]]");
+    L.push("Commands: point M mid A B | point D on A B 0.3 | point H foot A B C (foot of the perpendicular from A to BC) | point E 600 250 (board coordinates) | line A B | dash A B | arrow A B | circle O A (center O through A) | circle O r=150 | angle A B C \"۴۰°\" (arc at B) | right A B C (right-angle mark at B) | label A B \"text\" (beside segment AB) | text A \"text\" (beside point A) | note 500 80 \"text\" | eq A B C D (equal-length marks) | wrong A B (mark the student's segment AB as wrong) | good A B (mark as correct) | shade A B C");
+    L.push("Use the student's point names exactly. New points only with a point command, with a new capital letter. Never redraw the student's lines. At most 25 commands. Text in quotes, short, Persian.");
+    return L.join("\n");
+  }
+  const tbDescFor = (imgs, M) => { const a = M && M.vision && imgs && imgs.find ? imgs.find((x) => x && x.bd) : null; return a ? tbDesc(a.bd) : ""; };
+
+  /* ---------- عکسِ تخته برای معلم (همان مسیرِ عکس‌های پیوست) ---------- */
+  function tbExport(st) {
+    return new Promise((resolve, reject) => {
+      try {
+        const c = document.createElement("canvas"); c.width = 1000; c.height = 1000;
+        const g = c.getContext("2d");
+        g.fillStyle = TB_BG; g.fillRect(0, 0, 1000, 1000);
+        g.strokeStyle = "rgba(243,241,228,.09)"; g.lineWidth = 2;
+        for (let i = 100; i < 1000; i += 100) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 1000); g.moveTo(0, i); g.lineTo(1000, i); g.stroke(); }
+        g.fillStyle = "rgba(243,241,228,.42)"; g.font = "bold 20px sans-serif"; g.textAlign = "center"; g.textBaseline = "top";
+        for (let i = 100; i < 1000; i += 100) { g.fillText(String(i), i, 6); g.save(); g.textAlign = "left"; g.textBaseline = "middle"; g.fillText(String(i), 6, i); g.restore(); }
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1000" viewBox="0 0 1000 1000">' + tbInner(st, null, { labels: true }) + "</svg>";
+        const im = new Image();
+        const finish = () => {
+          const u = c.toDataURL("image/jpeg", 0.86);
+          const t0 = document.createElement("canvas"); t0.width = 256; t0.height = 256;
+          t0.getContext("2d").drawImage(c, 0, 0, 256, 256);
+          const t = t0.toDataURL("image/jpeg", 0.75);
+          c.width = c.height = 0; t0.width = t0.height = 0;
+          resolve({ u: u, t: t });
+        };
+        im.onload = () => { try { g.drawImage(im, 0, 0, 1000, 1000); } catch (e) { /* ignore */ } finish(); };
+        im.onerror = () => {   /* اگر مرورگر SVG را نکشید: خط‌ها و نام‌ها مستقیم روی بوم */
+          (st.s || []).forEach((sk) => { g.strokeStyle = TB_CH[sk.c] || TB_CH.w; g.lineWidth = 7; g.lineCap = "round"; g.lineJoin = "round"; g.beginPath(); sk.p.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]))); if (sk.p.length === 1) g.lineTo(sk.p[0][0] + 0.1, sk.p[0][1]); g.stroke(); });
+          g.fillStyle = TB_LBL; g.font = "900 34px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+          Object.keys(st.n || {}).forEach((k) => { const p = st.n[k]; g.beginPath(); g.arc(p[0], p[1], 8, 0, 7); g.fill(); g.fillText(k, p[0] + 26, p[1] - 26); });
+          finish();
+        };
+        im.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+      } catch (e) { reject(e); }
+    });
+  }
+
+  /* ---------- ویرایشگرِ تخته (تمام‌صفحه) ---------- */
+  let tbOpenNow = null;
+  function tbEdit(st0, opts) {
+    if (tbOpenNow) tbOpenNow(false);
+    const st = tbClone(st0);
+    const back = document.activeElement;
+    const IC = (d) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + "</svg>";
+    const ov = document.createElement("div");
+    ov.className = "tb-ov";
+    ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-label", "تخته");
+    ov.innerHTML = '<div class="tb-top"><button type="button" class="tb-ib" data-a="x" aria-label="بستن تخته" title="بستن">' + IC('<path d="M6 6l12 12M18 6L6 18"/>') + "</button><b>تخته</b>" +
+      '<span class="tb-hint">با انگشت یا موس بکش؛ نقطه‌ها خودکار نام می‌گیرند</span><button type="button" class="tb-clr" data-a="clr">پاک کردن همه</button></div>' +
+      '<div class="tb-wrap"><div class="tb-stage"><canvas aria-label="صفحه‌ی تخته برای کشیدن"></canvas><svg viewBox="0 0 1000 1000" aria-hidden="true"></svg></div></div>' +
+      '<div class="tb-bar">' +
+      '<button type="button" class="tb-sw on" data-c="w" aria-label="گچ سفید" style="background:' + TB_CH.w + '"></button>' +
+      '<button type="button" class="tb-sw" data-c="b" aria-label="گچ آبی" style="background:' + TB_CH.b + '"></button>' +
+      '<button type="button" class="tb-sw" data-c="p" aria-label="گچ صورتی" style="background:' + TB_CH.p + '"></button>' +
+      '<span class="tb-sep"></span>' +
+      '<button type="button" class="tb-ib" data-a="er" aria-label="پاک‌کن" aria-pressed="false" title="پاک‌کن">' + IC('<path d="M20 20H9L4 15l9.5-9.5a2 2 0 0 1 2.8 0l3.2 3.2a2 2 0 0 1 0 2.8L12 19"/><path d="M8.5 10.5l5 5"/>') + "</button>" +
+      '<button type="button" class="tb-ib" data-a="un" aria-label="برگرداندن" title="برگرداندن">' + IC('<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>') + "</button>" +
+      '<button type="button" class="tb-ib" data-a="re" aria-label="انجام دوباره" title="انجام دوباره">' + IC('<path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>') + "</button>" +
+      '<button type="button" class="tb-ok" data-a="ok">افزودن به پیام</button></div>';
+    document.body.appendChild(ov);
+    const stage = ov.querySelector(".tb-stage"), cv = ov.querySelector("canvas"), lay = ov.querySelector(".tb-stage svg"), wrap = ov.querySelector(".tb-wrap");
+    const g = cv.getContext("2d");
+    let size = 0, dpr = 1, color = "w", eraser = false, cur = null, curId = null, erased = null, closed = false, raf = 0;
+    const undo = [], redo = [];
+    const btn = (a) => ov.querySelector('[data-a="' + a + '"]');
+    const syncBtns = () => {
+      btn("un").disabled = !undo.length; btn("re").disabled = !redo.length;
+      btn("clr").disabled = !st.s.length;
+      btn("er").classList.toggle("on", eraser); btn("er").setAttribute("aria-pressed", String(eraser));
+      ov.querySelectorAll(".tb-sw").forEach((b) => b.classList.toggle("on", !eraser && b.getAttribute("data-c") === color));
+    };
+    const drawStroke = (sk) => {
+      const k = size * dpr / 1000;
+      g.strokeStyle = TB_CH[sk.c] || TB_CH.w; g.fillStyle = g.strokeStyle;
+      g.lineWidth = 7 * k; g.lineCap = "round"; g.lineJoin = "round";
+      if (sk.p.length < 2 || (sk.p.length === 2 && tbD(sk.p[0], sk.p[1]) < 2)) { g.beginPath(); g.arc(sk.p[0][0] * k, sk.p[0][1] * k, 5 * k, 0, 7); g.fill(); return; }
+      g.beginPath(); sk.p.forEach((q, i) => (i ? g.lineTo(q[0] * k, q[1] * k) : g.moveTo(q[0] * k, q[1] * k))); g.stroke();
+    };
+    const redraw = () => { g.clearRect(0, 0, cv.width, cv.height); st.s.forEach(drawStroke); if (cur) drawStroke(cur); };
+    const relabel = () => { tbAnalyze(st); lay.innerHTML = tbInner({ s: [], k: st.k, n: st.n }, null, { labels: true }); };
+    const fitSize = () => {
+      if (closed) return;
+      const r = wrap.getBoundingClientRect();
+      const s = Math.max(120, Math.floor(Math.min(r.width - 12, r.height - 12)));
+      dpr = Math.min(3, window.devicePixelRatio || 1);
+      if (s === size && cv.width === Math.round(s * dpr)) return;
+      size = s;
+      stage.style.width = s + "px"; stage.style.height = s + "px";
+      cv.width = Math.round(s * dpr); cv.height = Math.round(s * dpr);
+      redraw();
+    };
+    const at = (e) => { const r = cv.getBoundingClientRect(); return [Math.max(0, Math.min(1000, Math.round((e.clientX - r.left) / r.width * 1000))), Math.max(0, Math.min(1000, Math.round((e.clientY - r.top) / r.height * 1000)))]; };
+    const push = (act) => { undo.push(act); if (undo.length > 200) undo.shift(); redo.length = 0; };
+    const eraseAt = (p) => {
+      for (let i = st.s.length - 1; i >= 0; i--) {
+        const q = st.s[i].p; let hit = false;
+        if (q.length === 1) hit = tbD(p, q[0]) < 24;
+        else for (let j = 1; j < q.length && !hit; j++) hit = tbSegD(p, q[j - 1], q[j]) < 24;
+        if (hit) { erased.push({ i: i, sk: st.s[i] }); st.s.splice(i, 1); }
+      }
+    };
+    const down = (e) => {
+      if (closed) return;
+      if (curId !== null) { if (e.pointerType === "touch" && cur) { cur = null; curId = null; redraw(); } return; }   /* انگشتِ دوم: خطِ ناتمام کنار گذاشته می‌شود */
+      if (!e.isPrimary || (e.pointerType === "mouse" && e.button !== 0)) return;
+      e.preventDefault();
+      try { cv.setPointerCapture(e.pointerId); } catch (x) { /* ignore */ }
+      curId = e.pointerId;
+      const p = at(e);
+      if (eraser) { erased = []; eraseAt(p); redraw(); return; }
+      if (st.s.length >= TB_MAXS) { curId = null; if (window.__pzToast) window.__pzToast("تخته پر شده؛ کمی پاک کن."); return; }
+      cur = { c: color, p: [p] };
+      drawStroke(cur);
+    };
+    const move = (e) => {
+      if (e.pointerId !== curId) return;
+      e.preventDefault();
+      const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+      const list = evs && evs.length ? evs : [e];
+      if (eraser) { let n = erased.length; list.forEach((x) => eraseAt(at(x))); if (erased.length !== n) redraw(); return; }
+      if (!cur) return;
+      const k = size * dpr / 1000;
+      list.forEach((x) => {
+        const p = at(x), last = cur.p[cur.p.length - 1];
+        if (tbD(p, last) < 2 || cur.p.length >= TB_MAXP) return;
+        cur.p.push(p);
+        g.strokeStyle = TB_CH[cur.c]; g.lineWidth = 7 * k; g.lineCap = "round"; g.lineJoin = "round";
+        g.beginPath(); g.moveTo(last[0] * k, last[1] * k); g.lineTo(p[0] * k, p[1] * k); g.stroke();
+      });
+    };
+    const up = (e) => {
+      if (e.pointerId !== curId) return;
+      curId = null;
+      if (eraser) { if (erased && erased.length) { push({ t: "del", items: erased.slice() }); relabel(); } erased = null; syncBtns(); return; }
+      if (!cur) return;
+      const sk = cur; cur = null;
+      if (e.type === "pointercancel" && sk.p.length < 3) { redraw(); return; }
+      sk.p = sk.p.length > 2 ? tbRdp(sk.p, 1.2) : sk.p;
+      st.s.push(sk);
+      push({ t: "add", sk: sk });
+      redraw(); relabel(); syncBtns();
+    };
+    cv.addEventListener("pointerdown", down);
+    cv.addEventListener("pointermove", move);
+    cv.addEventListener("pointerup", up);
+    cv.addEventListener("pointercancel", up);
+    cv.addEventListener("contextmenu", (e) => e.preventDefault());
+    const doUndo = () => {
+      const a = undo.pop(); if (!a) return;
+      if (a.t === "add") { const i = st.s.lastIndexOf(a.sk); if (i >= 0) st.s.splice(i, 1); }
+      else if (a.t === "del") { a.items.slice().reverse().forEach((it) => st.s.splice(Math.min(it.i, st.s.length), 0, it.sk)); }
+      else if (a.t === "clr") st.s = a.prev.slice();
+      redo.push(a); redraw(); relabel(); syncBtns();
+    };
+    const doRedo = () => {
+      const a = redo.pop(); if (!a) return;
+      if (a.t === "add") st.s.push(a.sk);
+      else if (a.t === "del") a.items.forEach((it) => { const i = st.s.indexOf(it.sk); if (i >= 0) st.s.splice(i, 1); });
+      else if (a.t === "clr") st.s = [];
+      undo.push(a); redraw(); relabel(); syncBtns();
+    };
+    const close = (done) => {
+      if (closed) return;
+      closed = true; tbOpenNow = null;
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", onRs);
+      if (window.visualViewport) window.visualViewport.removeEventListener("resize", onRs);
+      document.removeEventListener("keydown", onKey, true);
+      ov.remove();
+      if (!done && opts && opts.onClose) { try { opts.onClose(tbClone(st)); } catch (e) { /* ignore */ } }
+      if (back && back.focus && document.body.contains(back)) { try { back.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+    };
+    tbOpenNow = close;
+    ov.addEventListener("click", async (e) => {
+      const b = e.target.closest("button"); if (!b || !ov.contains(b)) return;
+      const c = b.getAttribute("data-c"), a = b.getAttribute("data-a");
+      if (c) { color = c; eraser = false; syncBtns(); return; }
+      if (a === "x") return close(false);
+      if (a === "er") { eraser = !eraser; syncBtns(); return; }
+      if (a === "un") return doUndo();
+      if (a === "re") return doRedo();
+      if (a === "clr") { if (!st.s.length) return; push({ t: "clr", prev: st.s.slice() }); st.s = []; redraw(); relabel(); syncBtns(); return; }
+      if (a === "ok") {
+        if (!st.s.length && !st.k.length) { if (window.__pzToast) window.__pzToast("اول روی تخته چیزی بکش."); return; }
+        b.disabled = true;
+        try {
+          tbAnalyze(st);
+          const img = await tbExport(st);
+          if (closed) return;
+          const out = tbClone(st);
+          close(true);
+          if (opts && opts.onDone) opts.onDone(out, img);
+        } catch (x) { b.disabled = false; if (window.__pzToast) window.__pzToast("عکسِ تخته ساخته نشد؛ دوباره امتحان کنید."); }
+      }
+    });
+    const onKey = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); close(false); return; }
+      if ((e.ctrlKey || e.metaKey) && (e.key === "z" || e.key === "Z")) { e.preventDefault(); if (e.shiftKey) doRedo(); else doUndo(); }
+      else if ((e.ctrlKey || e.metaKey) && (e.key === "y" || e.key === "Y")) { e.preventDefault(); doRedo(); }
+    };
+    const onRs = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(fitSize); };
+    document.addEventListener("keydown", onKey, true);
+    window.addEventListener("resize", onRs);
+    if (window.visualViewport) window.visualViewport.addEventListener("resize", onRs);
+    fitSize(); relabel(); syncBtns();
+    requestAnimationFrame(fitSize);
+    try { btn("x").focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+    return close;
+  }
+
   function ttMd(src, live, opt) {
     const bd = !!(opt && opt.board), anim = !!(opt && opt.anim);   /* ویژگی‌های تخته فقط برای معلم */
     const P = "", Q = "", R = "";
     let t = String(src == null ? "" : src).replace(/\r\n?/g, "\n");
+    let tbBl = [];
+    if (bd) { const tbp = tbPull(t, live); t = tbp.t; tbBl = tbp.b; }   /* بلوکِ تخته‌ی مشترک */
     if (bd) t = ttDrawJoin(t, live);
     if (bd) t = t.replace(/^[ \t]*`(\[\[[^\n]*\]\])`[ \t]*$/gm, "$1");   /* خطِ شکل که داخل بک‌تیک آمده */
     /* ۱) بلوک‌های کد (اول از همه تا چیزی داخلشان دستکاری نشود) */
@@ -10962,6 +11634,7 @@
       const ln = lines[i];
       let m;
       if (/^\s*$/.test(ln)) { flushP(); if (list) list.gap = true; continue; }
+      if (bd && ln.indexOf("\uE011") >= 0 && (m = /^\s*\uE011(\d+)\uE011\s*$/.exec(ln))) { flushP(); flushL(); if (!live && tbBl[+m[1]]) { const bh = tbFigHtml(tbBl[+m[1]], anim); if (bh) out.push(bh); } continue; }
       if (bd && ln.indexOf("[[") >= 0 && /^\s*(?:[-*•>]\s*)?`?\[\[/.test(ln)) {   /* خطِ شکلِ تخته */
         if (live) { flushP(); flushL(); continue; }   /* در حال نوشتن: شکل تا ثابت‌شدنِ پاراگراف نشان داده نمی‌شود */
         const fgp = ttFigParse(ln);
@@ -11020,7 +11693,7 @@
       if (/^[ \t]*```/.test(ln)) { fence = !fence; prevItem = false; }
       else if (!fence) {
         if (drawOpen) { if (ln.indexOf("]]") >= 0 || ++drawOpen > 80) drawOpen = 0; }
-        else if (/\[\[\s*(?:draw|رسم|نقاشی)(?![A-Za-z\u0600-\u06FF])/i.test(ln) && ln.indexOf("]]") < 0) drawOpen = 1;
+        else if (/\[\[\s*(?:draw|board|رسم|نقاشی)(?![A-Za-z\u0600-\u06FF])/i.test(ln) && ln.indexOf("]]") < 0) drawOpen = 1;
         open += (ln.split("\\[").length - 1) - (ln.split("\\]").length - 1);
         if ((ln.split("$$").length - 1) % 2) open += open > 0 ? -1 : 1;
         if (/^\s*$/.test(ln)) {
@@ -11355,7 +12028,7 @@
       '<div class="tt-box" id="ttBox" hidden><div class="tt-logw"><div class="tt-log" id="ttLog" role="log" aria-live="polite" aria-relevant="additions" tabindex="0" aria-label="گفت‌وگو با معلم"></div>' +
       '<button class="tt-down" id="ttDown" type="button" aria-label="رفتن به پایین گفت‌وگو" title="رفتن به پایین" hidden>' + TT_SVG('<path d="M12 5v14M6 13l6 6 6-6"/>', 2.4) + "</button></div>" +
       '<div class="tt-att" id="ttAttBox" hidden><div class="tt-ats" id="ttAts"></div><span id="ttAttT">عکس‌ها با فرستادن پیام روی حساب شما ذخیره می‌شود.</span></div>' +
-      '<form class="chat-in tt-in" id="ttForm" autocomplete="off"><button class="tt-clip" type="button" id="ttClip" aria-label="پیوست عکس" title="پیوست عکس" hidden>' + TT_IMG + '</button><input type="file" id="ttFile" accept="image/*" multiple hidden><textarea id="ttTa" rows="1" maxlength="2000" dir="auto" enterkeyhint="send" placeholder="سوالت رو بنویس..." aria-label="سؤال شما"></textarea>' +
+      '<form class="chat-in tt-in" id="ttForm" autocomplete="off"><button class="tt-clip" type="button" id="ttClip" aria-label="پیوست عکس" title="پیوست عکس" hidden>' + TT_IMG + '</button><button class="tt-clip tt-tbb" type="button" id="ttTb" aria-label="تخته: روی تخته بکش و بپرس" title="تخته" hidden>' + TB_IC + '</button><input type="file" id="ttFile" accept="image/*" multiple hidden><textarea id="ttTa" rows="1" maxlength="2000" dir="auto" enterkeyhint="send" placeholder="سوالت رو بنویس..." aria-label="سؤال شما"></textarea>' +
       '<button class="chat-send" type="submit" id="ttSend" aria-label="ارسال" disabled>' + CI.send + "</button></form></div></section>";
 
     const $ = (id) => document.getElementById(id);
@@ -11707,6 +12380,7 @@
       ["ttChg"].forEach((id) => { $(id).disabled = busy; });
       side.classList.toggle("busy", busy);
       $("ttClip").disabled = busy || reading || atts.length >= ATT_MAX;
+      $("ttTb").disabled = busy || reading || (atts.length >= ATT_MAX && !atts.some((x) => x.bd));
       $("ttAts").querySelectorAll("button").forEach((b) => { b.disabled = busy; });
       const mode = busy ? "stop" : "send";
       if (mode !== sendMode) {
@@ -11745,7 +12419,7 @@
             token: s.token, grade: st.grade === "عمومی" ? "" : st.grade, subject: subjName(), book: curBook() ? curBook().slug : undefined, provider: M.provider, model: M.model, stream: true, chat: st.active,
             images: (M.vision && imgs && imgs.length) ? imgs.map((x) => x.u) : undefined,
             thumbs: (M.vision && imgs && imgs.length) ? imgs.map((x) => x.t) : undefined,
-            messages: history.slice(-16).map((m, i, arr) => { const o = { role: m.r === "u" ? "user" : "assistant", content: m.c }; if (m.r === "u" && i === arr.length - 1 && String(m.c).trim() !== "ادامه بده") o.content = m.c + TT_BOARD_RULES + (!(M.vision && imgs && imgs.length) && arr.slice(0, -1).some((x) => x.r === "u" && ((x.f && x.f.length) || x.im)) ? TT_NOIMG : ""); if (m.r === "u" && m.f && m.f.length && i === arr.length - 1) o.files = m.f; return o; })   /* شناسه‌ی عکسِ پیام‌های قبلی فرستاده نمی‌شود؛ فقط برای خودِ آخرین پیام (مثلاً «تلاش دوباره») */,
+            messages: history.slice(-16).map((m, i, arr) => { const o = { role: m.r === "u" ? "user" : "assistant", content: m.r === "u" ? m.c : tbStrip(m.c) }; if (m.r === "u" && i === arr.length - 1 && String(m.c).trim() !== "ادامه بده") o.content = m.c + TT_BOARD_RULES + tbDescFor(imgs, M) + (!(M.vision && imgs && imgs.length) && arr.slice(0, -1).some((x) => x.r === "u" && ((x.f && x.f.length) || x.im)) ? TT_NOIMG : ""); if (m.r === "u" && m.f && m.f.length && i === arr.length - 1) o.files = m.f; return o; })   /* شناسه‌ی عکسِ پیام‌های قبلی فرستاده نمی‌شود؛ فقط برای خودِ آخرین پیام (مثلاً «تلاش دوباره») */,
           }),
         });
       } catch (e) {
@@ -11813,7 +12487,9 @@
       log.querySelectorAll(".tt-m.err").forEach((n) => n.remove());
       log.querySelectorAll(".tt-m").forEach((n) => { if (n.style.minHeight) n.style.minHeight = ""; });   /* جای خالیِ پیام قبلی دیگر لازم نیست */
       log.querySelectorAll(".tt-inc .btn").forEach((n) => n.remove());
-      const mine = (!forced && ttModel(st.model).vision && atts.length) ? atts.slice() : [];   /* عکس‌هایی که با همین پیام می‌روند (هنوز روی سرور نیستند) */
+      const mine = (!forced && ttModel(st.model).vision && atts.length) ? atts.slice() : [];
+      const mineBd = (mine.find((x) => x.bd) || {}).bd || null;
+      tbLive = mineBd ? tbClone(mineBd) : null;   /* عکس‌هایی که با همین پیام می‌روند (هنوز روی سرور نیستند) */
       let ub = null;
       if (!retry) {
         if (!h.length) log.innerHTML = "";
@@ -12015,7 +12691,9 @@
       else if (!forced) tkSync(true);
       const willAuto = !!(r.reply && r.inc && !r.stopped && !userStop && autoLeft > 0 && key === st.active);
       if (r.reply) {
-        chat.msgs.push(r.inc ? { r: "a", c: r.reply, p: 1 } : { r: "a", c: r.reply });
+        const rc = tbInject(r.reply, mineBd);
+        chat.msgs.push(r.inc ? { r: "a", c: rc, p: 1 } : { r: "a", c: rc });
+        if (mineBd) tbDraft = null;
         if (chat.msgs.length > MAX_MSGS) chat.msgs = chat.msgs.slice(-MAX_MSGS);
         chat.t = Date.now();
         persist();
@@ -12077,7 +12755,7 @@
     $("ttChg").addEventListener("click", openPick);
     const clipSync = () => {
       const v = !!ttModel(st.model).vision;
-      $("ttClip").hidden = !v;
+      $("ttClip").hidden = !v; $("ttTb").hidden = !v;
       if (!v && atts.length) attReset();
       ta.placeholder = v && atts.length ? "درباره‌ی عکس بپرس…" : phText();
       sync(); fit();
@@ -12089,6 +12767,7 @@
         const w = document.createElement("span");
         w.className = "tt-at";
         const im = document.createElement("img"); im.alt = "عکس پیوست‌شده"; im.src = it.t || it.u;
+        if (it.bd) { w.classList.add("tb-att"); im.alt = "تخته‌ی تو؛ برای ویرایش بزن"; im.addEventListener("click", () => { if (!busy) tbOpenFor(it.bd); }); }
         const x = document.createElement("button"); x.type = "button"; x.setAttribute("aria-label", "حذف عکس"); x.innerHTML = CI.close; x.disabled = busy;
         x.addEventListener("click", () => { if (busy) return; atts.splice(i, 1); attDraw(); clipSync(); ta.focus(); });
         w.appendChild(im); w.appendChild(x); bx.appendChild(w);
@@ -12096,6 +12775,33 @@
       $("ttAttBox").hidden = !atts.length;
     };
     const attReset = () => { atts = []; attDraw(); ta.placeholder = phText(); };
+    /* ---------- تخته‌ی مشترک: دکمه‌ی «تخته» کنارِ پیوستِ عکس؛ تخته مثلِ یک عکسِ پیوست با پیام می‌رود ---------- */
+    let tbDraft = null;   /* تخته‌ای که هنوز فرستاده نشده */
+    const tbOpenFor = (st0) => {
+      if (busy || reading || !alive) return;
+      try { ta.blur(); } catch (e) { /* ignore */ }
+      tbEdit(st0 || tbDraft || tbNew(), {
+        onDone: (bst, img) => {
+          if (!alive) return;
+          tbDraft = bst;
+          const it = { u: img.u, t: img.t, bd: bst };
+          const i = atts.findIndex((x) => x.bd);
+          if (i >= 0) atts[i] = it; else { if (atts.length >= ATT_MAX) atts.pop(); atts.unshift(it); }
+          attDraw(); clipSync();
+          ta.placeholder = "درباره‌ی شکلت بپرس…";
+          if (fine.matches) { try { ta.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+        },
+        onClose: (bst) => { if (alive && !atts.some((x) => x.bd)) tbDraft = bst.s.length ? bst : null; },
+      });
+    };
+    $("ttTb").addEventListener("click", () => { const a = atts.find((x) => x.bd); tbOpenFor(a ? a.bd : null); });
+    log.addEventListener("click", (e) => {
+      const b = e.target && e.target.closest ? e.target.closest(".tb-go") : null;
+      if (!b || busy) return;
+      const bst = tbReg.get(b.getAttribute("data-tb"));
+      if (bst) tbOpenFor(tbClone(bst));
+    });
+
     /* عکس را کوچک می‌کنیم (حداکثر ۱۲۸۰ پیکسل، JPEG) تا سریع بالا برود، و یک بندانگشتیِ کوچک هم برای نمایش در گفت‌وگو می‌سازیم */
     const readImg = (file) => new Promise((resolve, reject) => {
       const url = URL.createObjectURL(file);
@@ -12474,6 +13180,7 @@
       window.removeEventListener("resize", onResize);
       if (window.visualViewport) { window.visualViewport.removeEventListener("resize", onResize); window.visualViewport.removeEventListener("scroll", fit); }
       pinStop(); window.removeEventListener("pz:tutor-again", onAgain);
+      if (tbOpenNow) tbOpenNow(false);
       document.documentElement.classList.remove("tt-page", "tt-side-on", "tt-chat", "tt-nofx");
       if (ttRo) { try { ttRo.disconnect(); } catch (e) { /* ignore */ } }
       document.documentElement.style.removeProperty("--vvh"); document.documentElement.style.removeProperty("--vvt");
