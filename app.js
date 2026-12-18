@@ -10754,7 +10754,7 @@
   const TT_NOIMG = "\n\n[No photo is attached to this message. Photos from earlier messages are no longer visible to you; rely only on their text. Answer only this message and do not answer earlier questions again.]";
   const TT_BD = { board: true, anim: false }, TT_BD_A = { board: true, anim: true };
   const ttBoardMark = (r) => { if (r && r.querySelector && r.querySelector(".tt-fig")) r.classList.add("has-fig"); };
-  const TT_BOARD_RULES = "\n\n[Board display rules. Follow silently, never mention them.]\nYour answer is shown on a chalkboard. Write normal Persian Markdown, but:\n1) Every formula on its own short line, one step per line.\n2) Only when a picture truly helps (max 3, none for pure theory) put a drawing block right BEFORE the paragraph it explains:\n[[draw\none statement per line\n| short Persian caption\n]]\nGive only known true data; the program computes the picture, never invent coordinates.\ntri ABC AB=5 BC=6 CA=7 | tri ABC A=40° B=60° c=5 | tri ABC right B | tri ABC iso AB AC\nrect|square|rhombus|parallelogram|trapezoid ABCD w= h= side= base= angle= b1= b2=\ncircle O r=3 | circle O through A | A@30 (on circle) | regpoly 6 | arc|sector|chord|radius|diameter | tangent A O\nangle B A C \"40°\" | right | eq AB CD | parallel AB CD | perp AB CD | dim A B \"5 cm\" | mid M AB | foot H A BC | alt|median|bis A | incircle | circumcircle | inter P AB CD\nnumline 0..489 | mark 3 | open 2 | closed 5 | range 2..5 | ineq x>=3 | jump +2\naxes -4..4 -5..10 grid | fn y=x^2-4 \"label\" dom=0..3 | ineq y>x+1 | area y=x^2 from 0 to 2 | tangent y=x^2 at x=1 | inter y=2x y=x+1 | A(2,3) | dot A coords | reflect ABC axis=y | rotate ABC about=O angle=90 | translate ABC by=(2,-3) | dilate ABC center=O k=2\nbox w= d= h= ABCDEFGH | cube side= | pyramid n=4 h= | prism n=3 h=\nShapes may nest. panel \"title\" starts a side-by-side scene. Else one-line [[fig CODE(args) | caption]] still works: bars(a=1,b=2) pie(a=1,b=2) frac_bar(3,4) table(cols=2,..) circuit lever atom cycle flow venn timeline clock cone cylinder sphere.\nNo LaTeX inside drawings.";
+  const TT_BOARD_RULES = "\n\n[Board display rules. Follow silently, never mention them.]\nYour answer is shown on a chalkboard. Write normal Persian Markdown, but:\n1) Every formula on its own short line, one step per line.\n2) Only when a picture truly helps (max 3, none for pure theory) put a drawing block right BEFORE the paragraph it explains:\n[[draw\none statement per line\n| short Persian caption\n]]\nGive only known true data; the program computes the picture, never invent coordinates.\ntri ABC AB=5 BC=6 CA=7 | tri ABC A=40° B=60° c=5 | tri ABC right B | tri ABC iso AB AC\nrect|square|rhombus|parallelogram|trapezoid ABCD w= h= side= base= angle= b1= b2=\ncircle O r=3 | circle O through A | A@30 (on circle) | regpoly 6 | arc|sector|chord|radius|diameter | tangent A O\nangle B A C \"40°\" | right | eq AB CD | parallel AB CD | perp AB CD | dim A B \"5 cm\" | mid M AB | foot H A BC | alt|median|bis A | incircle | circumcircle | inter P AB CD\nnumline 0..489 | mark 3 | open 2 | closed 5 | range 2..5 | ineq x>=3 | jump +2\naxes -4..4 -5..10 grid | fn y=x^2-4 \"label\" dom=0..3 | ineq y>x+1 | area y=x^2 from 0 to 2 | tangent y=x^2 at x=1 | inter y=2x y=x+1 | A(2,3) | dot A coords | reflect ABC axis=y | rotate ABC about=O angle=90 | translate ABC by=(2,-3) | dilate ABC center=O k=2\nbox w= d= h= ABCDEFGH | cube side= | pyramid n=4 h= | prism n=3 h=\nShapes may nest. panel \"title\" starts a side-by-side scene. Else one-line [[fig CODE(args) | caption]] still works: bars(a=1,b=2) pie(a=1,b=2) frac_bar(3,4) table(cols=2,..) circuit lever atom cycle flow venn timeline clock cone cylinder sphere.\nNo LaTeX inside drawings.\n3) When you give the full solution of a question that has ONE clear final result (an exercise, a calculation, a number, the correct option of a multiple-choice question, a short definite fact), end with one separate last line exactly like: جواب نهایی: \\( x = 6 \\) (after the colon only the result; math inside \\( \\)). Write it once, as the very last line, with nothing after it. Do not write it when you only give hints, explain a lesson, summarize, or ask the student a question.";
 
   /* ظاهرِ تمام‌صفحه‌ی چت، نمایشِ نرمِ متن و عکس‌های پیوست؛ فقط وقتی صفحه‌ی معلم باز می‌شود به صفحه اضافه می‌شود */
   const TT_CSS = [
@@ -10868,6 +10868,21 @@
     "html.tt-chat .tt-in .chat-send.stop{background:#c0392b;color:#fff;box-shadow:0 3px 0 #8a2a20}",
     "html.tt-chat .tt-in .tt-clip{background:rgba(24,14,5,.4);color:#F3F1E4;border:2px solid rgba(243,241,228,.32)}",
     ".tt-msel{font:inherit;font-size:.78rem;padding:.3rem .5rem;border-radius:.6rem;border:1px solid rgba(0,0,0,.18);background:#fff;color:#1b3a2d;max-width:9.5rem}",
+    ".tt-md .tt-ans{margin:1.1em 0 .7em;text-align:center}",
+    ".tt-md .tt-ans-in{display:flex;align-items:center;justify-content:center;gap:12px;width:100%}",
+    ".tt-md .tt-ans-l{flex:none;color:#F6D86B;font-weight:900;font-size:1.05rem}",
+    ".tt-md .tt-ans-v{position:relative;flex:0 1 auto;min-width:2.4em;font-size:1.32rem;font-weight:900;line-height:1.8;color:#fff;padding:0 6px 2px;overflow-wrap:anywhere}",
+    ".tt-md .tt-ans.long .tt-ans-v{font-size:1.08rem;font-weight:800;line-height:2}",
+    ".tt-md .tt-ans-v strong,.tt-md .tt-ans-v em{color:#fff}",
+    ".tt-md .tt-ans-ul{position:absolute;left:-8px;right:-8px;bottom:-12px;width:calc(100% + 16px);height:18px;overflow:visible;pointer-events:none}",
+    ".tt-md .tt-ans-tk{flex:none;width:34px;height:34px;overflow:visible}",
+    ".tt-ans-an path{stroke-dasharray:100;stroke-dashoffset:100;animation:ttAnsD .45s ease-out .1s forwards}",
+    ".tt-ans-an .tt-ans-ul path+path{animation-delay:.3s}",
+    ".tt-ans-an .tt-ans-tk path{animation-delay:.55s;animation-duration:.35s}",
+    "@keyframes ttAnsD{to{stroke-dashoffset:0}}",
+    "@media (prefers-reduced-motion:reduce){.tt-ans-an path{animation:none;stroke-dashoffset:0}}",
+    "html.tt-nofx .tt-ans svg g{filter:none}",
+    "html.tt-nofx .tt-ans-an path{animation:none;stroke-dashoffset:0}",
   ].join("\n");
   let ttCssOn = false;
   const ttCss = () => {
@@ -10881,6 +10896,20 @@
 
   /* نمایش متنِ پاسخ (Markdown ساده + فرمول‌های ریاضی) بدون innerHTML خام
      live=true: متنِ نیمه‌تمام (در حال استریم) است؛ کدِ باز مانده بسته فرض می‌شود */
+  /* خطِ «جواب نهایی: …» در پاسخ معلم: کنارش تیک و زیرش دو خطِ گچی (طرح D)؛ هوش مصنوعی فقط وقتی این خط را می‌نویسد که سؤال یک جوابِ آخرِ مشخص دارد */
+  const TT_ANS_RE = /^\s*(?:[\u2705\u2714\u2611]\uFE0F?\s*)?(\*\*|__)?\s*(?:جواب|پاسخ)(?:\s|\u200c)*(?:نهایی|آخر)\s*(\*\*|__)?\s*[:\uFF1A]\s*(\*\*|__)?\s*/;
+  const ttAnsLine = (line) => {
+    const m = TT_ANS_RE.exec(line);
+    if (!m) return null;
+    let rest = line.slice(m[0].length);
+    if (m[1] && !m[2] && !m[3]) rest = rest.replace(/\s*(\*\*|__)\s*$/, "");   /* «**جواب نهایی: ۶**» */
+    rest = rest.replace(/^\s*(\*\*|__)\s*$/, "").trim();
+    return rest ? rest : null;
+  };
+  const ttAnsHtml = (vh, an, long) => '<div class="tt-ans' + (an ? " tt-ans-an" : "") + (long ? " long" : "") + '"><span class="tt-ans-in"><span class="tt-ans-l">جواب:</span><span class="tt-ans-v">' + vh +
+    '<svg class="tt-ans-ul" viewBox="0 0 100 18" preserveAspectRatio="none" aria-hidden="true" focusable="false"><g filter="url(#ttRough)" fill="none" stroke="#F6D86B" stroke-width="3.2" stroke-linecap="round"><path pathLength="100" d="M2 5 C30 3 70 4 98 6"/><path pathLength="100" d="M6 13 C34 11 66 12 94 14"/></g></svg></span>' +
+    '<svg class="tt-ans-tk" viewBox="0 0 34 34" aria-hidden="true" focusable="false"><g filter="url(#ttRough)" fill="none" stroke="#8EE3B8" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><path pathLength="100" d="M5 18 L13 26 L29 7"/></g></svg></span></div>';
+
   function ttMd(src, live, opt) {
     const bd = !!(opt && opt.board), anim = !!(opt && opt.anim);   /* ویژگی‌های تخته فقط برای معلم */
     const P = "", Q = "", R = "";
@@ -10916,6 +10945,7 @@
     const li = (it) => "<li>" + it.lines.map(inline).join("<br>") + (it.sub && it.sub.length ? "<" + it.sub[0].t + ">" + it.sub.map((x) => "<li>" + inline(x.c) + "</li>").join("") + "</" + it.sub[0].t + ">" : "") + "</li>";
     const flushP = () => {
       if (!para.length) return;
+      if (bd && !live && para.length === 1) { const an = ttAnsLine(para[0]); if (an !== null) { out.push(ttAnsHtml(inline(an), anim, an.replace(/\d+/g, "x").length > 28)); para = []; return; } }   /* جوابِ آخر: طرح D */
       let cls = "";
       if (bd && para.length === 1) {
         const one = para[0].trim(), mm = new RegExp("^" + R + "(\\d+)" + R + "$").exec(one);
