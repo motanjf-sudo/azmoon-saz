@@ -2428,8 +2428,8 @@
   const EX_CHEV = '<svg class="xm-ch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
   const EX_TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
   const EX_X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
-  const exLoad = () => { try { return localStorage.getItem("pz:xm") || ""; } catch (e) { return ""; } };
-  const exSave = (id) => { try { localStorage.setItem("pz:xm", id); } catch (e) { /* ignore */ } };
+  const exLoad = (k) => { try { return localStorage.getItem(k || "pz:xm") || ""; } catch (e) { return ""; } };
+  const exSave = (id, k) => { try { localStorage.setItem(k || "pz:xm", id); } catch (e) { /* ignore */ } };
   let EX_CAP = null;
   function exCaps() {
     if (!EX_CAP || Date.now() - EX_CAP.at > 300000) {
@@ -2493,20 +2493,32 @@
   /* o = { files: بخش «از روی فایل» است؟, total: () => تعداد کل سؤال‌های آزمون(ها), onChange: () => هزینه دوباره نمایش داده شود } */
   function exPick(o) {
     exCss();
-    let sel = exLoad() || "ds", caps = null, ov = null, opener = null, gone = false, locked = false, box = null, closeT = 0;
-    const mdl = (id) => EX_MODELS.find((m) => m.id === id) || EX_MODELS[0];
     const isF = () => (typeof o.files === "function" ? !!o.files() : !!o.files);
+    /* بخش «از روی فایل»: DeepSeek در فهرست نیست و پیش‌فرض GPT-6.1 Terra است (انتخاب این بخش جدا ذخیره می‌شود) */
+    const xmKey = () => (isF() ? "pz:xmf" : "pz:xm");
+    const hid = (m) => isF() && m.id === "ds";
+    const def = () => EX_MODELS.find((m) => m.id === (isF() ? "terra" : "ds")) || EX_MODELS[0];
+    let sel = exLoad(xmKey()) || def().id, caps = null, ov = null, opener = null, gone = false, locked = false, box = null, closeT = 0;
+    const mdl = (id) => EX_MODELS.find((m) => m.id === id && !hid(m)) || def();
     const priceOf = (m) => (caps && caps.m[m.id] && caps.m[m.id].price) || m.price;
     const paused = (m) => !!EX_PAUSED && EX_OPEN.indexOf(m.id) < 0;
-    const avail = (m) => !m.soon && !paused(m) && (m.id === "ds" || !!(caps && caps.m[m.id] && caps.m[m.id].on && (!isF() || caps.files)));
-    const cur = () => { const m = mdl(sel); return avail(m) ? m : EX_MODELS[0]; };
+    const avail = (m) => !hid(m) && !m.soon && !paused(m) && (m.id === "ds" || !!(caps && caps.m[m.id] && caps.m[m.id].on && (!isF() || caps.files)));
+    const tagOf = (m) => (isF() && m.id === "terra" ? (m.tag ? m.tag + " · " : "") + "پیش‌فرض" : m.tag);
+    const cur = () => {
+      const m = mdl(sel);
+      if (avail(m)) return m;
+      if (!isF()) return EX_MODELS[0];
+      const d = def();
+      if (!caps || avail(d)) return d;
+      return EX_OPEN.map((id) => EX_MODELS.find((x) => x.id === id)).filter(Boolean).find(avail) || EX_MODELS.find(avail) || d;
+    };
     const mark = (m) => '<span class="xm-mk" aria-hidden="true"><img src="' + EX_LOGO[EX_BY[m.by]] + '" alt="" width="120" height="120" draggable="false"></span>';
     const paintBtn = () => {
       if (!box) return;
       const m = cur();
       box.innerHTML = '<label id="xmL" class="xm-l">مدل هوش مصنوعی</label>' +
         '<button type="button" class="xm" id="xmBtn" aria-haspopup="dialog" aria-labelledby="xmL xmN"' + (locked ? " disabled" : "") + ">" + mark(m) +
-        '<span class="xm-t"><span class="xm-n" id="xmN"><bdi>' + esc(m.name) + '</bdi></span><span class="xm-s">' + esc(m.by) + (m.tag ? " · " + esc(m.tag) : "") + "</span></span>" +
+        '<span class="xm-t"><span class="xm-n" id="xmN"><bdi>' + esc(m.name) + '</bdi></span><span class="xm-s">' + esc(m.by) + (tagOf(m) ? " · " + esc(tagOf(m)) : "") + "</span></span>" +
         '<span class="xm-p">' + faNum(priceOf(m)) + " پولک <small>برای هر سؤال</small></span>" + EX_CHEV + "</button>";
     };
     const rows = () => {
@@ -2515,13 +2527,13 @@
         const ok = avail(m);
         const pz = paused(m);
         const pr = pin && ok ? '<span style="white-space:nowrap">' + faNum(priceOf(m)) + " پولک برای هر سؤال</span>" : "";
-        const sub = m.soon ? "" : pz ? esc(EX_PAUSED) : [m.tag ? esc(m.tag) : "", pr, ok && n ? '<span style="white-space:nowrap">آزمون شما: ' + faNum(n * priceOf(m)) + " پولک</span>" : ""].filter(Boolean).join(" · ");
+        const sub = m.soon ? "" : pz ? esc(EX_PAUSED) : [tagOf(m) ? esc(tagOf(m)) : "", pr, ok && n ? '<span style="white-space:nowrap">آزمون شما: ' + faNum(n * priceOf(m)) + " پولک</span>" : ""].filter(Boolean).join(" · ");
         return '<button type="button" class="xm-row" role="radio" data-id="' + m.id + '" aria-checked="' + String(m.id === c.id) + '"' + (ok ? "" : ' aria-disabled="true"') + ' tabindex="' + (m.id === c.id ? "0" : "-1") + '">' + mark(m) +
           '<span class="xm-t"><span class="xm-n"><bdi>' + esc(m.name) + '</bdi></span><span class="xm-s">' + (m.soon ? esc(m.by) : esc(m.by) + (sub ? " · " + sub : "")) + "</span></span>" +
           (ok ? '<span class="xm-ck" aria-hidden="true">' + EX_TICK + "</span>" : '<span class="xm-soon">' + (pz ? "بسته" : "به‌زودی") + "</span>") + "</button>";
       };
-      const pinned = EX_PAUSED ? EX_OPEN.map((id) => EX_MODELS.find((m) => m.id === id)).filter(Boolean) : [];
-      const rest = EX_MODELS.filter((m) => pinned.indexOf(m) < 0);
+      const pinned = EX_PAUSED ? EX_OPEN.map((id) => EX_MODELS.find((m) => m.id === id)).filter((m) => m && !hid(m)) : [];
+      const rest = EX_MODELS.filter((m) => pinned.indexOf(m) < 0 && !hid(m));
       const prices = Array.from(new Set(rest.map(priceOf))).sort((a, b) => a - b);
       const top = pinned.length ? '<div class="xm-tier"><b>مدل‌های فعال</b><small>همین حالا قابل‌استفاده‌اند</small></div>' + pinned.map((m) => one(m, true)).join("") : "";
       const gap = pinned.length && rest.length ? '<div class="xm-tier"><b>فعلاً بسته</b></div>' : "";
@@ -2567,7 +2579,7 @@
     const choose = (id) => {
       const m = mdl(id);
       if (!avail(m)) return;
-      sel = m.id; exSave(sel);
+      sel = m.id; exSave(sel, xmKey());
       paintBtn(); paintRows();
       if (o.onChange) o.onChange();
       setTimeout(() => { if (ov) close(); }, 170);
@@ -3028,6 +3040,7 @@
       '<p class="fz-sum" id="fzSum" hidden></p>' +
       '<label for="fzName">نام آزمون <small class="hint">(اختیاری)</small></label><input id="fzName" type="text" maxlength="120" autocomplete="off" placeholder="اگر خالی بماند، هوش مصنوعی نام می‌گذارد">' +
       '<label for="fzFocus">روی کدام بخش تمرکز کنیم؟ <small class="hint">(اختیاری)</small></label><input id="fzFocus" type="text" maxlength="200" autocomplete="off" placeholder="مثلاً: فقط فصل ۲ و ۳">' +
+      '<label for="fzNotes">توضیحات بیشتر <small class="hint">(اختیاری)</small></label><textarea id="fzNotes" rows="2" maxlength="2000" style="min-height:84px;line-height:1.8" placeholder="مثلاً: سؤال‌ها مفهومی باشند و از مسئله‌ها بیشتر بپرس"></textarea>' +
       pick.html() +
       '<label>مدل سؤال‌ها</label>' + seg("mode", [["tf", "درست / نادرست"], ["mcq", "تستی"], ["mixed", "مخلوط"]]) +
       '<label>درجه‌ی سختی</label>' + seg("level", [["easy", "آسان"], ["medium", "متوسط"], ["hard", "سخت"]]) +
@@ -3311,7 +3324,7 @@
       const dm = durCtl.mode();
       const plan = fzPlan(ok, n, st.byFile, st.count);
       const params = {
-        mode: st.mode, level: st.level, focus: $("fzFocus").value.trim().slice(0, 200), name: $("fzName").value.trim().slice(0, 120),
+        mode: st.mode, level: st.level, focus: $("fzFocus").value.trim().slice(0, 200), notes: $("fzNotes").value.trim().slice(0, 2000), name: $("fzName").value.trim().slice(0, 120),
         fallback: ok.length === 1 ? fzBase(ok[0].name) || "آزمون" : "آزمون از روی فایل‌ها",
         by_file: st.byFile, ai: pick.id(), group: createGroup || "", dur_mode: dm, dur_min: dm === "set" ? durCtl.min() : 0,
       };
