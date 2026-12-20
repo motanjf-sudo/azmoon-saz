@@ -3947,7 +3947,7 @@
     const thP = rpc("quiz_theme", { p_id: id }).then((r) => (r && typeof r === "object" ? r.theme : null), () => null);
     try { quiz = await rpc("get_quiz", { p_id: id, p_token: tokenOf() }); } catch (e) { if (token !== routeToken) return; return showError(e.message, () => viewTake(id, token)); }
     if (token !== routeToken) return;
-    if (!quiz || !Array.isArray(quiz.questions)) return showError("این آزمون پیدا نشد.");
+    if (!quiz || !Array.isArray(quiz.questions)) { openDrop(id); return showError("این آزمون پیدا نشد."); }
     setTitle(quiz.title);
     const qth = await Promise.race([thP, new Promise((r) => setTimeout(() => r(null), 2500))]);
     if (token !== routeToken) return;
@@ -3977,7 +3977,7 @@
         }
       }
     }
-    if (att && okAtt(att.max) && Number(att.used) >= att.max) return takeExhausted(quiz, att);
+    if (att && okAtt(att.max) && Number(att.used) >= att.max) { openDrop(id); return takeExhausted(quiz, att); }
     const dur = okDur(quiz.duration);
     /* آزمون زمان‌دار تا وقتی شروع نشده، سؤالی نمی‌فرستد؛ بعد از بارگذاری دوباره‌ی صفحه، همان آزمونِ در حال انجام ادامه پیدا می‌کند */
     if (dur && !(quiz.questions.length && quiz.remaining != null)) return takeIntro(quiz, id, token, dur);
@@ -4308,6 +4308,78 @@
       '<div class="actions"><a class="btn" href="/create">ساخت آزمون خودم</a><a class="btn ghost" href="/">صفحه‌ی اصلی</a></div></div>';
   }
 
+  /* ---------- آزمون نیمه‌کاره: اگر کاربر وسط آزمون از صفحه بیرون برود، پایین صفحه‌ها نوار «ادامه‌ی آزمون» می‌آید ---------- */
+  const OPEN_KEY = "pz:open";
+  const openWho = () => { const a = auth.get(); return a ? String(a.phone || a.email || "") : ""; };
+  const openGet = () => {
+    const o = store.get(OPEN_KEY, null);
+    const ok = o && typeof o === "object" && /^[A-Za-z0-9_-]{1,64}$/.test(String(o.id || "")) && Number(o.n) > 0 && Number(o.e) > Date.now();
+    if (!ok) { if (o) store.del(OPEN_KEY); return null; }
+    return o;
+  };
+  const openDrop = (id) => { const o = store.get(OPEN_KEY, null); if (o && (!id || o.id === id)) store.del(OPEN_KEY); rsPaint(); };
+  let rsTimer = 0, rsCssOn = false;
+  function rsPaint() {
+    let el = document.getElementById("rsBar");
+    const o = openGet();
+    const who = openWho();
+    const show = !!(o && !o.x && who && o.w === who && !/^\/q\//.test(location.pathname));
+    if (!show) {
+      if (el) el.remove();
+      document.body.classList.remove("rs-on");
+      clearInterval(rsTimer); rsTimer = 0;
+      return;
+    }
+    if (!rsCssOn) {
+      rsCssOn = true;
+      const st = document.createElement("style");
+      st.textContent =
+        ".rs-bar{position:fixed;z-index:89;bottom:14px;left:50%;transform:translateX(-50%);width:min(560px,calc(100vw - 24px));display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:20px;border:1.5px solid color-mix(in srgb,var(--accent) 45%,transparent);background:var(--bg);box-shadow:0 18px 40px -16px rgba(0,0,0,.45);animation:rsIn .35s cubic-bezier(.22,.8,.3,1) both}" +
+        "@keyframes rsIn{from{opacity:0;transform:translate(-50%,16px)}to{opacity:1;transform:translateX(-50%)}}" +
+        ".rs-ic{flex:none;width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:var(--btn-grad);color:var(--on-accent)}.rs-ic svg{width:24px;height:24px}" +
+        ".rs-b{flex:1;min-width:0}.rs-b b{display:block;font-size:.98rem;line-height:1.7}" +
+        ".rs-b span{display:block;font-size:.82rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;unicode-bidi:plaintext;text-align:start}" +
+        ".rs-b small{display:block;font-size:.78rem;color:var(--accent);font-weight:800;margin-top:2px}" +
+        ".rs-bar .btn{flex:none;margin:0;width:auto;padding:9px 14px;font-size:.88rem;white-space:nowrap}" +
+        ".rs-x{position:absolute;top:-9px;left:-9px;width:26px;height:26px;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--muted);display:grid;place-items:center;padding:0;cursor:pointer}.rs-x svg{width:13px;height:13px}" +
+        "body.rs-on{padding-bottom:104px}" +
+        "body:has(.gd) .rs-bar,body:has(.fz-pill) .rs-bar{bottom:80px}" +
+        "@media (max-width:380px){.rs-bar{gap:9px;padding:10px 12px}.rs-ic{display:none}.rs-b b{font-size:.9rem;white-space:nowrap}.rs-b small{font-size:.74rem;white-space:nowrap}.rs-bar .btn{padding:8px 11px;font-size:.84rem}}" +
+        "@media (prefers-reduced-motion:reduce){.rs-bar{animation:none}}";
+      document.head.appendChild(st);
+    }
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "rsBar";
+      el.className = "rs-bar";
+      el.setAttribute("role", "region");
+      el.setAttribute("aria-label", "آزمون نیمه‌کاره");
+      document.body.appendChild(el);
+      el.addEventListener("click", (e) => {
+        if (!e.target.closest("[data-x]")) return;
+        const cur = store.get(OPEN_KEY, null);
+        if (cur) { cur.x = true; store.set(OPEN_KEY, cur); }
+        rsPaint();
+      });
+    }
+    document.body.classList.add("rs-on");
+    const n = Number(o.n) || 0, k = Math.max(0, Math.min(n, Number(o.k) || 0));
+    let sub = faNum(k) + " از " + faNum(n) + " سؤال";
+    if (o.d) { const m = Math.ceil((Number(o.e) - Date.now()) / 60000); sub += " · " + (m <= 1 ? "کمتر از ۱ دقیقه مونده" : faNum(m) + " دقیقه مونده"); }
+    else sub += " جواب دادی";
+    const href = "/q/" + encodeURIComponent(o.id) + (o.g ? "?again=1" : "");
+    const html =
+      '<button class="rs-x" type="button" data-x aria-label="بستن"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' +
+      '<span class="rs-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M10 8.5l5 3.5-5 3.5z" fill="currentColor"/></svg></span>' +
+      '<span class="rs-b"><b>آزمونت نیمه‌کاره مونده!</b><span>' + esc(String(o.t || "آزمون")) + "</span><small>" + sub + "</small></span>" +
+      '<a class="btn" href="' + href + '">ادامه‌ی آزمون</a>';
+    if (el.innerHTML !== html) el.innerHTML = html;
+    if (o.d && !rsTimer) rsTimer = setInterval(rsPaint, 15000);
+    if (!o.d && rsTimer) { clearInterval(rsTimer); rsTimer = 0; }
+  }
+  window.addEventListener("authchange", () => rsPaint());
+  window.addEventListener("storage", (e) => { if (!e.key || e.key === OPEN_KEY) rsPaint(); });
+
   function takeIntro(quiz, id, token, dur) {
     const cnt = Number(quiz.count) || 0;
     app.innerHTML =
@@ -4328,6 +4400,7 @@
         if (token !== routeToken) return;
         if (!r || !Array.isArray(r.questions) || !r.questions.length || r.remaining == null) throw new Error("شروع آزمون ممکن نشد. دوباره تلاش کنید.");
         try { sessionStorage.removeItem("takeDraft:" + id); } catch (e) { /* بی‌اهمیت */ }
+        openDrop(id);
         takeRun(r, id, token, okDur(r.duration));
         window.scrollTo(0, 0);
       } catch (err) {
@@ -4408,10 +4481,21 @@
     const updateProgress = () => {};
     /* پاسخ‌ها در همین زبانه نگه داشته می‌شوند تا اگر صفحه دوباره بارگذاری شد یا نشست منقضی شد و دوباره وارد شد، از دست نروند */
     const DKEY = "takeDraft:" + id;
-    const saveDraft = () => { try { sessionStorage.setItem(DKEY, JSON.stringify({ n: n, a: answers })); } catch (e) { /* بی‌اهمیت */ } };
-    const dropDraft = () => { try { sessionStorage.removeItem(DKEY); } catch (e) { /* بی‌اهمیت */ } };
+    /* یک نسخه هم روی همین دستگاه نگه داشته می‌شود تا اگر کاربر بیرون رفت یا زبانه را بست، نوار «ادامه‌ی آزمون» بیاید و پاسخ‌ها برگردند */
+    const openEnd = dur ? Date.now() + Math.max(0, Number(quiz.remaining) || 0) * 1000 : 0;
+    const saveOpen = () => {
+      if (token !== routeToken) return;
+      let k = 0;
+      for (let i = 0; i < n; i++) if (isAnsAt(i)) k++;
+      if (!dur && !k) return;   /* آزمون بدون زمان تا وقتی به هیچ سؤالی جواب نداده، نیمه‌کاره حساب نمی‌شود */
+      store.set(OPEN_KEY, { id: id, t: String(quiz.title == null ? "" : quiz.title).slice(0, 120), n: n, k: k, a: answers, d: dur ? 1 : 0, g: /(^|[?&])again=1(&|$)/.test(location.search) ? 1 : 0, e: dur ? openEnd : Date.now() + 7 * 864e5, w: openWho() });
+    };
+    const saveDraft = () => { try { sessionStorage.setItem(DKEY, JSON.stringify({ n: n, a: answers })); } catch (e) { /* بی‌اهمیت */ } saveOpen(); };
+    const dropDraft = () => { try { sessionStorage.removeItem(DKEY); } catch (e) { /* بی‌اهمیت */ } openDrop(id); };
     try {
-      const d = JSON.parse(sessionStorage.getItem(DKEY) || "null");
+      let d = null;
+      try { d = JSON.parse(sessionStorage.getItem(DKEY) || "null"); } catch (e) { d = null; }
+      if (!d) { const o = openGet(); if (o && o.id === id && o.w === openWho() && Number(o.n) === n && Array.isArray(o.a)) d = { n: n, a: o.a }; }
       if (d && d.n === n && Array.isArray(d.a)) d.a.forEach((v, i) => {
         if (qs[i] && qs[i].type === "essay") {
           const ta = typeof v === "string" && v ? form.querySelector('textarea[name="q' + i + '"]') : null;
@@ -4422,6 +4506,7 @@
         if (r) { r.checked = true; answers[i] = v; }
       });
     } catch (e) { /* بی‌اهمیت */ }
+    saveOpen();
     /* یک سؤال در هر صفحه، با دکمه‌های «بعدی» و «قبلی» و شماره‌ی سؤال‌ها برای پرش مستقیم */
     let cur = 0, showSub = false;
     const cards = [...form.querySelectorAll(".qcard")];
@@ -13292,6 +13377,7 @@
     } else {
       viewHome();
     }
+    rsPaint();
     if (!initial) app.focus({ preventScroll: true });
   }
 
