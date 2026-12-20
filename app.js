@@ -437,7 +437,7 @@
     (m.participants != null ? '<small class="mine-n">' + faNum(m.participants) + " شرکت‌کننده</small>" : "") + "</span>" +
     (adminOk && pubIds ? '<label class="mine-pub' + (pubIds.has(m.id) ? " on" : "") + '" title="نمایش در بخش آزمون‌های عمومی"><input type="checkbox" data-pub="' + esc(m.id) + '"' + (pubIds.has(m.id) ? " checked" : "") + "><span>عمومی</span></label>" : "") +
     '<a class="btn small ghost" href="/q/' + encodeURIComponent(m.id) + '">باز کردن</a>' +
-    '<a class="btn small" href="/m/' + encodeURIComponent(m.id) + '">نتایج</a>' +
+    '<a class="btn small" href="/m/' + encodeURIComponent(m.id) + '">مدیریت</a>' +
     '<button class="mine-del" type="button" data-id="' + esc(m.id) + '" aria-label="پاک کردن آزمون «' + esc(m.title) + '»" title="پاک کردن آزمون">' + CROSS + "</button></div>";
   function mineMore(l) { l.classList.toggle("more", l.scrollHeight - l.scrollTop - l.clientHeight > 3 && !!l.style.maxHeight); }
   function mineFit() {
@@ -1233,13 +1233,13 @@
     if (!questions.length) questions.push(newQ(allowed[0]));
 
     app.innerHTML =
-      '<a class="back" href="' + backHref + '">' + ICONS.back + (edit ? " بازگشت به نتایج و لینک‌ها" : " بازگشت به انتخاب مدل") + "</a>" +
+      '<a class="back" href="' + backHref + '">' + ICONS.back + (edit ? " بازگشت به مدیریت آزمون" : " بازگشت به انتخاب مدل") + "</a>" +
       (edit ? "<h1>ویرایش آزمون</h1>" : "<h1>ساخت آزمون</h1>" + (createGroup ? '<div id="grpChipBox">' + groupChip(groupName(createGroup)) + "</div>" : "")) +
       (edit
         ? '<p class="muted">' + (mode === "essay" ? "متن سؤال‌ها را تغییر دهید. لینک آزمون همان می‌ماند." : "سؤال‌ها، گزینه‌ها و پاسخ درست را تغییر دهید. لینک آزمون همان می‌ماند.") + "</p>"
         : mode === "essay"
           ? '<p class="muted">مدل انتخابی: <span class="badge">' + esc(M.label) + "</span> — فقط متن سؤال‌ها را بنویسید؛ پاسخ درست را مشخص نمی‌کنید. پیش‌نویس شما خودکار ذخیره می‌شود.</p>" +
-            '<div class="card es-note" role="note"><b>این آزمون خودکار تصحیح نمی‌شود.</b> وقتی کسی در آزمون شرکت کند، پاسخ‌هایش را در صفحه‌ی نتایج می‌بینید و خودتان با ✓ یا ✗ تصحیح می‌کنید؛ بعد از تصحیح برای شرکت‌کننده اعلان می‌آید.</div>'
+            '<div class="card es-note" role="note"><b>این آزمون خودکار تصحیح نمی‌شود.</b> وقتی کسی در آزمون شرکت کند، پاسخ‌هایش را در بخش «تصحیح تشریحی» صفحه‌ی مدیریت آزمون می‌بینید و خودتان با ✓ یا ✗ تصحیح می‌کنید؛ بعد از تصحیح برای شرکت‌کننده اعلان می‌آید.</div>'
           : '<p class="muted">مدل انتخابی: <span class="badge">' + esc(M.label) + "</span> — سؤال‌ها را بنویسید و پاسخ درست را مشخص کنید. پیش‌نویس شما خودکار ذخیره می‌شود.</p>") +
       (edit && nSubs > 0
         ? '<div class="card warn-card" role="alert"><strong>⚠️ این آزمون تا الان ' + faNum(nSubs) + " شرکت‌کننده داشته است.</strong>" +
@@ -3218,7 +3218,7 @@
       else if (ex.status === "wait") sub = "در صف";
       else if (ex.status === "cancelled") sub = "لغو شد؛ پولکش برگشت";
       const mk = ex.status === "ok" ? '<span class="fz-st ok" aria-hidden="true">✓</span>' : (ex.status === "fail" || ex.status === "cancelled") ? '<span class="fz-st fail" aria-hidden="true">!</span>' : ex.status === "run" ? '<span class="fz-st run" aria-hidden="true"></span>' : '<span class="fz-st" aria-hidden="true"></span>';
-      const right = ex.status === "ok" && ex.id ? '<a class="btn small ghost" href="/m/' + encodeURIComponent(ex.id) + '">نتایج و لینک</a>' : "";
+      const right = ex.status === "ok" && ex.id ? '<a class="btn small ghost" href="/m/' + encodeURIComponent(ex.id) + '">مدیریت آزمون</a>' : "";
       const subHtml = ex.status === "fail" ? '<small class="er">' + esc(ex.err || "ساخته نشد") + " (پولکش برگشت)</small>" : "<small>" + sub + "</small>";
       return '<li class="fz-e ' + ex.status + '">' + mk + '<span class="t">' + label + subHtml + "</span>" + right + "</li>";
     };
@@ -4548,6 +4548,50 @@
   }
 
   /* ---------- مدیریت و نتایج ---------- */
+  function mgCss() {
+    if (document.getElementById("mgCss")) return;
+    const st = document.createElement("style");
+    st.id = "mgCss";
+    st.textContent =
+      ".mg-link{display:flex;gap:8px;align-items:center;margin-top:8px}" +
+      ".mg-link input{flex:1;min-width:0;direction:ltr;text-align:left;font-size:.9rem;font-family:ui-monospace,Menlo,Consolas,monospace}" +
+      ".mg-ib{flex:none;width:48px;height:48px;border-radius:14px;display:grid;place-items:center;border:1px solid var(--line);background:var(--surface-solid,var(--surface));color:var(--accent);cursor:pointer;padding:0;transition:transform .15s,background .2s}" +
+      ".mg-ib svg{width:20px;height:20px}.mg-ib:active{transform:scale(.94)}" +
+      ".mg-ib.mg-pri{background:var(--btn-grad);color:var(--on-accent);border-color:transparent}" +
+      ".mg-ib.done{background:#15803d;color:#fff}" +
+      ".mg-mini{display:flex;gap:8px;margin:14px 0 4px}" +
+      ".mg-mini div{flex:1;min-width:0;text-align:center;padding:8px 4px 7px;border-radius:16px;background:var(--surface);border:1px solid var(--line);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}" +
+      ".mg-mini b{display:block;font-size:1.1rem;line-height:1.5;color:var(--accent);font-weight:900}" +
+      ".mg-mini span{font-size:.78rem;color:var(--muted)}" +
+      ".mg-h{font-size:.95rem;color:var(--muted);font-weight:700;margin:22px 4px 10px}" +
+      ".mg-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}" +
+      "@media (min-width:760px){.mg-grid{grid-template-columns:repeat(3,1fr)}.mg-grid .mg-w{grid-column:span 1}}" +
+      ".mg-t{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:12px;padding:16px 14px;border-radius:22px;background:var(--surface);border:1px solid var(--line);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 10px 28px -20px rgba(15,81,50,.5);text-decoration:none;color:var(--text);font:inherit;text-align:right;cursor:pointer;min-height:112px;width:100%;margin:0;transition:transform .15s,border-color .2s}" +
+      ".mg-t:hover{border-color:var(--line-2)}.mg-t:active{transform:scale(.97)}" +
+      ".mg-t:focus-visible,.mg-tabs button:focus-visible,.mg-back:focus-visible{outline:3px solid var(--accent);outline-offset:3px}" +
+      ".mg-ic{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 13%,transparent);color:var(--accent)}" +
+      ".mg-ic svg{width:22px;height:22px}" +
+      ".mg-t b{font-size:1rem;font-weight:800}" +
+      ".mg-bd{position:absolute;top:14px;left:14px;min-width:26px;height:26px;padding:0 8px;box-sizing:border-box;border-radius:13px;background:var(--accent);color:var(--on-accent);font-size:.8rem;font-weight:800;line-height:26px;text-align:center}" +
+      ".mg-bd[hidden]{display:none}.mg-bd.mg-bd-w{background:#b45309;color:#fff}" +
+      ".mg-dots{display:flex;gap:5px;margin-top:-4px}.mg-dots i{width:14px;height:14px;border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.08)}" +
+      ".mg-t.mg-w{flex-direction:row;align-items:center;min-height:0;padding:12px;gap:10px}" +
+      ".mg-t.mg-w .mg-ic{width:38px;height:38px;border-radius:12px}.mg-t.mg-w .mg-ic svg{width:19px;height:19px}.mg-t.mg-w b{font-size:.94rem}" +
+      ".mg-home>.actions{margin-top:22px}" +
+      ".mg-home[hidden],.mg-page[hidden],.mg-sec[hidden]{display:none}" +
+      ".mg-top{display:flex;align-items:center;margin-bottom:4px}" +
+      ".mg-back{display:inline-flex;align-items:center;gap:6px;padding:8px 14px 8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--accent);font:inherit;font-weight:700;font-size:.9rem;cursor:pointer}" +
+      ".mg-back svg{width:18px;height:18px}" +
+      ".mg-crumb{font-size:.85rem;color:var(--muted);margin:14px 2px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}" +
+      ".mg-page h1{margin-top:2px}" +
+      ".mg-tabs{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 10px;margin:6px -2px 8px;scrollbar-width:none;-webkit-overflow-scrolling:touch}" +
+      ".mg-tabs::-webkit-scrollbar{display:none}" +
+      ".mg-tabs button{flex:none;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font:inherit;font-size:.86rem;font-weight:700;color:var(--text);cursor:pointer;white-space:nowrap}" +
+      ".mg-tabs button.on{background:var(--btn-grad);color:var(--on-accent);border-color:transparent}" +
+      ".mg-sec[data-sec=look] .qt-card .att-head h2,.mg-sec[data-sec=grade]>.card>h2:first-child{display:none}" +
+      "@media (prefers-reduced-motion:reduce){.mg-t,.mg-ib{transition:none}}";
+    document.head.appendChild(st);
+  }
   async function viewManage(id, secret, isNew, token, flags) {
     flags = flags || {};
     attCss();
@@ -4558,7 +4602,7 @@
     let d;
     try { d = await rpc("get_results", { p_id: id, p_secret: secret }); } catch (e) { if (token !== routeToken) return; return showError(e.message, () => viewManage(id, secret, isNew, token, flags)); }
     if (token !== routeToken) return;
-    setTitle("نتایج: " + d.title);
+    setTitle("مدیریت آزمون: " + d.title);
 
     const take = baseUrl() + "/q/" + id;
     const subs = Array.isArray(d.submissions) ? d.submissions : [];
@@ -4606,36 +4650,85 @@
     /* آزمونِ تازه‌ساخته با هوش مصنوعی: مصرف پولک را یک‌بار و آرام نشان می‌دهد */
     const tkNote = isNew && tkLast ? '<div class="tk-used">' + COIN + "<span>" + faNum(tkLast.used) + " پولک مصرف شد" + (tkLast.bal != null ? " · " + faNum(tkLast.bal) + " پولک باقی مانده" : "") + "</span></div>" : "";
     tkLast = null;
-    app.innerHTML =
-      "<h1>" + esc(d.title) + "</h1>" +
-      (d.group_name ? groupChip(d.group_name) + '<p class="hint" style="margin-top:-6px">این آزمون فقط برای اعضای گروه باز می‌شود.</p>' : "") +
-      (okDur(d.duration) ? '<p class="dur-badge"><span class="badge">زمان آزمون: ' + fmtDur(d.duration) + "</span></p>" : "") +
-      (isNew ? '<div class="card created"><strong>آزمون ساخته شد 🎉</strong><div class="hint">' + (isEssay ? (hybrid ? "سؤال‌های تستی و درست/نادرست خودکار تصحیح می‌شوند؛ سؤال‌های تشریحی را پایین همین صفحه خودتان تصحیح می‌کنید." : "این آزمون خودکار تصحیح نمی‌شود؛ پاسخ شرکت‌کننده‌ها را پایین همین صفحه می‌بینید و خودتان تصحیح می‌کنید.") + " اگر سؤالی اشتباه است، با دکمه‌ی «ویرایش آزمون» اصلاحش کنید." : "اگر سؤالی یا پاسخ درستی اشتباه است، با دکمه‌ی «ویرایش آزمون» در همین صفحه اصلاحش کنید.") + '</div>' + tkNote + "</div>" : "") +
-      (flags.updated ? '<div class="card created"><strong>تغییرات ذخیره شد ✅</strong>' + (flags.cleared ? '<div class="hint">' + faNum(flags.cleared) + " نتیجه‌ی قبلی پاک شد.</div>" : "") + "</div>" : "") +
-      '<div class="card"><h2>لینک آزمون</h2>' +
-      '<div class="linkbox"><input id="l1" type="text" readonly value="' + esc(take) + '" aria-label="لینک آزمون"><button class="btn small" type="button" data-copy="#l1">کپی</button></div>' +
-      '<div class="actions"><a class="btn ghost small" href="/q/' + encodeURIComponent(id) + '">مشاهده‌ی آزمون</a>' +
-      '<a class="btn small" href="/edit/' + encodeURIComponent(id) + '">ویرایش آزمون</a>' +
-      (navigator.share ? '<button class="btn small" type="button" id="shareBtn">اشتراک‌گذاری</button>' : "") + "</div></div>" +
-      (attBad ? '<div class="err" role="alert">آزمون ساخته شد ولی سقف تعداد دفعات شرکت ثبت نشد؛ از کارت «تعداد دفعات شرکت» همین صفحه دوباره تنظیمش کنید.</div>' : "") +
-      (attSet ? attHtml(attSet.max_attempts) : "") +
-      (qtCur ? qtHtml() : "") +
-      (qs.length ? '<div class="card"><h2>دریافت آزمون برای چاپ</h2>' +
-        '<div class="actions"><button class="btn small exp exp-w" type="button" id="expDocx">' + EXP_IC_W + '<span class="exp-t">فایل Word</span></button><button class="btn small exp exp-p" type="button" id="expPdf">' + EXP_IC_P + '<span class="exp-t">فایل PDF</span></button></div><p class="hint" id="expMsg" role="status" hidden></p></div>' : "") +
-      filesCard +
-      (isEssay ? esShell(es, qs) + '<div id="esRes"></div>' : "") +
-      (isEssay ? "" : '<div class="stats"><div class="stat"><b>' + faNum(subs.length) + "</b><span>شرکت‌کننده</span></div>" +
+    /* صفحه‌ی «مدیریت آزمون»: صفحه‌ی اصلی با کاشی‌ها، و هر بخش در صفحه‌ی خودش (?s=بخش) */
+    mgCss();
+    const grpHref = d.group_id && GROUP_ID_RE.test(d.group_id) ? "/g/" + d.group_id : "/";
+    const MGI = (p) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + "</svg>";
+    const MG_IC = {
+      results: MGI('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>'),
+      stats: MGI('<path d="M3 3v18h18"/><path d="M7 16v-5"/><path d="M12 16V8"/><path d="M17 16V7"/>'),
+      grade: MGI('<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>'),
+      look: MGI('<circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A5.6 5.6 0 0 0 22 9.8C22 5.5 17.5 2 12 2z"/>'),
+      settings: MGI('<path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M1 14h6"/><path d="M9 8h6"/><path d="M17 16h6"/>'),
+      print: MGI('<path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>'),
+      edit: MGI('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
+      view: MGI('<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>'),
+      copy: MGI('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
+      ok: MGI('<path d="M20 6L9 17l-5-5"/>'),
+      share: MGI('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4"/><path d="M15.4 6.5l-6.8 4"/>'),
+      back: MGI('<path d="M9 18l6-6-6-6"/>'),
+    };
+    const SECS = [
+      ["results", "نتایج"],
+      qs.length ? ["stats", "آمار سؤال‌ها"] : null,
+      isEssay ? ["grade", "تصحیح تشریحی"] : null,
+      qtCur ? ["look", "ظاهر آزمون"] : null,
+      attSet ? ["settings", "تنظیمات"] : null,
+      (qs.length || qfiles.length) ? ["print", "چاپ و فایل‌ها"] : null,
+    ].filter(Boolean);
+    const SEC_KEYS = SECS.map((x) => x[0]);
+    const esPend0 = isEssay && es && Array.isArray(es.submissions) ? es.submissions.filter((x) => !x.graded_at).length : 0;
+    const miniHtml = (n, a, b) => '<div><b>' + faNum(n) + "</b><span>شرکت‌کننده</span></div>" +
+      "<div><b>" + (a == null ? "—" : faNum(Math.round(a * 100)) + "٪") + "</b><span>میانگین</span></div>" +
+      "<div><b>" + (b == null ? "—" : faNum(Math.round(b * 100)) + "٪") + "</b><span>بهترین</span></div>";
+    const tile = (k, name) => '<button type="button" class="mg-t" data-mg="' + k + '"><span class="mg-ic">' + MG_IC[k] + "</span>" +
+      (k === "results" ? '<span class="mg-bd" id="mgBdR"' + ((isEssay ? (es && Array.isArray(es.submissions) ? es.submissions.length : 0) : subs.length) ? "" : " hidden") + ">" + faNum(isEssay ? (es && Array.isArray(es.submissions) ? es.submissions.length : 0) : subs.length) + "</span>" : "") +
+      (k === "grade" ? '<span class="mg-bd mg-bd-w" id="mgBdG"' + (esPend0 ? "" : " hidden") + ' aria-label="' + faNum(esPend0) + ' پاسخ در انتظار تصحیح">' + faNum(esPend0) + "</span>" : "") +
+      "<b>" + name + "</b>" +
+      (k === "look" ? '<span class="mg-dots" aria-hidden="true"><i style="background:#ef4444"></i><i style="background:#facc15"></i><i style="background:#22c55e"></i></span>' : "") +
+      "</button>";
+    const sec = (k, html) => SEC_KEYS.indexOf(k) < 0 ? "" : '<section class="mg-sec" data-sec="' + k + '" hidden>' + html + "</section>";
+    const resNon = '<div class="stats"><div class="stat"><b>' + faNum(subs.length) + "</b><span>شرکت‌کننده</span></div>" +
       '<div class="stat"><b>' + faNum(Math.round(avg * 100)) + "٪</b><span>میانگین</span></div>" +
       '<div class="stat"><b>' + faNum(Math.round(best * 100)) + "٪</b><span>بهترین نمره</span></div></div>" +
-      '<div class="card"><h2>نتایج</h2>' +
+      '<div class="card">' +
       (subs.length
         ? '<div style="overflow-x:auto"><table class="rtbl"><thead><tr><th>نام</th><th>نمره</th><th>زمان</th><th></th></tr></thead><tbody>' +
           subs.map((s, i) => '<tr class="srow"><td class="c-name">' + esc(s.name) + '</td><td class="c-score" data-l="نمره">' + faNum(s.score) + " از " + faNum(s.total) + '</td><td class="c-time" data-l="زمان">' + esc(when(s.created_at)) + '</td><td class="det-cell"><button class="btn ghost small" type="button" data-det="' + i + '" aria-haspopup="dialog">مشاهده جزئیات</button></td></tr>').join("") +
           '</tbody></table></div><div class="actions"><button class="btn ghost small" type="button" id="xlsx">دانلود اکسل</button><button class="btn ghost small" type="button" id="refresh">به‌روزرسانی</button></div>'
         : '<p class="muted">هنوز کسی شرکت نکرده است. لینک آزمون را برای دیگران بفرستید.</p><button class="btn ghost small" type="button" id="refresh">به‌روزرسانی</button>') +
+      "</div>";
+    const noOne = '<p class="muted">هنوز کسی شرکت نکرده است؛ وقتی کسی پاسخ بدهد، اینجا می‌بینید کدام سؤال سخت‌تر بوده.</p>';
+    app.innerHTML =
+      '<div class="mg-home">' +
+      '<h1 id="mgH0" tabindex="-1">' + esc(d.title) + "</h1>" +
+      (d.group_name ? groupChip(d.group_name) + '<p class="hint" style="margin-top:-6px">این آزمون فقط برای اعضای گروه باز می‌شود.</p>' : "") +
+      (okDur(d.duration) ? '<p class="dur-badge"><span class="badge">زمان آزمون: ' + fmtDur(d.duration) + "</span></p>" : "") +
+      (isNew ? '<div class="card created"><strong>آزمون ساخته شد 🎉</strong><div class="hint">' + (isEssay ? (hybrid ? "سؤال‌های تستی و درست/نادرست خودکار تصحیح می‌شوند؛ سؤال‌های تشریحی را در بخش «تصحیح تشریحی» همین صفحه خودتان تصحیح می‌کنید." : "این آزمون خودکار تصحیح نمی‌شود؛ پاسخ شرکت‌کننده‌ها را در بخش «تصحیح تشریحی» همین صفحه می‌بینید و خودتان تصحیح می‌کنید.") + " اگر سؤالی اشتباه است، با «ویرایش» اصلاحش کنید." : "اگر سؤالی یا پاسخ درستی اشتباه است، با «ویرایش» در همین صفحه اصلاحش کنید.") + '</div>' + tkNote + "</div>" : "") +
+      (flags.updated ? '<div class="card created"><strong>تغییرات ذخیره شد ✅</strong>' + (flags.cleared ? '<div class="hint">' + faNum(flags.cleared) + " نتیجه‌ی قبلی پاک شد.</div>" : "") + "</div>" : "") +
+      '<div class="card"><h2>لینک آزمون</h2><div class="mg-link"><input id="l1" type="text" readonly value="' + esc(take) + '" aria-label="لینک آزمون">' +
+      '<button class="mg-ib mg-pri" type="button" id="mgCopy" aria-label="کپی لینک" title="کپی لینک">' + MG_IC.copy + "</button>" +
+      (navigator.share ? '<button class="mg-ib" type="button" id="shareBtn" aria-label="اشتراک‌گذاری" title="اشتراک‌گذاری">' + MG_IC.share + "</button>" : "") + '</div><span class="sr-only" id="mgCopyMsg" role="status" aria-live="polite"></span></div>' +
+      (attBad ? '<div class="err" role="alert">آزمون ساخته شد ولی سقف تعداد دفعات شرکت ثبت نشد؛ از بخش «تنظیمات» همین صفحه دوباره تنظیمش کنید.</div>' : "") +
+      '<div class="mg-mini" id="mgMini">' + (isEssay ? miniHtml(es && Array.isArray(es.submissions) ? es.submissions.length : 0, null, null) : miniHtml(subs.length, subs.length ? avg : null, subs.length ? best : null)) + "</div>" +
+      '<div class="mg-h">بخش‌ها</div><div class="mg-grid">' + SECS.map((x) => tile(x[0], x[1])).join("") + "</div>" +
+      '<div class="mg-h">آزمون</div><div class="mg-grid">' +
+      '<a class="mg-t mg-w" href="/edit/' + encodeURIComponent(id) + '"><span class="mg-ic">' + MG_IC.edit + "</span><b>ویرایش</b></a>" +
+      '<a class="mg-t mg-w" href="/q/' + encodeURIComponent(id) + '"><span class="mg-ic">' + MG_IC.view + "</span><b>دیدن آزمون</b></a></div>" +
+      '<div class="actions"><a class="btn ghost" href="' + grpHref + '">' + ICONS.back + (d.group_id ? " بازگشت به گروه" : " بازگشت به صفحه‌ی اصلی") + "</a></div>" +
       "</div>" +
-      (subs.length && qs.length ? '<div class="card"><h2>آمار هر سؤال <span class="hint">(درصد پاسخ درست)</span></h2>' + qstat + "</div>" : "")) +
-      '<div class="actions"><a class="btn ghost" href="' + (d.group_id && GROUP_ID_RE.test(d.group_id) ? "/g/" + d.group_id : "/") + '">' + ICONS.back + (d.group_id ? " بازگشت به گروه" : " بازگشت به صفحه‌ی اصلی") + "</a></div>";
+      '<div class="mg-page" hidden>' +
+      '<div class="mg-top"><button type="button" class="mg-back" id="mgBack">' + MG_IC.back + "مدیریت آزمون</button></div>" +
+      '<p class="mg-crumb">' + esc(d.title) + '</p><h1 id="mgH" tabindex="-1"></h1>' +
+      '<nav class="mg-tabs" aria-label="بخش‌های مدیریت آزمون">' + SECS.map((x) => '<button type="button" data-mg="' + x[0] + '">' + x[1] + "</button>").join("") + "</nav>" +
+      sec("results", isEssay ? '<div id="esRes"></div>' : resNon) +
+      sec("stats", isEssay ? '<div id="esQs"></div>' : (subs.length ? '<div class="card"><p class="hint" style="margin-top:0">درصد پاسخ درست هر سؤال</p>' + qstat + "</div>" : noOne)) +
+      sec("grade", isEssay ? esShell(es, qs) : "") +
+      sec("look", qtCur ? qtHtml() : "") +
+      sec("settings", attSet ? attHtml(attSet.max_attempts) : "") +
+      sec("print", (qs.length ? '<div class="card"><h2>دریافت آزمون برای چاپ</h2>' +
+        '<div class="actions"><button class="btn small exp exp-w" type="button" id="expDocx">' + EXP_IC_W + '<span class="exp-t">فایل Word</span></button><button class="btn small exp exp-p" type="button" id="expPdf">' + EXP_IC_P + '<span class="exp-t">فایل PDF</span></button></div><p class="hint" id="expMsg" role="status" hidden></p></div>' : "") + filesCard) +
+      "</div>";
 
     /* جزئیات پاسخ هر شرکت‌کننده (فقط در سایت؛ در فایل اکسل نیست) */
     const detailHtml = (s) => {
@@ -4731,6 +4824,63 @@
       });
     });
     copyHandlers(app);
+    /* اعداد صفحه‌ی اصلی مدیریت (شرکت‌کننده، میانگین، بهترین) و نشان‌های روی کاشی‌ها */
+    const mgSync = (n, a, b, pend) => {
+      const mini = document.getElementById("mgMini");
+      if (mini) mini.innerHTML = miniHtml(n, a, b);
+      const br = document.getElementById("mgBdR");
+      if (br) { br.textContent = faNum(n); br.hidden = !n; }
+      const bg = document.getElementById("mgBdG");
+      if (bg && pend != null) { bg.textContent = faNum(pend); bg.hidden = !pend; bg.setAttribute("aria-label", faNum(pend) + " پاسخ در انتظار تصحیح"); }
+    };
+    const mgCopy = document.getElementById("mgCopy");
+    let mgCopyT = 0;
+    mgCopy.addEventListener("click", async () => {
+      const inp = document.getElementById("l1");
+      let ok = true;
+      try { await navigator.clipboard.writeText(inp.value); } catch (e) { inp.select(); try { ok = document.execCommand("copy"); } catch (e2) { ok = false; } }
+      if (!ok) return;
+      clearTimeout(mgCopyT);
+      mgCopy.innerHTML = MG_IC.ok; mgCopy.classList.add("done");
+      document.getElementById("mgCopyMsg").textContent = "لینک کپی شد";
+      mgCopyT = setTimeout(() => { if (!mgCopy.isConnected) return; mgCopy.innerHTML = MG_IC.copy; mgCopy.classList.remove("done"); document.getElementById("mgCopyMsg").textContent = ""; }, 1600);
+    });
+    /* جابه‌جایی بین بخش‌ها بدون بارگذاری دوباره؛ آدرس هر بخش ‎/m/آزمون?s=بخش‎ است و دکمه‌ی «عقب» هم کار می‌کند */
+    const mgHome = app.querySelector(".mg-home"), mgPage = app.querySelector(".mg-page"), mgH = document.getElementById("mgH");
+    const mgOf = () => { const m = /(?:^|[?&])s=([a-z]+)(?:&|$)/.exec(location.search); return m && SEC_KEYS.indexOf(m[1]) >= 0 ? m[1] : "home"; };
+    const mgUrl = (k) => "/m/" + encodeURIComponent(id) + (k === "home" ? "" : "?s=" + k);
+    let mgCur = null, mgDepth = 0;
+    const mgShow = (k, how) => {
+      if (SEC_KEYS.indexOf(k) < 0) k = "home";
+      if (closeModal) closeModal();
+      if (how === "push" || how === "replace") { const to = mgUrl(k); if (to !== curPath()) { try { history[how === "push" ? "pushState" : "replaceState"](null, "", to); } catch (e) { /* ignore */ } } }
+      mgHome.hidden = k !== "home";
+      mgPage.hidden = k === "home";
+      app.querySelectorAll(".mg-sec").forEach((x) => { x.hidden = x.dataset.sec !== k; });
+      let on = null;
+      app.querySelectorAll(".mg-tabs [data-mg]").forEach((b) => { const me = b.dataset.mg === k; b.classList.toggle("on", me); if (me) { b.setAttribute("aria-current", "page"); on = b; } else b.removeAttribute("aria-current"); });
+      if (k !== "home") mgH.textContent = (SECS.filter((x) => x[0] === k)[0] || [])[1] || "";
+      const moved = mgCur !== null && mgCur !== k;
+      mgCur = k;
+      if (moved) { window.scrollTo(0, 0); (k === "home" ? document.getElementById("mgH0") : mgH).focus({ preventScroll: true }); }
+      if (on) { const nav = on.parentNode; const r = on.getBoundingClientRect(), nr = nav.getBoundingClientRect(); if (r.left < nr.left || r.right > nr.right) nav.scrollLeft += (r.left + r.width / 2) - (nr.left + nr.width / 2); }
+    };
+    app.querySelectorAll(".mg-grid [data-mg]").forEach((b) => b.addEventListener("click", () => { mgDepth = 1; mgShow(b.dataset.mg, "push"); }));
+    app.querySelectorAll(".mg-tabs [data-mg]").forEach((b) => b.addEventListener("click", () => mgShow(b.dataset.mg, mgDepth ? "replace" : "push")));
+    document.getElementById("mgBack").addEventListener("click", () => {
+      if (mgDepth === 1) { mgDepth = 0; history.back(); return; }
+      mgShow("home", "replace");
+    });
+    navHook = () => {
+      if (token !== routeToken || !mgHome.isConnected) return false;
+      const p = location.pathname.split("/").filter(Boolean);
+      if (p.length !== 2 || p[0] !== "m" || safeDecode(p[1]) !== id) return false;
+      const k = mgOf();
+      mgDepth = k === "home" ? 0 : 1;
+      mgShow(k, null);
+      return true;
+    };
+    mgShow(mgOf(), null);
     /* آمار آزمون تشریحی (شرکت‌کننده، میانگین، بهترین نمره، جدول نتایج، آمار هر سؤال): فقط پاسخ‌های تصحیح‌شده در نمره و درصدها حساب می‌شوند */
     let esRows = [];
     const renderEsRes = () => {
@@ -4765,15 +4915,17 @@
         '<div class="stat"><b>' + pc(avgE) + "</b><span>میانگین</span></div>" +
         '<div class="stat"><b>' + pc(bestE) + "</b><span>بهترین نمره</span></div></div>" +
         (esRows.length && esRows.length !== g.length ? '<p class="hint">میانگین و بهترین نمره فقط از پاسخ‌های تصحیح‌شده حساب می‌شود.</p>' : "") +
-        '<div class="card"><h2>نتایج</h2>' +
+        '<div class="card">' +
         (esRows.length
           ? '<div style="overflow-x:auto"><table class="rtbl"><thead><tr><th>نام</th><th>نمره</th><th>زمان</th><th></th></tr></thead><tbody>' +
             esRows.map((r, i) => '<tr class="srow"><td class="c-name">' + esc(r.name) + '</td><td class="c-score" data-l="نمره">' + (r.pending ? "در انتظار تصحیح" + (hybrid ? ' <span class="hint">(تستی: ' + faNum(r.autoOk) + " از " + faNum(qs.filter((q) => q.type !== "essay").length) + ")</span>" : "") : faNum(r.score) + " از " + faNum(r.total)) + '</td><td class="c-time" data-l="زمان">' + esc(when(r.created_at)) +
               '</td><td class="det-cell"><button class="btn ghost small" type="button" data-esdet="' + i + '" aria-haspopup="dialog">مشاهده جزئیات</button></td></tr>').join("") +
             '</tbody></table></div><div class="actions"><button class="btn ghost small" type="button" id="esXlsx">دانلود اکسل</button></div>'
           : '<p class="muted">هنوز کسی شرکت نکرده است. لینک آزمون را برای دیگران بفرستید.</p>') +
-        "</div>" +
-        (esRows.length && nq ? '<div class="card"><h2>آمار هر سؤال <span class="hint">(درصد پاسخ درست' + (hybrid ? "؛ تشریحی‌ها از پاسخ‌های تصحیح‌شده" : "، از پاسخ‌های تصحیح‌شده") + ')</span></h2>' + qst + "</div>" : "");
+        "</div>";
+      const qbox = document.getElementById("esQs");
+      if (qbox) qbox.innerHTML = esRows.length && nq ? '<div class="card"><p class="hint" style="margin-top:0">درصد پاسخ درست هر سؤال' + (hybrid ? "؛ تشریحی‌ها از پاسخ‌های تصحیح‌شده" : "، از پاسخ‌های تصحیح‌شده") + '</p>' + qst + "</div>" : noOne;
+      mgSync(esRows.length, avgE, bestE, esRows.length - g.length);
       box.querySelectorAll("[data-esdet]").forEach((btn) => {
         btn.addEventListener("click", () => openDetails(esRows[Number(btn.getAttribute("data-esdet"))], btn));
       });
@@ -8097,7 +8249,7 @@
           ? qs.map((q) =>
               '<div class="mine-row"><span class="mine-t">' + esc(q.title) + (staff() && q.participants != null ? '<small class="mine-n">' + faNum(q.participants) + " شرکت‌کننده</small>" : "") + "</span>" +
               (staff()
-                ? '<a class="btn small ghost" href="/q/' + encodeURIComponent(q.id) + '">باز کردن</a>' + (q.secret ? '<a class="btn small" href="/m/' + encodeURIComponent(q.id) + '">نتایج</a>' : "")
+                ? '<a class="btn small ghost" href="/q/' + encodeURIComponent(q.id) + '">باز کردن</a>' + (q.secret ? '<a class="btn small" href="/m/' + encodeURIComponent(q.id) + '">مدیریت</a>' : "")
                 : '<a class="btn small" href="/q/' + encodeURIComponent(q.id) + '">شروع آزمون</a>') + "</div>"
             ).join("")
           : '<p class="muted" style="margin:0">' + (staff() ? "هنوز آزمونی برای این گروه نساخته‌اید. با دکمه‌ی بالا اولین آزمون را بسازید." : "هنوز آزمونی در این گروه نیست. وقتی مالک یا مدیر آزمون بسازد، اینجا می‌بینید.") + "</p>") +
@@ -12778,6 +12930,8 @@
   /* ---------- مسیریابی ---------- */
   let routeToken = 0;
   let cleanup = null;
+  /* صفحه‌ای که خودش با «عقب/جلو» کنار می‌آید (مثل بخش‌های مدیریت آزمون) true برمی‌گرداند تا صفحه از نو ساخته نشود */
+  let navHook = null;
   let first = true;
   /* انیمیشنِ ورودِ محتوا فقط بار اولِ دیدنِ هر بخش (خانه، ساخت آزمون، گروه…) */
   const fxSeen = new Set();
@@ -12811,6 +12965,7 @@
   }
 
   function route() {
+    navHook = null;
     if (gateOn) closeGate();
     if (cleanup) { try { cleanup(); } catch (e) { /* ignore */ } cleanup = null; }
     qtOff();
@@ -12908,6 +13063,7 @@
       return;
     }
     window.dispatchEvent(new Event("pz:nav"));
+    if (navHook) { let done = false; try { done = !!navHook(); } catch (e) { done = false; } if (done) return; }
     route();
   }
   window.addEventListener("popstate", onNavigate);
