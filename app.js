@@ -442,7 +442,7 @@
   function mineMore(l) { l.classList.toggle("more", l.scrollHeight - l.scrollTop - l.clientHeight > 3 && !!l.style.maxHeight); }
   function mineFit() {
     const l = document.getElementById("mineList");
-    if (!l) return;
+    if (!l || !l.offsetParent) return;
     l.style.maxHeight = "";
     const r = l.children;
     if (r.length > MINE_VIS) {
@@ -453,13 +453,79 @@
   }
   window.addEventListener("resize", mineFit);
 
+  /* ---------- آزمون‌هایی که کاربر داده (صفحه‌ی اصلی: «شرکت‌کرده‌ها» + صفحه‌ی ‎/taken/آزمون‎) ---------- */
+  const HOME_TAB = "pz:homeTab";
+  const homeTabGet = () => { try { return sessionStorage.getItem(HOME_TAB) || ""; } catch (e) { return ""; } };
+  const homeTabSet = (v) => { try { sessionStorage.setItem(HOME_TAB, v); } catch (e) { /* بی‌اهمیت */ } };
+  /* فهرست از سرور؛ اگر قابلیت روی سرور نصب نباشد یا خطا بدهد null (آن‌وقت بخش «شرکت‌کرده‌ها» اصلاً نشان داده نمی‌شود) */
+  function tdLoad(sess) {
+    return rpc("my_taken", { p_token: sess.token }).then((r) => (r && r.ok && Array.isArray(r.items) ? { items: r.items } : null), () => null);
+  }
+  const tdDay = (v) => {
+    const t = new Date(v);
+    if (isNaN(t)) return "";
+    const o = { day: "numeric", month: "long" };
+    try { if (t.toLocaleDateString("fa-IR-u-ca-persian", { year: "numeric" }) !== new Date().toLocaleDateString("fa-IR-u-ca-persian", { year: "numeric" })) o.year = "numeric"; } catch (e) { /* ignore */ }
+    return t.toLocaleDateString("fa-IR", o);
+  };
+  const tdPctCls = (sc, tot) => { const p = tot ? sc / tot : 0; return p >= 0.8 ? "ok" : p >= 0.5 ? "mid" : "low"; };
+  const tdChip = (t) => {
+    if (t.essay && !t.graded) return '<span class="tk-sc wait">در انتظار تصحیح</span>';
+    const sc = Number(t.score), tot = Number(t.total);
+    if (!isFinite(sc) || !isFinite(tot) || tot <= 0) return "";
+    return '<span class="tk-sc ' + tdPctCls(sc, tot) + '">' + faNum(sc) + " از " + faNum(tot) + "</span>";
+  };
+  const tdRow = (t) =>
+    '<div class="mine-row tk-row"><span class="mine-t">' + esc(t.title) + '<small class="mine-n">' + esc(tdDay(t.at)) + (tdDay(t.at) ? "، " : "") + faNum(Number(t.n) || 1) + " بار شرکت</small></span>" +
+    tdChip(t) + '<a class="btn small ghost" href="/taken/' + encodeURIComponent(t.id) + '">دیدن</a></div>';
+  function tdFit() {
+    const l = document.getElementById("tkList");
+    if (!l || !l.offsetParent) return;
+    l.style.maxHeight = "";
+    const r = l.children;
+    if (r.length > MINE_VIS) {
+      const a = r[0], b = r[MINE_VIS - 1];
+      l.style.maxHeight = (b.offsetTop - a.offsetTop + b.offsetHeight + 22) + "px";
+    }
+    mineMore(l);
+  }
+  window.addEventListener("resize", tdFit);
+  function tdCss() {
+    if (document.getElementById("tdCss")) return;
+    const st = document.createElement("style");
+    st.id = "tdCss";
+    const dark = ".tk-sc.ok{background:rgba(74,222,128,.16);color:#86efac}.tk-sc.mid{background:rgba(250,204,21,.16);color:#fde047}.tk-sc.low{background:rgba(248,113,113,.16);color:#fca5a5}.tk-sc.wait{background:rgba(251,146,60,.16);color:#fdba74}.tk-wait b{color:#fdba74}";
+    st.textContent =
+      ".hm-seg{display:flex;padding:4px;border-radius:16px;background:color-mix(in srgb,var(--accent) 8%,transparent);border:1px solid var(--line);margin:10px 0 12px;gap:4px}" +
+      ".hm-seg button{flex:1;min-width:0;border:0;background:transparent;font:inherit;font-weight:800;font-size:.92rem;color:var(--muted);padding:10px 6px;border-radius:12px;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;transition:background .2s,color .2s}" +
+      ".hm-seg button i{font-style:normal;font-size:.75rem;min-width:22px;height:22px;line-height:22px;border-radius:11px;padding:0 6px;box-sizing:border-box;background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent);white-space:nowrap}" +
+      ".hm-seg button[aria-selected=true]{background:var(--btn-grad);color:var(--on-accent);box-shadow:0 8px 18px -12px rgba(15,81,50,.7)}" +
+      ".hm-seg button[aria-selected=true] i{background:rgba(255,255,255,.22);color:var(--on-accent)}" +
+      ".hm-seg button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}" +
+      ".hm-pane[hidden]{display:none}" +
+      ".tk-sc{flex:none;font-size:.8rem;font-weight:800;padding:5px 10px;border-radius:999px;white-space:nowrap}" +
+      ".tk-sc.ok{background:#dcfce7;color:#166534}.tk-sc.mid{background:#fef9c3;color:#854d0e}.tk-sc.low{background:#fee2e2;color:#991b1b}.tk-sc.wait{background:#ffedd5;color:#9a3412}" +
+      ":root[data-theme=dark] " + dark.replace(/\}(?=.)/g, "}:root[data-theme=dark] ") +
+      "@media (prefers-color-scheme:dark){:root:not([data-theme=light]) " + dark.replace(/\}(?=.)/g, "}:root:not([data-theme=light]) ") + "}" +
+      ".tk-empty{text-align:center;padding:16px 4px 8px;margin:0}" +
+      ".tk-back{display:inline-flex;align-items:center;gap:6px;padding:8px 14px 8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--accent);font-weight:700;font-size:.9rem;text-decoration:none}" +
+      ".tk-back svg{width:18px;height:18px}" +
+      ".tk-page h1{margin-top:14px}" +
+      ".tk-meta{display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 12px}.tk-meta span{font-size:.8rem;padding:4px 10px;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:var(--muted)}" +
+      ".tk-wait{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 0;text-align:center}.tk-wait b{font-size:1.25rem;color:#9a3412}.tk-wait p{margin:0}" +
+      ".tk-page .actions{margin:14px 0 6px}" +
+      ".tk-page .es-a{margin-top:8px}";
+    document.head.appendChild(st);
+  }
+
   function viewHome() {
     setTitle();
     const sess = auth.get();
     homeTok = sess ? sess.token : "";
 
-    const draw = (items, note) => {
-      if (!items.length) {
+    const draw = (items, note, tk) => {
+      const taken = sess && tk && Array.isArray(tk.items) ? tk.items : null;   /* null: قابلیت روی سرور نیست یا کاربر وارد نشده */
+      if (!items.length && !(taken && taken.length)) {
         app.innerHTML =
           (note || "") +
           '<div class="card empty">' + ICONS.doc +
@@ -470,19 +536,89 @@
       }
       items = items.slice();
       const rowsOf = () => items.map((m) => ({ m: m, n: nrm(m.title) }));
-      app.innerHTML =
-        (note || "") +
-        '<div class="card"><div class="sec-t"><h2>' + (sess ? "آزمون‌های شما" : "آزمون‌هایی که روی این دستگاه ساخته‌اید") + '</h2><span class="badge" id="mineCnt" aria-live="polite">' + faNum(items.length) + "</span></div>" +
-        (items.length > MINE_VIS
-          ? '<div class="mine-search"><input type="text" id="mineQ" inputmode="search" enterkeyhint="search" autocomplete="off" spellcheck="false" maxlength="80" placeholder="جستجوی نام آزمون…" aria-label="جستجوی نام آزمون" aria-controls="mineList">' +
-            '<button class="mine-clear" id="mineClr" type="button" aria-label="پاک کردن جستجو" hidden>×</button></div>'
-          : "") +
+      const hasMine = items.length > 0;
+      const mineSearch = items.length > MINE_VIS
+        ? '<div class="mine-search"><input type="text" id="mineQ" inputmode="search" enterkeyhint="search" autocomplete="off" spellcheck="false" maxlength="80" placeholder="جستجوی نام آزمون…" aria-label="جستجوی نام آزمون" aria-controls="mineList">' +
+          '<button class="mine-clear" id="mineClr" type="button" aria-label="پاک کردن جستجو" hidden>×</button></div>'
+        : "";
+      const mineBody =
         '<div class="err" id="mineErr" role="alert" hidden></div>' +
-        '<div class="mine-list" id="mineList" tabindex="-1">' + items.map(mineRow).join("") + "</div>" +
-        '<p class="muted mine-none" id="mineNone" role="status" hidden>آزمونی با این نام پیدا نشد.</p>' +
-        (sess ? "" : '<p class="hint">این آزمون‌ها فقط روی همین دستگاه هستند. برای اینکه روی حسابتان بمانند و از هر دستگاهی ببینیدشان، <a href="/signup">وارد شوید یا ثبت‌نام کنید</a>.</p>') +
-        "</div>" +
-        '<div class="actions"><a class="btn" href="/create">ساخت آزمون جدید</a>' + (sess ? '<a class="btn ghost" href="/groups">گروه‌ها</a>' : "") + "</div>";
+        (hasMine
+          ? '<div class="mine-list" id="mineList" tabindex="-1">' + items.map(mineRow).join("") + "</div>" +
+            '<p class="muted mine-none" id="mineNone" role="status" hidden>آزمونی با این نام پیدا نشد.</p>'
+          : '<p class="muted tk-empty">هنوز آزمونی نساخته‌اید. با «ساخت آزمون جدید» اولین آزمونتان را بسازید.</p>') +
+        (sess ? "" : '<p class="hint">این آزمون‌ها فقط روی همین دستگاه هستند. برای اینکه روی حسابتان بمانند و از هر دستگاهی ببینیدشان، <a href="/signup">وارد شوید یا ثبت‌نام کنید</a>.</p>');
+      const homeActs = '<div class="actions"><a class="btn" href="/create">ساخت آزمون جدید</a>' + (sess ? '<a class="btn ghost" href="/groups">گروه‌ها</a>' : "") + "</div>";
+      let tab = "mine";
+      if (!taken) {
+        app.innerHTML =
+          (note || "") +
+          '<div class="card"><div class="sec-t"><h2>' + (sess ? "آزمون‌های شما" : "آزمون‌هایی که روی این دستگاه ساخته‌اید") + '</h2><span class="badge" id="mineCnt" aria-live="polite">' + faNum(items.length) + "</span></div>" +
+          mineSearch + mineBody + "</div>" + homeActs;
+      } else {
+        /* دو بخش: «ساخته‌های من» و «شرکت‌کرده‌ها» (انتخاب آخر در همین زبانه یادش می‌ماند) */
+        tab = !hasMine ? "taken" : homeTabGet() === "taken" ? "taken" : "mine";
+        const seg = (id, k, label, cnt, cntId) => '<button type="button" role="tab" id="' + id + '" aria-controls="' + (k === "mine" ? "paneMine" : "paneTaken") + '" aria-selected="' + String(tab === k) + '" tabindex="' + (tab === k ? "0" : "-1") + '">' + label + ' <i id="' + cntId + '" aria-live="polite">' + faNum(cnt) + "</i></button>";
+        const takenBody = taken.length
+          ? (taken.length > MINE_VIS
+              ? '<div class="mine-search"><input type="text" id="tkQ" inputmode="search" enterkeyhint="search" autocomplete="off" spellcheck="false" maxlength="80" placeholder="جستجوی نام آزمون…" aria-label="جستجوی نام آزمون" aria-controls="tkList">' +
+                '<button class="mine-clear" id="tkClr" type="button" aria-label="پاک کردن جستجو" hidden>×</button></div>'
+              : "") +
+            '<div class="mine-list" id="tkList" tabindex="-1">' + taken.map(tdRow).join("") + "</div>" +
+            '<p class="muted mine-none" id="tkNone" role="status" hidden>آزمونی با این نام پیدا نشد.</p>'
+          : '<p class="muted tk-empty">هنوز در آزمونی شرکت نکرده‌اید. وقتی آزمونی بدهید، نمره و پاسخ‌هایتان اینجا می‌ماند.</p>';
+        app.innerHTML =
+          (note || "") +
+          '<div class="card"><div class="sec-t"><h2>آزمون‌های من</h2></div>' +
+          '<div class="hm-seg" role="tablist" aria-label="آزمون‌های من">' + seg("segMine", "mine", "ساخته‌های من", items.length, "mineCnt") + seg("segTaken", "taken", "شرکت‌کرده‌ها", taken.length, "tkCnt") + "</div>" +
+          '<div class="hm-pane" id="paneMine" role="tabpanel" aria-labelledby="segMine"' + (tab === "mine" ? "" : " hidden") + ">" + mineSearch + mineBody + "</div>" +
+          '<div class="hm-pane" id="paneTaken" role="tabpanel" aria-labelledby="segTaken"' + (tab === "taken" ? "" : " hidden") + ">" + takenBody + "</div>" +
+          "</div>" + homeActs;
+        tdCss();
+        const segs = [document.getElementById("segMine"), document.getElementById("segTaken")];
+        const paneM = document.getElementById("paneMine"), paneT = document.getElementById("paneTaken");
+        const pick = (k, focus) => {
+          segs.forEach((b) => { const on = (b.id === "segTaken") === (k === "taken"); b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); });
+          paneM.hidden = k !== "mine";
+          paneT.hidden = k !== "taken";
+          homeTabSet(k);
+          if (k === "mine") mineFit(); else tdFit();
+        };
+        segs.forEach((b) => {
+          b.addEventListener("click", () => pick(b.id === "segTaken" ? "taken" : "mine"));
+          b.addEventListener("keydown", (e) => {
+            if (["ArrowLeft", "ArrowRight", "Home", "End"].indexOf(e.key) < 0) return;
+            e.preventDefault();
+            pick(e.key === "Home" ? "mine" : e.key === "End" ? "taken" : b.id === "segTaken" ? "mine" : "taken", true);
+          });
+        });
+        const tl = document.getElementById("tkList");
+        if (tl) {
+          tl.addEventListener("scroll", () => mineMore(tl), { passive: true });
+          tl.addEventListener("click", (e) => { if (e.target && e.target.closest && e.target.closest('a[href^="/taken/"]')) homeTabSet("taken"); });
+          const tq = document.getElementById("tkQ"), tc = document.getElementById("tkClr"), tn = document.getElementById("tkNone"), tcnt = document.getElementById("tkCnt");
+          const tRows = taken.map((t) => ({ t: t, n: nrm(t.title) }));
+          const tApply = () => {
+            const words = tq ? nrm(tq.value).split(" ").filter(Boolean) : [];
+            const vis = words.length ? tRows.filter((r) => words.every((w) => r.n.indexOf(w) >= 0)) : tRows;
+            tl.innerHTML = vis.map((r) => tdRow(r.t)).join("");
+            tl.scrollTop = 0;
+            tl.hidden = !vis.length;
+            tn.hidden = vis.length > 0;
+            tcnt.textContent = words.length ? faNum(vis.length) + " از " + faNum(taken.length) : faNum(taken.length);
+            if (tc) tc.hidden = !tq.value;
+            tdFit();
+          };
+          if (tq) {
+            tq.addEventListener("input", tApply);
+            tq.addEventListener("keydown", (e) => { if (e.key === "Escape" && tq.value) { e.preventDefault(); tq.value = ""; tApply(); } });
+            tc.addEventListener("click", () => { tq.value = ""; tApply(); tq.focus(); });
+          }
+          tdFit();
+          if (document.fonts && document.fonts.ready) document.fonts.ready.then(tdFit).catch(() => {});
+        }
+      }
+      if (!hasMine) return;
       const list = document.getElementById("mineList"), inp = document.getElementById("mineQ"), clr = document.getElementById("mineClr");
       const none = document.getElementById("mineNone"), cnt = document.getElementById("mineCnt");
       list.addEventListener("scroll", () => mineMore(list), { passive: true });
@@ -557,7 +693,7 @@
         store.removeQuiz(id);
         if (!list.isConnected) return;
         items = items.filter((x) => x.id !== id);
-        if (!items.length) { draw([], note); return; }
+        if (!items.length) { draw([], note, tk); return; }
         apply(true);
         try { (inp && inp.value ? inp : list).focus({ preventScroll: true }); } catch (e2) { /* ignore */ }
       });
@@ -569,15 +705,17 @@
 
     const my = routeToken;
     app.innerHTML = '<div class="card"><p class="muted">در حال بارگذاری آزمون‌های شما…</p></div>';
+    const tkP = tdLoad(sess);
     loadAccountQuizzes(sess).then(async (res) => {
       if (adminOk) await pubLoad();
+      const tk = await tkP;
       /* اگر در این فاصله صفحه عوض شد یا کاربر خارج/وارد حساب دیگری شد، فهرست قبلی نشان داده نشود */
       if (my !== routeToken || (auth.get() || {}).token !== sess.token) return;
       const left = store.localQuizzes().filter((m) => !res.items.some((x) => x.id === m.id));
       let note = "";
       if (res.error) note = '<div class="card warn-card"><strong>فهرست حساب‌تان الان بارگذاری نشد.</strong><div class="hint">اتصال اینترنت را بررسی کنید و صفحه را دوباره باز کنید. آزمون‌هایتان گم نشده‌اند.</div></div>';
       else if (left.length) note = '<div class="hint">بعضی آزمون‌ها هنوز فقط روی این دستگاه هستند و بعداً به حساب منتقل می‌شوند.</div>';
-      draw(left.concat(res.items), note);
+      draw(left.concat(res.items), note, tk);
     });
   }
 
@@ -585,7 +723,7 @@
   window.addEventListener("authchange", () => {
     const cur = (auth.get() || {}).token || "";
     if (isHomeHash() && cur !== homeTok && cfg.SUPABASE_URL) viewHome();
-    else if (!cur && /^\/(create|q\/|groups|g\/)/.test(location.pathname) && !gateOn && genLockHash === null && cfg.SUPABASE_URL) route();
+    else if (!cur && /^\/(create|q\/|groups|g\/|taken\/)/.test(location.pathname) && !gateOn && genLockHash === null && cfg.SUPABASE_URL) route();
   });
 
   /* ---------- دکمه‌های Word و PDF + تعداد دفعات شرکت: استایل‌ها (یک‌بار به صفحه اضافه می‌شود) ---------- */
@@ -3846,6 +3984,110 @@
     return takeRun(quiz, id, token, dur);
   }
 
+
+  /* ---------- آزمونی که کاربر داده: نمره (یا وضعیت تصحیح)، مرور پاسخ‌ها، باز کردن / شرکت دوباره ---------- */
+  async function viewTaken(id, token) {
+    attCss();
+    tdCss();
+    setTitle("آزمون‌هایی که دادم");
+    app.innerHTML = '<p class="muted">در حال بارگذاری…</p>';
+    let d;
+    try { d = await rpc("my_taken_one", { p_id: id, p_token: tokenOf() }); }
+    catch (e) { if (token !== routeToken) return; return showError(e.message || "بارگذاری انجام نشد.", () => viewTaken(id, token)); }
+    if (token !== routeToken) return;
+    const BK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>';
+    const backHtml = '<a class="tk-back" id="tdBack" href="/">' + BK + "آزمون‌های من</a>";
+    const bindBack = () => {
+      const b = document.getElementById("tdBack");
+      if (b) b.addEventListener("click", (e) => {
+        homeTabSet("taken");
+        if (routePrev === "/" && history.length > 1) { e.preventDefault(); history.back(); }
+      });
+    };
+    if (!d || !d.ok) {
+      if (d && d.error === "no_session") { auth.clear(); if (token === routeToken) go("/", true); return; }
+      const msg = d && d.error === "not_found" ? "این آزمون دیگر وجود ندارد؛ سازنده‌اش آن را پاک کرده است." : d && d.error === "none" ? "شما در این آزمون شرکت نکرده‌اید." : "بارگذاری انجام نشد. دوباره تلاش کنید.";
+      app.innerHTML = '<div class="tk-page">' + backHtml + '<div class="card" style="margin-top:14px"><p class="muted" style="margin:0">' + esc(msg) + "</p></div></div>";
+      bindBack();
+      return;
+    }
+    setTitle(d.title || "آزمون");
+    const qs = Array.isArray(d.questions) ? d.questions : [];
+    const ans = Array.isArray(d.answers) ? d.answers : [];
+    const mk = Array.isArray(d.marks) ? d.marks : [];
+    const au = Array.isArray(d.auto) ? d.auto : [];
+    const essay = !!d.essay;
+    const isE = (q) => !!q && q.type === "essay";
+    const done = !essay || !!d.graded;
+    const n = Math.max(1, Number(d.n) || 1);
+    const at = new Date(d.at);
+    const when = isNaN(at) ? "" : tdDay(d.at) + "، ساعت " + at.toLocaleTimeString("fa-IR", { hour: "2-digit", minute: "2-digit" });
+    let sc = 0, tot = 0;
+    if (!essay) { sc = Number(d.score) || 0; tot = Number(d.total) || qs.length; }
+    else { tot = qs.length; sc = qs.reduce((a, q, i) => a + ((isE(q) ? mk[i] : au[i]) === true ? 1 : 0), 0); }
+    const autoTot = qs.filter((q) => !isE(q)).length;
+    const autoOk = qs.reduce((a, q, i) => a + (!isE(q) && au[i] === true ? 1 : 0), 0);
+    const pct = tot ? Math.round((sc / tot) * 100) : 0;
+    const tierMsg = pct === 100 ? "بی‌نقص بود! نمره‌ی کامل" : pct >= 80 ? "عالی بود!" : pct >= 60 ? "خوب بود، کمی تا اوج مانده" : pct >= 40 ? "قابل قبول؛ با مرور بهتر می‌شود" : "بیشتر تمرین کنید، می‌توانید!";
+    /* حلقه‌ی نمره بدون کاغذرنگی (این صفحه مرور است، نه لحظه‌ی ثبت) */
+    const scoreCard = done
+      ? '<div class="card"><p class="muted center">نمره‌ی شما</p><div class="ring-wrap"><svg viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop class="s1" offset="0"/><stop class="s2" offset="1"/></linearGradient></defs>' +
+        '<circle class="ring-bg" cx="60" cy="60" r="52"/><circle class="ring-fg" id="tdRing" cx="60" cy="60" r="52" pathLength="100"/></svg>' +
+        '<div class="score" data-e="1">' + faNum(sc) + " از " + faNum(tot) + '</div></div><p class="muted center">' + faNum(pct) + '٪</p><p class="tier">' + tierMsg + "</p></div>"
+      : '<div class="card tk-wait"><b>در انتظار تصحیح</b><p class="muted">پاسخ‌های تشریحی شما هنوز تصحیح نشده است. وقتی تصحیح شد، نمره همین‌جا می‌آید.</p>' +
+        (autoTot ? '<p class="hint">سؤال‌های تستی و درست/نادرست: ' + faNum(autoOk) + " از " + faNum(autoTot) + "</p>" : "") + "</div>";
+    const qid = encodeURIComponent(d.id || id);
+    const acts = d.access === false
+      ? '<p class="hint">دیگر به این آزمون دسترسی ندارید؛ این آزمون مخصوص اعضای یک گروه است.</p>'
+      : '<div class="actions">' +
+        (d.can_again ? '<a class="btn" href="/q/' + qid + '?again=1">شرکت دوباره</a>' : "") +
+        (essay || !d.can_again ? '<a class="btn' + (d.can_again ? " ghost" : "") + '" href="/q/' + qid + '">باز کردن آزمون</a>' : "") + "</div>";
+    /* مرور: آزمون تستی مثل صفحه‌ی بعد از ثبت (با پاسخ درست)؛ آزمونی که سؤال تشریحی دارد مثل صفحه‌ی وضعیت تصحیح */
+    const review = (q, i) => {
+      if (!q) return "";
+      const text = String(q.text == null ? "" : q.text);
+      if (!essay) {
+        const opts = Array.isArray(q.options) ? q.options : [];
+        const right = Number.isInteger(q.correct) ? q.correct : -1;
+        const mine = Number.isInteger(ans[i]) && ans[i] >= 0 && ans[i] < opts.length ? ans[i] : null;
+        const state = mine == null ? '<span class="badge skipb">بدون پاسخ</span>' : mine === right ? '<span class="badge okb">درست</span>' : '<span class="badge badb">نادرست</span>';
+        const os = opts.map((o, j) => {
+          const cls = j === right ? "right" : j === mine ? "wrong" : "";
+          const tag = j === right ? " ✓ پاسخ درست" : j === mine ? " ✗ پاسخ شما" : "";
+          return '<div class="opt ' + cls + '"><span' + ltrOpt(o) + ">" + esc(o) + "</span><strong>" + tag + "</strong></div>";
+        }).join("");
+        return '<div class="card"><div class="rv-top">' + state + "</div><h2>" + faNum(i + 1) + ". " + esc(text) + "</h2>" + os + "</div>";
+      }
+      const m = isE(q) ? (done ? mk[i] : null) : au[i] === true || au[i] === false ? au[i] : null;
+      let body;
+      if (isE(q)) {
+        const a = String(ans[i] == null ? "" : ans[i]);
+        body = '<div class="es-a" dir="auto">' + (a.trim() ? esc(a) : '<i class="hint">پاسخی نوشته نشده</i>') + "</div>";
+      } else {
+        const opts = Array.isArray(q.options) ? q.options : [];
+        const has = Number.isInteger(ans[i]) && ans[i] >= 0 && ans[i] < opts.length;
+        body = '<div class="es-a" dir="auto">' + (has ? esc(opts[ans[i]]) : '<i class="hint">پاسخی داده نشده</i>') + "</div>";
+      }
+      const st = m === true ? '<span class="dq-s r-ok">✓ درست</span>' : m === false ? '<span class="dq-s r-bad">✗ نادرست</span>' : isE(q) ? '<span class="dq-s r-skip">تصحیح نشده</span>' : "";
+      return '<div class="card"><div class="dq ' + (m === true ? "r-ok" : m === false ? "r-bad" : "r-skip") + '"><div class="dq-top"><span class="dq-n">' + faNum(i + 1) + '</span><span class="dq-t">' + esc(text) + "</span>" + st + "</div>" + body + "</div></div>";
+    };
+    app.innerHTML =
+      '<div class="tk-page">' + backHtml +
+      "<h1>" + esc(d.title || "") + "</h1>" +
+      (d.group_name ? groupChip(d.group_name) : "") +
+      '<div class="tk-meta">' + (when ? "<span>" + esc(when) + "</span>" : "") + "<span>" + faNum(n) + " بار شرکت کرده‌اید</span></div>" +
+      (n > 1 ? '<p class="hint" style="margin-top:-4px">این صفحه نتیجه‌ی آخرین بار را نشان می‌دهد.</p>' : "") +
+      scoreCard + acts +
+      (qs.length ? "<h2>مرور پاسخ‌ها</h2>" + qs.map(review).join("") : "") +
+      "</div>";
+    renderMath(app);
+    bindBack();
+    const ring = document.getElementById("tdRing");
+    if (ring) {
+      if (reduceMotion()) ring.style.strokeDashoffset = String(100 - pct);
+      else requestAnimationFrame(() => requestAnimationFrame(() => { if (ring.isConnected) ring.style.strokeDashoffset = String(100 - pct); }));
+    }
+  }
 
   /* ---------- آزمون تشریحی: صفحه‌ی ارسال، وضعیت و تصحیح ---------- */
   const faWhen = (v) => { const t = new Date(v); return isNaN(t) ? "" : t.toLocaleDateString("fa-IR") + " — " + t.toLocaleTimeString("fa-IR", { hour: "2-digit", minute: "2-digit" }); };
@@ -12921,6 +13163,7 @@
   /* ---------- مسیریابی ---------- */
   let routeToken = 0;
   let cleanup = null;
+  let routeCur = "", routePrev = "";
   /* صفحه‌ای که خودش با «عقب/جلو» کنار می‌آید (مثل بخش‌های مدیریت آزمون) true برمی‌گرداند تا صفحه از نو ساخته نشود */
   let navHook = null;
   let first = true;
@@ -12957,6 +13200,8 @@
 
   function route() {
     navHook = null;
+    routePrev = routeCur;
+    routeCur = location.pathname;
     if (gateOn) closeGate();
     if (cleanup) { try { cleanup(); } catch (e) { /* ignore */ } cleanup = null; }
     qtOff();
@@ -12998,7 +13243,7 @@
     if (parts[0] === "q") {
       if (!okId(parts[1])) showError("لینک آزمون نامعتبر است.");
       else if (!auth.get()) cleanup = viewGate("q/" + parts[1], token);
-      else viewTake(parts[1], token);
+      else viewTake(parts[1], token, /(^|&)again=1(&|$)/.test(query));
     } else if (parts[0] === "m" || parts[0] === "edit") {
       if (!okId(parts[1])) showError("لینک مدیریت نامعتبر است.");
       else cleanup = withSecret(parts[0], parts[1], query, token);
@@ -13020,6 +13265,9 @@
       else cleanup = auth.get() ? viewTutor(token) : viewGate("tutor", token);
     } else if (parts[0] === "dane") {
       cleanup = auth.get() ? viewDane(token) : viewGate("dane", token);
+    } else if (parts[0] === "taken") {
+      if (!okId(parts[1]) || parts.length !== 2 || !auth.get()) go("/", true);
+      else viewTaken(parts[1], token);
     } else if (parts[0] === "tokens") {
       cleanup = auth.get() ? viewTokens(token) : viewGate("tokens", token);
     } else if (parts[0] === "wallet") {
