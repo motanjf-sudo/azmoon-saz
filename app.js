@@ -4568,7 +4568,7 @@
       "@media (min-width:760px){.mg-grid{grid-template-columns:repeat(3,1fr)}.mg-grid .mg-w{grid-column:span 1}}" +
       ".mg-t{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:12px;padding:16px 14px;border-radius:22px;background:var(--surface);border:1px solid var(--line);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 10px 28px -20px rgba(15,81,50,.5);text-decoration:none;color:var(--text);font:inherit;text-align:right;cursor:pointer;min-height:112px;width:100%;margin:0;transition:transform .15s,border-color .2s}" +
       ".mg-t:hover{border-color:var(--line-2)}.mg-t:active{transform:scale(.97)}" +
-      ".mg-t:focus-visible,.mg-tabs button:focus-visible,.mg-back:focus-visible{outline:3px solid var(--accent);outline-offset:3px}" +
+      ".mg-t:focus-visible,.mg-back:focus-visible{outline:3px solid var(--accent);outline-offset:3px}" +
       ".mg-ic{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 13%,transparent);color:var(--accent)}" +
       ".mg-ic svg{width:22px;height:22px}" +
       ".mg-t b{font-size:1rem;font-weight:800}" +
@@ -4583,11 +4583,7 @@
       ".mg-back{display:inline-flex;align-items:center;gap:6px;padding:8px 14px 8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--accent);font:inherit;font-weight:700;font-size:.9rem;cursor:pointer}" +
       ".mg-back svg{width:18px;height:18px}" +
       ".mg-crumb{font-size:.85rem;color:var(--muted);margin:14px 2px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}" +
-      ".mg-page h1{margin-top:2px}" +
-      ".mg-tabs{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 10px;margin:6px -2px 8px;scrollbar-width:none;-webkit-overflow-scrolling:touch}" +
-      ".mg-tabs::-webkit-scrollbar{display:none}" +
-      ".mg-tabs button{flex:none;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font:inherit;font-size:.86rem;font-weight:700;color:var(--text);cursor:pointer;white-space:nowrap}" +
-      ".mg-tabs button.on{background:var(--btn-grad);color:var(--on-accent);border-color:transparent}" +
+      ".mg-page h1{margin-top:2px;margin-bottom:14px}" +
       ".mg-sec[data-sec=look] .qt-card .att-head h2,.mg-sec[data-sec=grade]>.card>h2:first-child{display:none}" +
       "@media (prefers-reduced-motion:reduce){.mg-t,.mg-ib{transition:none}}";
     document.head.appendChild(st);
@@ -4720,7 +4716,6 @@
       '<div class="mg-page" hidden>' +
       '<div class="mg-top"><button type="button" class="mg-back" id="mgBack">' + MG_IC.back + "مدیریت آزمون</button></div>" +
       '<p class="mg-crumb">' + esc(d.title) + '</p><h1 id="mgH" tabindex="-1"></h1>' +
-      '<nav class="mg-tabs" aria-label="بخش‌های مدیریت آزمون">' + SECS.map((x) => '<button type="button" data-mg="' + x[0] + '">' + x[1] + "</button>").join("") + "</nav>" +
       sec("results", isEssay ? '<div id="esRes"></div>' : resNon) +
       sec("stats", isEssay ? '<div id="esQs"></div>' : (subs.length ? '<div class="card"><p class="hint" style="margin-top:0">درصد پاسخ درست هر سؤال</p>' + qstat + "</div>" : noOne)) +
       sec("grade", isEssay ? esShell(es, qs) : "") +
@@ -4857,16 +4852,12 @@
       mgHome.hidden = k !== "home";
       mgPage.hidden = k === "home";
       app.querySelectorAll(".mg-sec").forEach((x) => { x.hidden = x.dataset.sec !== k; });
-      let on = null;
-      app.querySelectorAll(".mg-tabs [data-mg]").forEach((b) => { const me = b.dataset.mg === k; b.classList.toggle("on", me); if (me) { b.setAttribute("aria-current", "page"); on = b; } else b.removeAttribute("aria-current"); });
       if (k !== "home") mgH.textContent = (SECS.filter((x) => x[0] === k)[0] || [])[1] || "";
       const moved = mgCur !== null && mgCur !== k;
       mgCur = k;
       if (moved) { window.scrollTo(0, 0); (k === "home" ? document.getElementById("mgH0") : mgH).focus({ preventScroll: true }); }
-      if (on) { const nav = on.parentNode; const r = on.getBoundingClientRect(), nr = nav.getBoundingClientRect(); if (r.left < nr.left || r.right > nr.right) nav.scrollLeft += (r.left + r.width / 2) - (nr.left + nr.width / 2); }
     };
     app.querySelectorAll(".mg-grid [data-mg]").forEach((b) => b.addEventListener("click", () => { mgDepth = 1; mgShow(b.dataset.mg, "push"); }));
-    app.querySelectorAll(".mg-tabs [data-mg]").forEach((b) => b.addEventListener("click", () => mgShow(b.dataset.mg, mgDepth ? "replace" : "push")));
     document.getElementById("mgBack").addEventListener("click", () => {
       if (mgDepth === 1) { mgDepth = 0; history.back(); return; }
       mgShow("home", "replace");
