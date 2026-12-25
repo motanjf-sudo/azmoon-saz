@@ -1,7 +1,7 @@
 #!/bin/bash
 # Pazmoonak: make public quizzes ("آزمون‌های عمومی") visible to Google.
 #   - installs /opt/pazmoonak/bank-gen.js, which writes a static page per public quiz to /bank/<id>,
-#     a list page /bank, one page per grade /bank/payeh-N, and /sitemap-bank.xml (questions and options only, NEVER the answers)
+#     a list page /bank, one page per grade /bank/payeh-N, one page per lesson+grade /bank/riazi-7, and /sitemap-bank.xml (questions and options only, NEVER the answers)
 #   - runs it now, and every 10 minutes from cron (so ticking/unticking «عمومی» shows up by itself)
 # Run as root:  bash bank-install.sh        Safe to run more than once. It changes nothing in the database or nginx.
 set -u
@@ -31,6 +31,7 @@ cat > "$TMPG" <<'PZBANK_END'
 /* Pazmoonak: static pages for public quizzes, so Google can index them.
  *   /bank/<id>        one page per public quiz: title, questions and options (NEVER the answers), "start" button -> /q/<id>
  *   /bank             list of all public quizzes
+ *   /bank/payeh-7     one page per grade;  /bank/riazi-7  one page per lesson and grade («نمونه سوال ریاضی هفتم»)
  *   /sitemap-bank.xml sitemap of the above (quizzes with fewer than MIN_Q questions get noindex and are left out)
  * Header and footer are copied from a guide page of the live site, so they stay the same as the rest of the site.
  * Run by cron (see bank-install.sh). Env: PZ_WEB, PZ_DB, PZ_PSQLCMD (tests), PZ_HOST.
@@ -62,7 +63,7 @@ try {
   console.error("ERR: could not read public quizzes from the database: " + (e.message || e));
   process.exit(1);
 }
-quizzes = quizzes.filter((q) => q && ID_RE.test(q.id || "") && !/^payeh-/.test(q.id) && Array.isArray(q.questions));
+quizzes = quizzes.filter((q) => q && ID_RE.test(q.id || "") && !/^[a-z]+-\d{1,2}$/.test(q.id) && Array.isArray(q.questions));
 
 /* ---------- 2. template from a guide page (head boilerplate, header, footer) ---------- */
 const guide = ["azmoon-online", "azmoon-testi", "azmoon-hoosh-masnoei"].map((s) => path.join(WEB, s, "index.html")).find((f) => fs.existsSync(f));
@@ -122,6 +123,8 @@ const subjectOf = (q) => {
 const LEVEL = (g) => (g <= 6 ? "دبستان" : g <= 9 ? "متوسطه‌ی اول" : "متوسطه‌ی دوم");
 /* موضوع: بخش بعد از «:» در عنوان */
 const topicOf = (q) => { const t = strip(q.title); const i = t.search(/[:：]/); return i > 0 ? t.slice(i + 1).trim() : ""; };
+/* نشانی صفحه‌ی «نمونه سوال <درس> <پایه>»: /bank/riazi-7 */
+const SUB_SLUG = { "ریاضی": "riazi", "علوم": "olum", "فارسی": "farsi", "ادبیات فارسی": "adabiat", "زبان انگلیسی": "zaban", "مطالعات اجتماعی": "motaleat", "عربی": "arabi", "فیزیک": "fizik", "شیمی": "shimi", "زیست‌شناسی": "zist" };
 const HUB_MIN = 2; /* صفحه‌ی «نمونه سوال پایه‌ی …» فقط وقتی دست‌کم این تعداد آزمون داشته باشد */
 function head({ title, desc, url, robots, ld, extra }) {
   return `<!doctype html>
@@ -220,6 +223,12 @@ const hubSlug = (g) => "payeh-" + g;
 const hubName = (g) => "پایه‌ی " + GRADES[g - 1];
 /* «کلاس هفتم» همان «پایه‌ی هفتم» است و خیلی‌ها با همین عبارت جستجو می‌کنند؛ هر دو در عنوان و متن می‌آیند */
 const klass = (g) => "کلاس " + GRADES[g - 1];
+/* صفحه‌ی هر درس در هر پایه، فقط وقتی دست‌کم HUB_MIN آزمون داشته باشد */
+const subHubs = new Map();
+const subKey = (q) => { const s = subjectOf(q), g = +gradeOf(q); return s && g && SUB_SLUG[s.name] && hubs.has(g) ? `${SUB_SLUG[s.name]}-${g}` : ""; };
+for (const q of indexable) { const k = subKey(q); if (k) { if (!subHubs.has(k)) subHubs.set(k, { g: +gradeOf(q), sub: subjectOf(q), list: [] }); subHubs.get(k).list.push(q); } }
+for (const [k, h] of [...subHubs]) if (h.list.length < HUB_MIN) subHubs.delete(k);
+const subName = (h) => `${h.sub.name} ${GRADES[h.g - 1]}`;
 const kindList = (kinds) => { const a = Object.entries(kinds).map(([k, c]) => `${fa(c)} سؤال ${k}`); return a.length > 1 ? a.slice(0, -1).join("، ") + " و " + a[a.length - 1] : a[0] || ""; };
 /* آزمون‌های مرتبط: اول همان درس در پایه‌های نزدیک، بعد درس‌های همان پایه، بعد بقیه (ترتیب اصلی در امتیاز برابر حفظ می‌شود) */
 function related(q, max) {
@@ -239,13 +248,13 @@ for (const q of quizzes) {
   const n = q.questions.length, url = `${SITE}/bank/${q.id}`, ok = n >= MIN_Q;
   const kinds = {};
   q.questions.forEach((x) => { const k = TYPE[x.type] || "سؤال"; kinds[k] = (kinds[k] || 0) + 1; });
-  const sub = subjectOf(q), g = +gradeOf(q), topic = topicOf(q), hub = ok && hubs.has(g) ? g : 0;
+  const sub = subjectOf(q), g = +gradeOf(q), topic = topicOf(q), hub = ok && hubs.has(g) ? g : 0, sk = ok ? subKey(q) : "", sh = subHubs.get(sk);
   /* عنوان: عبارت اصلی جستجو اول می‌آید («نمونه سوال ریاضی کلاس هفتم: …»)؛ خودِ «آزمون … پایه …» در h1 می‌ماند */
   const kt = sub && g ? `نمونه سوال ${sub.name} ${klass(g)}${topic ? ": " + cut(topic, 50) : ""}` : "";
   const title = kt ? (kt.length <= 58 ? kt + " | پازمونک" : kt) : `${cut(strip(q.title), 60)}؛ نمونه سوال و آزمون آنلاین | پازمونک`;
   const firstQ = cut(strip((q.questions[0] || {}).text), 70);
   const desc = cut((sub && g ? `نمونه سوال ${sub.name} ${klass(g)} با پاسخ‌نامه‌ی آنلاین؛ ` : "") + (strip(q.description) || `آزمون آنلاین «${strip(q.title)}» با ${fa(n)} سؤال در پازمونک. سؤال‌ها را ببینید، آزمون را آنلاین بدهید و نمره‌تان را همان لحظه بگیرید.${firstQ ? " سؤال اول: " + firstQ : ""}`), 160);
-  const crumbs = [["پازمونک", SITE + "/"], ["آزمون‌های عمومی", SITE + "/bank"]].concat(hub ? [["نمونه سوال " + hubName(hub), `${SITE}/bank/${hubSlug(hub)}`]] : []).concat([[cut(strip(q.title), 60), url]]);
+  const crumbs = [["پازمونک", SITE + "/"], ["آزمون‌های عمومی", SITE + "/bank"]].concat(hub ? [["نمونه سوال " + hubName(hub), `${SITE}/bank/${hubSlug(hub)}`]] : []).concat(sh ? [["نمونه سوال " + subName(sh), `${SITE}/bank/${sk}`]] : []).concat([[cut(strip(q.title), 60), url]]);
   const ld = { "@context": "https://schema.org", "@graph": [
     { "@type": "WebPage", "@id": url + "#page", url, name: title, description: desc, inLanguage: "fa", isPartOf: { "@id": SITE + "/#site" }, dateModified: q.at, breadcrumb: { "@id": url + "#bc" } },
     Object.assign({ "@id": url + "#bc" }, BC(crumbs)),
@@ -263,7 +272,7 @@ for (const q of quizzes) {
   const start = `<a class="btn btn-p" href="/q/${q.id}">شروع آزمون</a>`;
   const html = head({ title, desc, url, robots: ok ? "index,follow,max-snippet:-1,max-image-preview:large" : "noindex,follow", ld, extra: "" }) + `
 <section class="s"><div class="wrap"><div class="prose">
-<ol class="crumbs" aria-label="مسیر"><li><a href="/">پازمونک</a></li><li><a href="/bank">آزمون‌های عمومی</a></li>${hub ? `<li><a href="/bank/${hubSlug(hub)}">${esc(hubName(hub))}</a></li>` : ""}<li aria-current="page">${esc(cut(strip(q.title), 60))}</li></ol>
+<ol class="crumbs" aria-label="مسیر"><li><a href="/">پازمونک</a></li><li><a href="/bank">آزمون‌های عمومی</a></li>${hub ? `<li><a href="/bank/${hubSlug(hub)}">${esc(hubName(hub))}</a></li>` : ""}${sh ? `<li><a href="/bank/${sk}">${esc(sh.sub.name)}</a></li>` : ""}<li aria-current="page">${esc(cut(strip(q.title), 60))}</li></ol>
 <h1>${esc(strip(q.title))}</h1>
 ${strip(q.description) ? `<p class="lead">${esc(strip(q.description))}</p>` : `<p class="lead">این آزمون را آنلاین بدهید؛ نمره و پاسخ‌های درست بعد از ثبت نشان داده می‌شود.</p>`}
 <ul class="qz-meta"><li>${fa(n)} سؤال</li>${Object.entries(kinds).map(([k, c]) => `<li>${fa(c)} ${esc(k)}</li>`).join("")}</ul>
@@ -276,7 +285,7 @@ ${items}
 </ol>
 <div class="cta" style="margin-top:18px">${start}</div>
 </div></div></section>
-${others.length ? `<section class="s"><div class="wrap"><h2>آزمون‌های مرتبط</h2><div class="qz-rows">${others.map(row).join("")}</div><p style="margin-top:12px">${hub ? `<a href="/bank/${hubSlug(hub)}">همه‌ی نمونه سوال‌های ${esc(hubName(hub))}</a> · ` : ""}<a href="/bank">همه‌ی آزمون‌های عمومی</a></p></div></section>` : ""}
+${others.length ? `<section class="s"><div class="wrap"><h2>آزمون‌های مرتبط</h2><div class="qz-rows">${others.map(row).join("")}</div><p style="margin-top:12px">${sh ? `<a href="/bank/${sk}">همه‌ی نمونه سوال‌های ${esc(subName(sh))}</a> · ` : ""}${hub ? `<a href="/bank/${hubSlug(hub)}">همه‌ی نمونه سوال‌های ${esc(hubName(hub))}</a> · ` : ""}<a href="/bank">همه‌ی آزمون‌های عمومی</a></p></div></section>` : ""}
 ` + foot(KATEX);
   writeAtomic(path.join(BANK, q.id, "index.html"), html);
 }
@@ -304,12 +313,54 @@ for (const [g, list] of hubs) {
 <p>روی هر آزمون بزنید تا سؤال‌هایش را ببینید، بعد با «شروع آزمون» آنلاین جواب بدهید؛ نمره و پاسخ‌نامه همان لحظه بعد از ثبت نشان داده می‌شود.</p>
 ${hubLinks(g)}
 </div>
-<div style="max-width:820px">${[...groups].map(([s, qs]) => `<h2 class="qz-sh">${esc(s === "سایر" ? "آزمون‌های دیگر " + klass(g) : "نمونه سوال " + s + " " + klass(g))}</h2><div class="qz-rows">${qs.map(row).join("")}</div>`).join("\n")}</div>
+<div style="max-width:820px">${[...groups].map(([s, qs]) => `<h2 class="qz-sh">${((t, k) => (subHubs.has(k) ? `<a href="/bank/${k}">${t}</a>` : t))(esc(s === "سایر" ? "آزمون‌های دیگر " + klass(g) : "نمونه سوال " + s + " " + klass(g)), `${SUB_SLUG[s] || ""}-${g}`)}</h2><div class="qz-rows">${qs.map(row).join("")}</div>`).join("\n")}</div>
 <p style="margin-top:16px"><a href="/bank">همه‌ی آزمون‌های عمومی</a></p>
 <div class="cta" style="margin-top:20px"><a class="btn btn-p" href="/create">آزمون خودت را بساز</a></div>
 </div></section>
 ` + foot("");
   writeAtomic(path.join(BANK, hubSlug(g), "index.html"), html);
+}
+
+/* ---------- 3c. one page per lesson and grade: /bank/riazi-7 = «نمونه سوال ریاضی هفتم» ---------- */
+const questionLi = (x) => {
+  const opts = Array.isArray(x.options) && x.type !== "essay" ? x.options : [];
+  return `<li class="card"><p>${txt(x.text)}</p>${opts.length ? `<ul class="qz-opts">${opts.map((o) => `<li>${ltr(o) ? `<bdi dir="ltr">${txt(o)}</bdi>` : txt(o)}</li>`).join("")}</ul>` : `<span class="qz-kind">${esc(TYPE[x.type] || "")}</span>`}</li>`;
+};
+for (const [k, h] of subHubs) {
+  const { g, list } = h, url = `${SITE}/bank/${k}`, name = subName(h), gn = hubName(g);
+  const nq = list.reduce((a, q) => a + q.questions.length, 0);
+  const topics = [...new Set(list.map(topicOf).filter(Boolean))];
+  const kinds = {};
+  list.forEach((q) => q.questions.forEach((x) => { const t = TYPE[x.type] || "سؤال"; kinds[t] = (kinds[t] || 0) + 1; }));
+  const title = `نمونه سوال ${name} | آزمون آنلاین ${h.sub.name} ${klass(g)} | پازمونک`;
+  const desc = cut(`${fa(nq)} نمونه سوال ${name} در ${fa(list.length)} آزمون آنلاین با نمره و پاسخ‌نامه‌ی فوری${topics.length ? "؛ " + topics.join("، ") : ""}.`, 160);
+  const ld = { "@context": "https://schema.org", "@graph": [
+    { "@type": "CollectionPage", "@id": url + "#page", url, name: title, description: desc, inLanguage: "fa", isPartOf: { "@id": SITE + "/#site" }, about: h.sub.name, breadcrumb: { "@id": url + "#bc" },
+      mainEntity: { "@type": "ItemList", itemListElement: list.map((q, i) => ({ "@type": "ListItem", position: i + 1, url: `${SITE}/bank/${q.id}`, name: strip(q.title) })) } },
+    Object.assign({ "@id": url + "#bc" }, BC([["پازمونک", SITE + "/"], ["آزمون‌های عمومی", SITE + "/bank"], ["نمونه سوال " + gn, `${SITE}/bank/${hubSlug(g)}`], ["نمونه سوال " + name, url]])),
+  ] };
+  const chips = (items) => `<nav class="qz-chips">${items.map(([kk, l]) => `<a class="qz-chip" href="/bank/${kk}">${esc(l)}</a>`).join("")}</nav>`;
+  const sameSub = [...subHubs].filter(([kk, o]) => kk !== k && o.sub.name === h.sub.name).sort((a, b) => a[1].g - b[1].g).map(([kk, o]) => [kk, subName(o)]);
+  const sameGrade = [...subHubs].filter(([kk, o]) => kk !== k && o.g === g).map(([kk, o]) => [kk, subName(o)]);
+  const html = head({ title, desc, url, robots: "index,follow,max-snippet:-1,max-image-preview:large", ld }) + `
+<section class="s"><div class="wrap"><div class="prose">
+<ol class="crumbs" aria-label="مسیر"><li><a href="/">پازمونک</a></li><li><a href="/bank">آزمون‌های عمومی</a></li><li><a href="/bank/${hubSlug(g)}">${esc(gn)}</a></li><li aria-current="page">${esc(h.sub.name)}</li></ol>
+<h1>نمونه سوال ${esc(name)}</h1>
+<p class="lead">${esc(`${fa(nq)} نمونه سوال ${h.sub.name} ${klass(g)} (${gn}، ${LEVEL(g)}) در ${fa(list.length)} آزمون آنلاین، شامل ${kindList(kinds)}.`)}</p>
+<p>${esc(`سؤال‌ها موضوع‌به‌موضوع جدا شده‌اند. برای مرور پیش از امتحان نوبت اول (دی) یا نوبت دوم (خرداد)، آزمون موضوع‌هایی را که در کلاس خوانده‌اید انتخاب کنید. از هر آزمون دو سؤال را همین‌جا می‌بینید؛ همه‌ی سؤال‌ها در صفحه‌ی خودِ آزمون است و نمره و پاسخ‌نامه بعد از ثبت جواب‌ها نشان داده می‌شود.`)}</p>
+${list.map((q) => `<h2>${esc(topicOf(q) || cut(strip(q.title), 80))}</h2>
+${strip(q.description) ? `<p>${esc(strip(q.description))}</p>` : ""}
+<ol class="qz-list">
+${q.questions.slice(0, 2).map(questionLi).join("\n")}
+</ol>
+<p style="margin-top:12px"><a href="/bank/${q.id}">${esc(`دیدن هر ${fa(q.questions.length)} سؤال و شروع آزمون: ${topicOf(q) || strip(q.title)}`)}</a></p>`).join("\n")}
+${sameSub.length ? `<h2>نمونه سوال ${esc(h.sub.name)} پایه‌های دیگر</h2>\n${chips(sameSub)}` : ""}
+${sameGrade.length ? `<h2>درس‌های دیگر ${esc(klass(g))}</h2>\n${chips(sameGrade)}` : ""}
+<p style="margin-top:12px"><a href="/bank/${hubSlug(g)}">همه‌ی نمونه سوال‌های ${esc(gn)}</a> · <a href="/bank">همه‌ی آزمون‌های عمومی</a></p>
+<div class="cta" style="margin-top:20px"><a class="btn btn-p" href="/create">آزمون خودت را بساز</a></div>
+</div></div></section>
+` + foot(KATEX);
+  writeAtomic(path.join(BANK, k, "index.html"), html);
 }
 
 /* ---------- 4. list page ---------- */
@@ -348,12 +399,13 @@ ${present.size > 1 ? `<div class="qz-chips" role="group" aria-label="پایه">$
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Tehran" });
   const urls = [[`${SITE}/bank`, today]]
     .concat([...hubs].sort((a, b) => a[0] - b[0]).map(([g, list]) => [`${SITE}/bank/${hubSlug(g)}`, list.map((q) => q.at || today).sort().pop()]))
+    .concat([...subHubs].map(([k, h]) => [`${SITE}/bank/${k}`, h.list.map((q) => q.at || today).sort().pop()]))
     .concat(indexable.map((q) => [`${SITE}/bank/${q.id}`, q.at || today]));
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
     urls.map(([u, d]) => `  <url>\n    <loc>${u}</loc>\n    <lastmod>${d}</lastmod>\n  </url>\n`).join("") + `</urlset>\n`;
   writeAtomic(path.join(WEB, "sitemap-bank.xml"), xml);
   /* quizzes that are no longer public: remove their folder (only folders whose name looks like a quiz id) */
-  const keep = new Set(quizzes.map((q) => q.id).concat([...hubs.keys()].map(hubSlug)));
+  const keep = new Set(quizzes.map((q) => q.id).concat([...hubs.keys()].map(hubSlug), [...subHubs.keys()]));
   let removed = 0;
   for (const d of fs.readdirSync(BANK)) {
     const p = path.join(BANK, d);
@@ -363,7 +415,7 @@ ${present.size > 1 ? `<div class="qz-chips" role="group" aria-label="پایه">$
     try { fs.rmdirSync(p); } catch (e) { /* not empty: leave it */ }
     removed++;
   }
-  console.log(`bank: ${quizzes.length} public quiz page(s), ${hubs.size} grade page(s), ${urls.length} in sitemap, ${removed} removed`);
+  console.log(`bank: ${quizzes.length} public quiz page(s), ${hubs.size} grade page(s), ${subHubs.size} lesson page(s), ${urls.length} in sitemap, ${removed} removed`);
 }
 PZBANK_END
 "$NODE" --check "$TMPG" || { echo "ERR: generator file is damaged"; rm -f "$TMPG"; exit 1; }
@@ -383,7 +435,7 @@ fi
 
 if [ -z "${PZ_TEST:-}" ]; then
   echo "checking the live site:"
-  for u in /bank /bank/payeh-7 /sitemap-bank.xml; do
+  for u in /bank /bank/payeh-7 /bank/riazi-7 /sitemap-bank.xml; do
     c=$(curl --noproxy '*' -sk -o /dev/null -m 10 -w "%{http_code}" --resolve "$HOST:443:127.0.0.1" "https://$HOST$u" 2>/dev/null || true)
     echo "  https://$HOST$u -> ${c:-?}   (200 is right)"
   done
