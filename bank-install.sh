@@ -79,10 +79,11 @@ const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</
 const fa = (n) => String(n).replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[d]);
 const plain = (v) => (typeof v === "string" ? v : v == null ? "" : typeof v === "object" ? (v.text || v.value || JSON.stringify(v)) : String(v));
 /* same rules as the app (normalizeMath): $...$ becomes \( \) only when it is really math */
+const MATH_SHORT = /^(?:(?:(?:\d+(?:[.,]\d+)?)?[A-Za-z\u0370-\u03FF]{1,4}['\u2032]{0,3}!?|[A-Z][A-Za-z]{0,5}\d[A-Za-z0-9]{0,6}|\|[^|]{1,20}\|)(?:\s*[,:]\s*(?:(?:\d+(?:[.,]\d+)?)?[A-Za-z\u0370-\u03FF]{1,4}['\u2032]{0,3}!?|[A-Z][A-Za-z]{0,5}\d[A-Za-z0-9]{0,6}|\|[^|]{1,20}\|))*|\d+(?:[.,]\d+)?(?:[!%\u00B0'\u2032]| [A-Za-z]{1,3})?(?:\s*[,:]\s*\d+(?:[.,]\d+)?(?:[!%\u00B0'\u2032]| [A-Za-z]{1,3})?)*|[[\]][^[\]]{1,30}[[\]])$/;
 function math(t) {
   const lat = (a) => a.replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0)).replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/\u066B/g, ".").replace(/\u066C/g, ",");
-  const isMath = (a) => !/[\u0600-\u06FF]/.test(a) && a.trim() !== "" && (/[\\^_{}=+\-*/<>()×÷]/.test(a) || /^\s*([A-Za-z]|-?\d+([.,]\d+)?)\s*$/.test(a));
-  const clean = (a) => a.replace(/\\[()[\]]/g, "").trim();
+  const isMath = (a) => !/[\u0600-\u06FF]/.test(a) && a.trim() !== "" && (/[\\^_{}=+\-*/<>()×÷≤≥≠≈√∞±·]/.test(a) || /^\s*([A-Za-z]|-?\d+([.,]\d+)?)\s*$/.test(a) || MATH_SHORT.test(a));
+  const clean = (a) => a.replace(/\\[()[\]]/g, "").replace(/(^|[^\\])%/g, "$1\\%").trim();
   return t.replace(/\$\$([\s\S]+?)\$\$/g, (m, a) => { const l = lat(a); return isMath(l) ? "\\[" + clean(l) + "\\]" : m; })
           .replace(/\$([^$\n]+?)\$/g, (m, a) => { const l = lat(a); return isMath(l) ? "\\(" + clean(l) + "\\)" : m; });
 }
