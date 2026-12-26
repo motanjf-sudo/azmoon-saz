@@ -2480,19 +2480,20 @@
       const prev = document.activeElement;
       const ov = document.createElement("div");
       ov.className = "modal confirm";
-      const row = (a, b, strong) => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:7px 0' + (strong ? ";font-weight:800;font-size:1.05em" : "") + '"><span style="min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + a + '</span><span style="white-space:nowrap">' + b + "</span></div>";
+      const row = (a, b, strong, wrap) => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:7px 0' + (strong ? ";font-weight:800;font-size:1.05em" : "") + '"><span style="min-width:0;flex:1;' + (wrap ? "overflow-wrap:anywhere" : "overflow:hidden;text-overflow:ellipsis;white-space:nowrap") + '">' + a + '</span><span style="white-space:nowrap">' + b + "</span></div>";
       const head = (t) => '<div style="font-weight:800;margin:14px 0 2px">' + t + "</div>";
       const left = o.bal == null ? null : o.bal - o.total;
       ov.innerHTML =
         '<div class="modal-box confirm-box" role="dialog" aria-modal="true" aria-labelledby="fcT" style="text-align:right;max-width:460px;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;box-sizing:border-box">' +
         '<h2 id="fcT">تأیید هزینه‌ی ساخت</h2>' +
         '<p style="margin:0 0 4px;opacity:.8">هزینه‌ی این ساخت را ببینید؛ بعد از تأیید شما، ساخت شروع می‌شود.</p>' +
+        (o.part ? head("سؤال‌ها فقط از این بخش") + '<div style="margin:6px 0 4px;line-height:1.9;overflow-wrap:anywhere">' + o.part.map((x) => "<div><b>" + esc(x.t) + "</b>" + (x.s ? '<br><small style="opacity:.75">شروع: «<bdi>' + esc(x.s) + "</bdi>»</small>" : "") + "</div>").join("") + "</div>" : "") +
         head("۱) پردازش فایل‌ها") +
         '<div style="font-size:.85em;opacity:.7;margin-bottom:4px">هر ۲ مگابایت = ۱ پولک (بخش اعشاری حساب نمی‌شود)</div>' +
         o.files.map((f) => row("<bdi>" + esc(f.name) + '</bdi> <small style="opacity:.7">(' + fzSize(f.size) + ")</small>", f.fee ? faNum(f.fee) + " پولک" : "رایگان")).join("") +
         row("جمع پردازش فایل‌ها", faNum(o.fee) + " پولک", true) +
         head("۲) ساخت سؤال‌ها") +
-        row((o.exams > 1 ? faNum(o.exams) + " آزمون × " : "") + faNum(o.count) + " سؤال × " + faNum(o.unit) + " پولک (" + esc(o.model) + ")", faNum(o.qcost) + " پولک") +
+        row((o.exams > 1 ? faNum(o.exams) + " آزمون × " : "") + faNum(o.count) + " سؤال × " + faNum(o.unit) + " پولک (<bdi>" + esc(o.model) + "</bdi>)", faNum(o.qcost) + " پولک", false, true) +
         '<div style="border-top:1px solid var(--line,rgba(128,128,128,.35));margin:12px 0 4px"></div>' +
         row("جمع کل", faNum(o.total) + " پولک", true) +
         (o.bal != null ? row("موجودی شما", faNum(o.bal) + " پولک") + row("موجودی بعد از ساخت", faNum(Math.max(0, left)) + " پولک") : "") +
@@ -2908,7 +2909,7 @@
   const FZ_RTL = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/g;
   const FZ_LTR = /^[0-9\u06F0-\u06F9\u0660-\u0669A-Za-z.,:\/%+\-\u066B\u066C]+$/;
   /* متن یک صفحه‌ی PDF: آیتم‌ها را به خط‌ها گروه می‌کند. در PDFهای فارسی ترتیب آیتم‌ها «بصری» (چپ به راست) است؛ پس خط راست‌به‌چپ از راست خوانده می‌شود، ولی عددها و متن لاتین سر جای خود (چپ به راست) می‌مانند. */
-  function fzPageText(items) {
+  function fzPageText(items, meta) {
     const its = items.filter((it) => it && typeof it.str === "string" && it.str !== "" && it.transform);
     if (!its.length) return "";
     const rows = [];
@@ -2918,7 +2919,7 @@
       if (last && Math.abs(last.y - it.transform[5]) <= Math.max(2, Math.min(last.h, h) * 0.5)) { last.items.push(it); last.h = Math.max(last.h, h); }
       else rows.push({ y: it.transform[5], h: h, items: [it] });
     });
-    const lines = rows.map((r) => {
+    const raw = rows.map((r) => {
       const all = r.items.map((i) => i.str).join("");
       const rtl = (all.match(FZ_RTL) || []).length * 2 >= all.replace(/\s/g, "").length;
       let arr = r.items.slice().sort((a, b) => a.transform[4] - b.transform[4]);
@@ -2949,27 +2950,49 @@
         prev = it;
       });
       return s.trim();
-    }).filter((l) => l && !(l.length <= 5 && /^[\d\u06F0-\u06F9\u0660-\u0669\s\-\u2013]+$/.test(l)));
+    }).filter(Boolean);
+    const isNum = (l) => !!l && l.length <= 5 && /^[\d\u06F0-\u06F9\u0660-\u0669\s\-\u2013]+$/.test(l);
+    /* شماره‌ی چاپ‌شده‌ی صفحه (خط اول یا آخر) */
+    if (meta) { const c = [raw[raw.length - 1], raw[0]].find((l) => isNum(l) && /^\d{1,4}$/.test(ffNorm(l))); meta.num = c ? parseInt(ffNorm(c), 10) : 0; }
+    /* «فصل» و شماره‌اش گاهی دو خط جدا هستند */
+    const lines = [];
+    raw.forEach((l, i) => {
+      if (isNum(l)) return;
+      if (l.length <= 8 && FF_KINDS[ffNorm(l)]) { const m = [raw[i + 1], raw[i - 1]].find((x) => isNum(x) && /^\d{1,3}$/.test(ffNorm(x))); if (m) { lines.push(l + " " + m); return; } }
+      lines.push(l);
+    });
     return lines.join("\n");
   }
   async function fzReadPdf(buf, onProg) {
     const lib = await fzLoadPdf();
     const doc = await lib.getDocument({ data: new Uint8Array(buf), isEvalSupported: false }).promise;
-    const n = doc.numPages, out = [];
+    const n = doc.numPages, out = [], nums = [];
     let chars = 0;
     try {
       for (let p = 1; p <= n; p++) {
         const page = await doc.getPage(p);
         const tc = await page.getTextContent();
-        const t = fzPageText(tc.items);
+        const meta = {}, t = fzPageText(tc.items, meta);
         out.push(t);
+        nums.push(meta.num || 0);
         chars += t.length;
         try { page.cleanup(); } catch (e) { /* ignore */ }
         if (onProg) onProg(p / n);
         if (chars > FZ.maxChars) break;
       }
     } finally { try { doc.destroy(); } catch (e) { /* ignore */ } }
-    return { text: out.join("\n\n"), pages: n };
+    return { list: out, nums: nums, pages: n };
+  }
+  /* متن صفحه‌ها را به هم می‌چسباند و جای شروع هر صفحه را نگه می‌دارد؛ diff = اختلاف شماره‌ی چاپ‌شده با شماره‌ی صفحه‌ی فایل */
+  function fzJoinPages(list, nums) {
+    let text = "";
+    const off = [], cnt = new Map();
+    list.forEach((p) => { const t = fzClean(p); if (t && text) text += "\n\n"; off.push(text.length); text += t; });
+    nums.forEach((v, i) => { if (v) cnt.set(v - i - 1, (cnt.get(v - i - 1) || 0) + 1); });
+    let diff = 0, best = 0, tot = 0;
+    cnt.forEach((c, d) => { tot += c; if (c > best) { best = c; diff = d; } });
+    if (best < 3 || best < tot * 0.6 || best < list.length * 0.25) diff = 0;
+    return { text: text, pageOff: off, pageDiff: diff };
   }
 
   /* یک فایل را می‌خواند و { text, pages } برمی‌گرداند؛ در خطا Error با پیام فارسی می‌اندازد */
@@ -2995,13 +3018,281 @@
       if (ext === "pdf") throw new Error("این PDF خوانده نشد. شاید خراب باشد.");
       throw new Error("خواندن فایل ممکن نشد.");
     }
-    const text = fzClean(r.text);
+    const jp = r.list ? fzJoinPages(r.list, r.nums) : null;
+    const text = jp ? jp.text : fzClean(r.text);
     const letters = (text.match(/[؀-ۿA-Za-z]/g) || []).length;
     const body = text.replace(/\s/g, "").length;
     if (text.length < FZ.minChars || letters < body * 0.35) {
       throw new Error(ext === "pdf" ? "متنی در این PDF پیدا نشد. اگر اسکن (عکسِ صفحه) است، فعلاً پشتیبانی نمی‌شود." : "متن کافی در این فایل نیست.");
     }
-    return { text: text, pages: r.pages || Math.max(1, Math.round(text.length / 1800)) };
+    return { text: text, pages: r.pages || Math.max(1, Math.round(text.length / 1800)), pageOff: jp ? jp.pageOff : null, pageDiff: jp ? jp.pageDiff : 0 };
+  }
+
+  /* ---- پیدا کردن بخش خواسته‌شده («روی کدام بخش تمرکز کنیم؟») ----
+     اول توضیح کاربر خوانده می‌شود، بعد جای همان بخش در متن فایل پیدا می‌شود و فقط همان متن برای ساخت سؤال می‌رود.
+     توضیح روشن («فصل ۹»، «درس ۲ تا ۴»، «صفحه ۴۰ تا ۶۰») همین‌جا پیدا می‌شود؛ توضیح‌های دیگر را هوش مصنوعی از روی فهرست فایل پیدا می‌کند (تابع filefocus). */
+  const FF_KINDS = { "فصل": "ch", "بخش": "sc", "پودمان": "pd", "واحد": "un", "درس": "ls", "گفتار": "gf", "مبحث": "mb", "جلسه": "jl", chapter: "ch", section: "sc", unit: "un", lesson: "ls" };
+  const FF_BIG = ["ch", "sc", "pd", "un"];
+  const FF_NUM = (() => {
+    const m = new Map();
+    const put = (n, s) => s.split(" ").forEach((w) => m.set(w.replace(/_/g, " "), n));
+    put(1, "یک اول یکم نخست one first"); put(2, "دو دوم two second"); put(3, "سه سوم three third"); put(4, "چهار چهارم four fourth"); put(5, "پنج پنجم five fifth");
+    put(6, "شش ششم شیش شیشم six sixth"); put(7, "هفت هفتم seven seventh"); put(8, "هشت هشتم eight eighth"); put(9, "نه نهم nine ninth"); put(10, "ده دهم ten tenth");
+    put(11, "یازده یازدهم"); put(12, "دوازده دوازدهم"); put(13, "سیزده سیزدهم"); put(14, "چهارده چهاردهم"); put(15, "پانزده پانزدهم پونزده پونزدهم"); put(16, "شانزده شانزدهم شونزده شونزدهم");
+    put(17, "هفده هفدهم هیفده هیفدهم"); put(18, "هجده هجدهم هیجده هیجدهم هژده هژدهم"); put(19, "نوزده نوزدهم"); put(20, "بیست بیستم"); put(30, "سی سی_ام سیم");
+    ["یکم", "دوم", "سوم", "چهارم", "پنجم", "ششم", "هفتم", "هشتم", "نهم"].forEach((w, i) => { m.set("بیست و " + w, 21 + i); m.set("بیست و " + ["یک", "دو", "سه", "چهار", "پنج", "شش", "هفت", "هشت", "نه"][i], 21 + i); });
+    return m;
+  })();
+  const ffNorm = (s) => String(s || "").normalize("NFKC").toLowerCase().replace(/[\u064B-\u065F\u0670\u0640\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, "")
+    .replace(/[يى]/g, "ی").replace(/ك/g, "ک").replace(/[ۀة]/g, "ه").replace(/[أإٱ]/g, "ا").replace(/ؤ/g, "و")
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0)).replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u200C\u00A0\t]/g, " ").replace(/ {2,}/g, " ").trim();
+  /* عددی که از خانه‌ی i شروع می‌شود: [عدد، تعداد کلمه‌ها] یا null */
+  function ffNumAt(w, i) {
+    if (i >= w.length) return null;
+    if (w[i] === "بیست" && w[i + 1] === "و" && FF_NUM.has("بیست و " + w[i + 2])) return [FF_NUM.get("بیست و " + w[i + 2]), 3];
+    if (w[i] === "سی" && w[i + 1] === "ام") return [30, 2];
+    if (/^\d{1,4}$/.test(w[i])) return [parseInt(w[i], 10), 1];
+    const o = /^(\d{1,4})(?:م|ام|ا?مین)$/.exec(w[i]);
+    if (o) return [parseInt(o[1], 10), 1];
+    return FF_NUM.has(w[i]) ? [FF_NUM.get(w[i]), 1] : null;
+  }
+
+  /* توضیح کاربر را می‌خواند: { groups: [{ kind, nums: [[a, b]] }], place } ؛ اگر روشن نبود null */
+  function ffParse(note) {
+    const s = ffNorm(note).replace(/([\u0600-\u06FFa-z])(\d)/g, "$1 $2").replace(/(\d)(?!م\b|ام\b)([\u0600-\u06FFa-z])/g, "$1 $2")
+      .replace(/[\-–—−]/g, " تا ").replace(/[،,؛;\/&+]/g, " , ").replace(/[.!؟?:()«»"'\[\]*]/g, " ").replace(/\s+/g, " ").trim();
+    if (!s) return null;
+    const w = s.split(" ").map((x) => (/^(فصل|درس|بخش|گفتار|مبحث|پودمان|واحد|جلسه|صفحه)(ها|های|هاي|هایی|ی|ه|و|رو)$/.test(x) && x !== "درسی" ? x.replace(/(ها|های|هاي|هایی|ی|ه|و|رو)$/, "") : x));
+    if (/(^| )(جز|غیر|بجز|بدون|حذف|منهای|نباشد|نباشه|نیاد|نیاید|نده|ندهید|نزن|نپرس|except|not|without)( |$)/.test(" " + w.join(" ") + " ")) return null;
+    const kindOf = (x) => (x === "صفحه" || x === "صفحات" || x === "ص" || x === "page" || x === "pages" ? "pg" : FF_KINDS[x] || FF_KINDS[String(x).replace(/s$/, "")] || "");
+    const groups = [];
+    let place = false, pre = "", joined = false;
+    for (let i = 0; i < w.length;) {
+      const k = kindOf(w[i]);
+      if (!k) {
+        if (/^\d+$/.test(w[i]) || (FF_NUM.has(w[i]) && !/^(اول|یک|one|first)$/.test(w[i])) || /^(قبل|بعد|پیش|پس|نیمه|نصف|نصفه|آخر|اخر|وسط|ثلث)$/.test(w[i])) return null;
+        joined = w[i] === "و" || w[i] === ",";
+        if (w[i] !== "و" && w[i] !== ",") pre = w[i];
+        i++;
+        continue;
+      }
+      let j = i + 1;
+      while (w[j] === "های" || w[j] === "ها" || w[j] === "ی" || w[j] === "شماره") j++;
+      let n = ffNumAt(w, j);
+      if (!n && w[j] === "از") { n = ffNumAt(w, j + 1); if (n) j++; }
+      if (!n) { if (k === "pg" || /^(آخر|اخر|بعد|قبل|بعدی|قبلی)$/.test(w[j] || "")) return null; pre = w[i]; joined = false; i++; continue; }
+      const nums = [];
+      j += n[1];
+      nums.push([n[0], n[0]]);
+      if (pre === "تا") nums[0][0] = 1;
+      for (;;) {
+        const sep = w[j];
+        if (sep !== "و" && sep !== "," && sep !== "تا" && sep !== "الی" && sep !== "to" && sep !== "and") break;
+        let q = j + 1;
+        if (w[q] === "و" && sep === ",") q++;
+        if (kindOf(w[q]) === k) q++;
+        const m = ffNumAt(w, q);
+        if (!m) break;
+        if (sep === "تا" || sep === "الی" || sep === "to") nums[nums.length - 1][1] = m[0]; else nums.push([m[0], m[0]]);
+        j = q + m[1];
+      }
+      if (w[j] === "به" && w[j + 1] === "بعد") { nums[nums.length - 1][1] = 9999; j += 2; }
+      if (nums.some((r) => r[1] < r[0] || r[0] < 1)) return null;
+      const same = groups.find((g) => g.kind === k);
+      if (same) same.nums = same.nums.concat(nums);
+      else { if (groups.length && joined) return null; groups.push({ kind: k, nums: nums }); }
+      place = true; pre = ""; joined = false; i = j;
+    }
+    if (!place || groups.length > 2) return null;
+    if (groups.length === 2) {
+      const pg = groups.find((g) => g.kind === "pg");
+      if (pg) return { groups: [pg] };
+      const big = groups.filter((g) => FF_BIG.indexOf(g.kind) >= 0);
+      if (big.length !== 1 || big[0].nums.length !== 1 || big[0].nums[0][0] !== big[0].nums[0][1]) return null;
+      return { groups: [big[0], groups.find((g) => g !== big[0])] };
+    }
+    return { groups: groups };
+  }
+
+  /* تیترهای یک متن («فصل ۹: …»، «درس سوم») با جای هرکدام؛ فهرست مطالب و جمله‌های وسط متن کنار گذاشته می‌شوند */
+  const FF_VERB = /(^| )(است|هستند|بود|بودند|شد|شده|شود|می|نمی|خواهیم|خواهد|خواندیم|خواندید|دیدیم|دیدید|گفتیم|گفته|آموختیم|اموختید|آموختید|یاد|کنید|کنیم|کرد|کردیم|داد|دارد|دارند|مراجعه|همین|این|آن|را|were|was|is|are|we|you|see)( |$)/;
+  function ffHeads(text) {
+    const out = [];
+    let a = 0;
+    while (a <= text.length) {
+      let b = text.indexOf("\n", a);
+      if (b < 0) b = text.length;
+      if (b - a >= 3 && b - a <= 160) {
+        const raw = text.slice(a, b);
+        if (/فصل|ﻓﺼﻞ|بخش|درس|گفتار|مبحث|پودمان|واحد|جلسه|[\uFB50-\uFDFF\uFE70-\uFEFF\u0640]|chapter|section|unit|lesson/i.test(raw)) {
+          const s = ffNorm(raw).replace(/^[^\u0600-\u06FFa-z0-9]+/, "").replace(/([\u0600-\u06FFa-z])(\d)/g, "$1 $2").replace(/(\d)([:.\-–—)|])/g, "$1 $2").replace(/([\u0600-\u06FF])([:.\-–—)|،,])/g, "$1 $2");
+          const w = s.split(" ");
+          let i = 0;
+          if (/^\d{1,3}$/.test(w[0]) && FF_KINDS[w[1]] && !ffNumAt(w, 2)) { w.splice(0, 2, w[1], w[0]); }       /* «۹ فصل» (ترتیب بصری) */
+          else if (/^\d{1,4}$/.test(w[0]) && FF_KINDS[w[1]] && ffNumAt(w, 2)) i = 1;                              /* شماره‌ی صفحه پیش از سربرگ */
+          const k = FF_KINDS[w[i]];
+          if (k) {
+            const q = w[i + 1] === "شماره" ? i + 2 : i + 1, n = ffNumAt(w, q);
+            if (n && n[0] >= 1 && n[0] <= 200) {
+              const rest = w.slice(q + n[1]).join(" ").trim();
+              const sep = !rest || /^[:.\-–—)|]/.test(rest);
+              const bad = /^(و|تا|از|که|هم|نیز|ام|,|،)( |$)/.test(rest) || (FF_VERB.test(rest) && !sep) || (rest.length > 60 && !sep) || rest.length > 110;
+              if (!bad) out.push({ kind: k, num: n[0], at: a, len: b - a });
+            }
+          }
+        }
+      }
+      a = b + 1;
+    }
+    return out;
+  }
+  /* تیترهای یک نوع را مرتب می‌کند: فهرست مطالب حذف می‌شود، تیترهای پرت حذف می‌شوند و جای هر شماره برمی‌گردد */
+  function ffRuns(all, kind, text) {
+    let hs = all.filter((h) => h.kind === kind);
+    if (!hs.length) return [];
+    /* فهرست مطالب: چند شماره‌ی پشت سر هم با فاصله‌ی کم */
+    const toc = new Set();
+    for (let i = 0; i < hs.length;) {
+      let j = i;
+      while (j + 1 < hs.length && hs[j + 1].num > hs[j].num && hs[j + 1].at - hs[j].at < 900) j++;
+      const n = j - i + 1;
+      if (n >= 3 || (n === 2 && hs[j].at - hs[i].at < 300)) for (let k = i; k <= j; k++) toc.add(hs[k]);
+      i = j + 1;
+    }
+    const body = hs.filter((h) => !toc.has(h));
+    if (body.length) hs = body; else if (text.length > 30000) return [];
+    for (let ch = true; ch;) {
+      ch = false;
+      for (let i = 1; i < hs.length - 1; i++) {
+        const p = hs[i - 1].num, x = hs[i].num, n = hs[i + 1].num;
+        if (p <= n && (x < p || x > n)) { hs.splice(i, 1); ch = true; break; }
+      }
+    }
+    /* برگشت به عقب فقط وقتی واقعی است که شماره‌ها از ۱ شروع شوند (جلد دوم، پاسخ‌ها)؛ وگرنه یک اشاره‌ی گذراست */
+    for (let i = 1; i < hs.length;) { if (hs[i].num < hs[i - 1].num && hs[i].num !== 1 && !(hs[i + 1] && hs[i + 1].num === hs[i].num + 1)) hs.splice(i, 1); else i++; }
+    const runs = [];
+    hs.forEach((h) => { const l = runs[runs.length - 1]; if (l && l.num === h.num) return; if (l) l.to = h.at; runs.push({ num: h.num, at: h.at, to: text.length }); });
+    const last = runs[runs.length - 1];
+    /* پیوست‌ها و پاسخ‌نامه‌ی آخر کتاب جزو فصل آخر نیستند */
+    const tail = /\n[ \u200c]*(منابع|منابع و مآخذ|فهرست منابع|کتاب ?نامه|واژه[ \u200c]?نامه|پاسخ[ \u200c]?نامه|پیوست‌?ها|نمایه|references|bibliography|index)[ \u200c:]*(?=\n)/ig;
+    tail.lastIndex = last.at + 300;
+    const m = tail.exec(text);
+    if (m) last.to = m.index;
+    /* درس‌ها با شروع فصلِ بعد تمام می‌شوند */
+    if (FF_BIG.indexOf(kind) < 0) {
+      FF_BIG.forEach((bk) => { if (all.some((h) => h.kind === bk)) ffRuns(all, bk, text).forEach((r) => { const x = runs.filter((q) => q.at < r.at && q.to > r.at).pop(); if (x) x.to = r.at; }); });
+    }
+    return runs;
+  }
+  const ffMerge = (rs) => { const o = []; rs.slice().sort((a, b) => a[0] - b[0]).forEach((r) => { const l = o[o.length - 1]; if (l && r[0] <= l[1] + 2) l[1] = Math.max(l[1], r[1]); else o.push(r.slice()); }); return o; };
+  /* بازه‌های یک گروه در یک فایل: بازه‌ها، یا "none" (در این فایل نیست) یا "ask" (روشن نیست) */
+  function ffFind(f, g, from, to) {
+    if (g.kind === "pg") {
+      if (!f.pageOff || !f.pageOff.length) return "ask";
+      const N = f.pageOff.length, d = f.pageDiff || 0, out = [];
+      g.nums.forEach((r) => { const a = Math.max(1, r[0] - d), b = Math.min(N, r[1] - d); if (a <= b) out.push([f.pageOff[a - 1], b < N ? f.pageOff[b] : f.text.length]); });
+      return out.length ? ffMerge(out) : "none";
+    }
+    const text = f.text.slice(from, to), runs = ffRuns(ffHeads(text), g.kind, text);
+    if (!runs.length) return "ask";
+    const known = runs.map((r) => r.num), max = Math.max.apply(null, known), out = [];
+    let miss = 0, unclear = false;
+    g.nums.forEach((r) => {
+      for (let n = r[0]; n <= Math.min(r[1], r[1] === 9999 ? max : r[1]) && n <= 250; n++) {
+        const c = runs.filter((x) => x.num === n && x.to - x.at >= 200).sort((a, b) => (b.to - b.at) - (a.to - a.at));
+        if (!c.length) { miss++; continue; }
+        if (c.length > 1 && c[1].to - c[1].at > (c[0].to - c[0].at) / 3) { unclear = true; continue; }
+        out.push([from + c[0].at, from + c[0].to]);
+      }
+    });
+    if (unclear) return "ask";
+    if (!out.length) return "none";
+    return miss ? "ask" : ffMerge(out);
+  }
+  /* همه‌ی فایل‌ها: { ranges: [[…] برای هر فایل], found } یا null وقتی باید از هوش مصنوعی پرسید */
+  function ffLocal(note, files) {
+    const p = ffParse(note);
+    if (!p) return null;
+    const res = files.map((f) => {
+      let r = ffFind(f, p.groups[0], 0, f.text.length);
+      if (p.groups.length > 1 && Array.isArray(r)) r = r.length === 1 ? ffFind(f, p.groups[1], r[0][0], r[0][1]) : "ask";
+      return r;
+    });
+    /* شماره‌ی صفحه‌ای که در هیچ فایلی نیست: قطعی است و پرسیدن لازم ندارد */
+    if (p.groups[0].kind === "pg" && res.every((r) => r === "none")) return { none: true };
+    if (!res.some(Array.isArray)) return null;
+    return { ranges: res.map((r) => (Array.isArray(r) ? r : [])), by: "local" };
+  }
+
+  /* فهرست فایل برای هوش مصنوعی: متن به تکه‌ها تقسیم می‌شود و از هر تکه فقط شروع و تیترهایش می‌رود */
+  function ffOutline(files) {
+    const total = files.reduce((s, f) => s + f.text.length, 0), size = Math.max(1200, Math.ceil(total / 420)), blocks = [];
+    files.forEach((f, fi) => {
+      const heads = ffHeads(f.text).filter((h, i, l) => !i || h.kind !== l[i - 1].kind || h.num !== l[i - 1].num);   /* سربرگ‌های تکراری نه */
+      let a = 0, pi = 0;
+      while (a < f.text.length) {
+        let b = Math.min(f.text.length, a + size);
+        const h = heads.find((x) => x.at > a + 200 && x.at < b);
+        if (h) b = h.at; else if (b < f.text.length) { const nl = f.text.lastIndexOf("\n", b); if (nl > a + size / 2) b = nl + 1; }
+        if (f.text.length - b < 120) b = f.text.length;
+        while (f.pageOff && pi + 1 < f.pageOff.length && f.pageOff[pi + 1] <= a + 5) pi++;
+        const t = f.text.slice(a, b);
+        /* خط‌های کوتاهِ شبیه تیتر داخل تکه */
+        const mini = t.slice(90).split("\n").map((x) => x.trim()).filter((x) => x.length >= 4 && x.length <= 60 && !/[.؟?!:،]$/.test(x) && /[\u0600-\u06FFa-z]{3}/i.test(x)).slice(0, 3);
+        blocks.push({ f: fi, a: a, b: b, s: (f.pageOff ? "p" + (pi + 1 + (f.pageDiff || 0)) + " " : "") + t.slice(0, 100).replace(/\s+/g, " ").trim() + (mini.length ? " | " + mini.join(" | ") : "") });
+        a = b;
+        if (blocks.length >= 900) { blocks[blocks.length - 1].b = f.text.length; break; }
+      }
+    });
+    return blocks;
+  }
+  function ffFromBlocks(files, blocks, pairs) {
+    const ranges = files.map(() => []);
+    (Array.isArray(pairs) ? pairs : []).forEach((p) => {
+      const a = Math.floor(Number(p && p[0])), b = Math.floor(Number(p && p[1]));
+      if (!(a >= 0 && b >= a && b < blocks.length)) return;
+      for (let i = a; i <= b; i++) ranges[blocks[i].f].push([blocks[i].a, blocks[i].b]);
+    });
+    return ranges.map(ffMerge);
+  }
+  const ffCut = (f, rs) => rs.map((r) => f.text.slice(r[0], r[1]).trim()).filter(Boolean).join("\n\n");
+  const ffPages = (f, rs) => (f.pageOff && f.pageOff.length ? rs.map((r) => {
+    let a = 1, b = 1;
+    f.pageOff.forEach((o, i) => { if (o <= r[0] + 3) a = i + 1; if (o < r[1] - 3) b = i + 1; });
+    return [a + (f.pageDiff || 0), b + (f.pageDiff || 0)];
+  }) : []);
+  /* توضیحی که جای سؤال‌ها را می‌گوید: خانه‌ی «تمرکز»؛ اگر خالی بود، «توضیحات بیشتر» وقتی فصل یا صفحه‌ی مشخصی در آن باشد */
+  const ffNote = (focus, notes) => { const f = String(focus || "").trim(); if (f) return f; const n = String(notes || "").trim(); return n.length <= 200 && ffParse(n) ? n : ""; };
+  const ffNums = (r) => (r[0] === r[1] ? faNum(r[0]) : faNum(r[0]) + " تا " + faNum(r[1]));
+  /* نتیجه: { st: "ok", ranges, by } | { st: "all" } (توضیح درباره‌ی جا نیست) | { st: "none" } (نیست) | { st: "err", msg } */
+  async function ffLocate(note, files) {
+    const loc = ffLocal(note, files);
+    if (loc && loc.none) return { st: "none" };
+    if (loc) return { st: "ok", ranges: loc.ranges, by: "local" };
+    const blocks = ffOutline(files), ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 100000);
+    let d = null, st = 0;
+    try {
+      const res = await fetch(cfg.SUPABASE_URL + "/functions/v1/filefocus", {
+        method: "POST", signal: ctl.signal,
+        headers: { "Content-Type": "application/json", apikey: cfg.SUPABASE_ANON_KEY, Authorization: "Bearer " + cfg.SUPABASE_ANON_KEY },
+        body: JSON.stringify({ token: tokenOf(), note: note.slice(0, 300), files: files.map((f) => String(f.name || "").slice(0, 80)), blocks: blocks.map((b) => [b.f, b.s.slice(0, 300)]) }),
+      });
+      st = res.status;
+      d = await res.json().catch(() => null);
+    } catch (e) { d = null; } finally { clearTimeout(tm); }
+    if (st === 401) return { st: "err", msg: "نشست شما تمام شده است؛ دوباره وارد حساب شوید." };
+    if (st === 429) return { st: "err", msg: "چند بار پشت سر هم امتحان کردید؛ چند دقیقه‌ی دیگر دوباره تلاش کنید." };
+    if (st === 200 && d && d.type === "all") return { st: "all" };
+    if (st === 200 && d && d.type === "none") return { st: "none" };
+    if (st === 200 && d && d.type === "part") {
+      const ranges = ffFromBlocks(files, blocks, d.ranges);
+      if (ranges.some((r) => r.length)) return { st: "ok", ranges: ranges, by: "ai" };
+    }
+    /* هوش مصنوعی در دسترس نبود */
+    const small = files.reduce((s, f) => s + f.text.length, 0) <= FZ.cap;
+    if (small && !ffParse(note)) return { st: "all" };
+    return { st: "err", msg: "الان نشد «" + note.slice(0, 60) + "» را در فایل پیدا کنیم؛ چند لحظه‌ی دیگر دوباره تلاش کنید، یا شماره‌ی صفحه‌ها را بنویسید (مثلاً: صفحه ۴۰ تا ۶۰)." };
   }
 
   /* ---- تقسیم متن بین آزمون‌ها و درخواست‌ها ---- */
@@ -3044,8 +3335,10 @@
     for (let i = 0; i < n; i++) calls.push({ count: base + (i < extra ? 1 : 0), text: fzSample((parts[i] && parts[i].length >= 200) ? parts[i] : slice, FZ.cap) });
     return calls;
   }
-  function fzPlan(files, nExams, byFile, count) {
-    const slices = byFile ? files.map((f) => f.text) : fzSplit(files.map((f) => f.text).join("\n\n"), nExams);
+  function fzPlan(files, nExams, byFile, count, cut) {
+    const all = files.map((f) => f.text).filter(Boolean).join("\n\n");
+    /* بخش کوتاه بین چند آزمون خرد نمی‌شود؛ هر آزمون همه‌ی همان بخش را می‌گیرد */
+    const slices = byFile ? files.map((f) => f.text) : cut && all.length / nExams < 1500 ? Array.from({ length: nExams }, () => all) : fzSplit(all, nExams);
     return slices.map((s, i) => ({ n: i + 1, count: count, fileName: byFile ? fzBase(files[i].name) : "", calls: fzCalls(s, count) }));
   }
 
@@ -3253,7 +3546,7 @@
             if (gone || files.indexOf(f) < 0) return;
             const total = okFiles().reduce((s, x) => s + x.text.length, 0) + r.text.length;
             if (total > FZ.maxChars) throw new Error("حجم کل متن فایل‌ها بیش از حد است؛ فایل کمتری بدهید.");
-            f.text = r.text; f.pages = r.pages; f.status = "ok";
+            f.text = r.text; f.pages = r.pages; f.pageOff = r.pageOff; f.pageDiff = r.pageDiff; f.status = "ok";
           } catch (e) {
             f.status = "err"; f.err = (e && e.message) || "خواندن فایل ممکن نشد.";
           }
@@ -3313,7 +3606,7 @@
         const per = st.byFile ? Math.min.apply(null, ok.map((f) => f.text.length)) : chars / n;
         if (per < FZ.minChars) w = "متنِ هر آزمون خیلی کم است؛ تعداد آزمون‌ها را کمتر کنید یا فایل بیشتری بدهید.";
         else if (per < c * 150) w = "متن برای " + faNum(c) + " سؤال در هر آزمون کم است (حدود " + fmtN(Math.round(per)) + " کاراکتر)؛ ممکن است سؤال‌ها تکراری یا ضعیف شوند. تعداد سؤال یا آزمون را کمتر کنید.";
-        if (!w && chars > FZ.cap * 1.2 * n) w = "متن شما از حدی که در هر آزمون استفاده می‌شود بلندتر است؛ از سراسر متن نمونه‌هایی برداشته می‌شود. برای پوشش کامل‌تر، چند آزمون بسازید.";
+        if (!w && chars > FZ.cap * 1.2 * n && !ffNote($("fzFocus").value, $("fzNotes").value)) w = "متن شما از حدی که در هر آزمون استفاده می‌شود بلندتر است؛ از سراسر متن نمونه‌هایی برداشته می‌شود. برای پوشش کامل‌تر، چند آزمون بسازید.";
       }
       warn.hidden = !w; warn.textContent = w;
       const blocked = !ok.length || reading || (ok.length && (st.byFile ? Math.min.apply(null, ok.map((f) => f.text.length)) : chars / n) < FZ.minChars);
@@ -3441,6 +3734,7 @@
     /* ---- شروع: ارسال متن به دیتابیس و سپردن کار به سرور ---- */
     const goBtn = $("fzGo");
     let fzAsk = false;
+    const exSig = () => JSON.stringify([okFiles().map((f) => f.id), files.length, $("fzFocus").value, $("fzNotes").value, exCount(), st.count, st.byFile, pick.id()]);
     async function startJob() {
       msg.innerHTML = "";
       if (sending || FJ.up || !canGo || fzAsk) return;
@@ -3451,18 +3745,45 @@
       if (tk.bal != null && tk.bal < total) return fail("پولک شما کافی نیست؛ موجودی شما " + faNum(tk.bal) + " پولک است و این کار " + faNum(total) + " پولک می‌خواهد.", ' <a class="err-a" href="/tokens">خرید پولک</a>');
       if (fjActive(FJ.data && FJ.data.job)) { view.showId = FJ.data.job.id; paintRun(FJ.data); return; }
       fzAsk = true;
-      let agreed = false;
+      let agreed = false, src = ok, part = null;
       try {
+        /* اول توضیح کاربر خوانده و جای همان بخش در فایل پیدا می‌شود؛ پیش از تأیید و کم شدن پولک */
+        const note = ffNote($("fzFocus").value, $("fzNotes").value);
+        if (note) {
+          const t1 = $("fzGoT").textContent, c1 = $("fzGoCost").textContent, n1 = exSig();
+          $("fzGoT").textContent = "در حال پیدا کردن بخش…"; $("fzGoCost").textContent = ""; goBtn.disabled = true;
+          let r;
+          try { r = await ffLocate(note, ok); } catch (e) { console.error("focus", e); r = { st: "err", msg: "پیدا کردن این بخش ممکن نشد؛ دوباره تلاش کنید." }; }
+          if (gone) return;
+          $("fzGoT").textContent = t1; $("fzGoCost").textContent = c1; goBtn.disabled = false;
+          if (n1 !== exSig()) { paint(); return fail("فایل‌ها یا تنظیمات وسط کار عوض شد؛ دوباره دکمه‌ی ساخت را بزنید."); }
+          if (r.st === "err") return fail(r.msg);
+          if (r.st === "none") return fail("«" + note.slice(0, 60) + "» را در " + (ok.length > 1 ? "این فایل‌ها" : "این فایل") + " پیدا نکردیم، پولکی کم نشد. لطفاً اطلاعات را بررسی کنید.");
+          if (r.st === "ok") {
+            const cuts = ok.map((f, i) => Object.assign({}, f, { text: ffCut(f, r.ranges[i]) }));
+            const lack = st.byFile ? ok.filter((f, i) => cuts[i].text.length < FZ.minChars) : [];
+            if (lack.length) return fail("«" + note.slice(0, 60) + "» را در فایل «" + lack[0].name + "» پیدا نکردیم، پولکی کم نشد. لطفاً اطلاعات را بررسی کنید.");
+            if (cuts.reduce((s, f) => s + f.text.length, 0) < FZ.minChars) return fail("متن «" + note.slice(0, 60) + "» برای ساخت آزمون خیلی کوتاه است؛ بخش بزرگ‌تری بنویسید.");
+            src = cuts;
+            part = [];
+            ok.forEach((f, i) => {
+              if (!cuts[i].text) return;
+              const pg = ffPages(f, r.ranges[i]);
+              part.push({ t: note.slice(0, 80) + (ok.length > 1 ? "؛ " + f.name : "") + (pg.length ? "؛ صفحه‌ی " + pg.slice(0, 4).map(ffNums).join(" و ") + (pg.length > 4 ? " و …" : "") : ""), s: cuts[i].text.slice(0, 90).replace(/\s+/g, " ").trim().replace(/ [^ ]*$/, "") + "…" });
+            });
+          }
+        }
         agreed = await fzConfirm({
+          part: part,
           files: ok.map((f) => ({ name: f.name, size: f.file ? f.file.size : 0, fee: fzFee(f) })), fee: fee,
           exams: n, count: st.count, unit: pick.price(), model: pick.name(), qcost: qcost, total: total, bal: tk.bal,
         });
       } finally { fzAsk = false; }
       if (!agreed) return;
       const dm = durCtl.mode();
-      const plan = fzPlan(ok, n, st.byFile, st.count);
+      const plan = fzPlan(src, n, st.byFile, st.count, !!part);
       const params = {
-        mode: st.mode, level: st.level, focus: $("fzFocus").value.trim().slice(0, 200), notes: $("fzNotes").value.trim().slice(0, 2000), name: $("fzName").value.trim().slice(0, 120),
+        mode: st.mode, level: st.level, focus: ffNote($("fzFocus").value, $("fzNotes").value).slice(0, 200), notes: $("fzNotes").value.trim().slice(0, 2000), name: $("fzName").value.trim().slice(0, 120),
         fallback: ok.length === 1 ? fzBase(ok[0].name) || "آزمون" : "آزمون از روی فایل‌ها",
         by_file: st.byFile, ai: pick.id(), group: createGroup || "", dur_mode: dm, dur_min: dm === "set" ? durCtl.min() : 0,
       };
@@ -3597,6 +3918,7 @@
       }
     }
     goBtn.addEventListener("click", startJob);
+    ["fzFocus", "fzNotes"].forEach((k) => $(k).addEventListener("input", () => { if (!sending && !fzAsk) paint(); }));   /* هنگام نوشتن، نه موقع کلیک بعدی: وگرنه صفحه زیر انگشت جابه‌جا می‌شود */
 
     /* ---- شروع نمایش: اول از سرور می‌پرسیم کار نیمه‌تمام یا نتیجه‌ی ندیده‌ای هست یا نه ---- */
     paintList();
