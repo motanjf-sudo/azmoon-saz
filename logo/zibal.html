@@ -10,5 +10,16 @@ document.addEventListener('click', function (e) {
   e.preventDefault(); e.stopPropagation();
   window.open('https://gateway.zibal.ir/trustMe/pazmoonak.com', '_blank', 'noopener');
 }, true);
+/* اندازه‌ی نماد به صفحه‌ی اصلی گفته می‌شود (این قاب از بقیه‌ی سایت جداست) */
+(function () {
+  var n = 0, z = document.getElementById('zibal');
+  function tell() {
+    var r = z.getBoundingClientRect(), im = z.querySelector('img');
+    if (im && im.complete && r.width > 4 && r.height > 4) { parent.postMessage({ pz: 'zibal', w: r.width, h: r.height }, '*'); return true; }
+    return false;
+  }
+  z.addEventListener('load', function () { setTimeout(tell, 30); }, true);
+  (function tick() { if (tell() || ++n > 40) return; setTimeout(tick, 300); })();
+})();
 </script>
 </body></html>
