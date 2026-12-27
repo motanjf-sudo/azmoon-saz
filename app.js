@@ -154,7 +154,6 @@
 
 
   /* ---------- نمایش فرمول‌های ریاضی (LaTeX) با KaTeX؛ فقط وقتی متنی علامت $ دارد بارگذاری می‌شود ---------- */
-  const KATEX = "https://cdnjs.cloudflare.com/ajax/libs/katex/0.16.11/";
   let katexP = null;
   function loadKatex() {
     if (window.renderMathInElement) return Promise.resolve(true);
@@ -166,15 +165,7 @@
       n.onerror = () => { n.remove(); rej(new Error("load")); };
       document.head.appendChild(n);
     });
-    const addCss = (href) => new Promise((res, rej) => {
-      const n = document.createElement("link");
-      n.rel = "stylesheet";
-      n.href = href;
-      n.onload = () => res();
-      n.onerror = () => rej(new Error("load"));
-      document.head.appendChild(n);
-    });
-    /* اول فایل داخل خود سایت (katex-bundle.js، همه‌چیز در یک فایل) که بعد از بار اول در حافظه‌ی مرورگر (Cache Storage) می‌ماند تا دفعه‌های بعد فوری بالا بیاید؛ اگر نبود از cdnjs (با مهلت کوتاه) */
+    /* اول فایل داخل خود سایت (katex-bundle.js، همه‌چیز در یک فایل) که بعد از بار اول در حافظه‌ی مرورگر (Cache Storage) می‌ماند تا دفعه‌های بعد فوری بالا بیاید؛ هیچ کدی از سایت دیگر بارگذاری نمی‌شود */
     const timed = (p, ms) => Promise.race([p, new Promise((res, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
     const bundleCached = async () => {
       const KV = "katex-bundle-0.16.11";
@@ -194,7 +185,6 @@
     };
     katexP = bundleCached()
       .catch(() => addScript("/katex-bundle.js"))
-      .catch(() => timed(addCss(KATEX + "katex.min.css").then(() => addScript(KATEX + "katex.min.js")).then(() => addScript(KATEX + "contrib/auto-render.min.js")), 10000))
       .then(() => !!window.renderMathInElement)
       .catch(() => false)
       .then((ok) => { if (!ok) katexP = null; return ok; });

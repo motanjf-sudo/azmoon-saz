@@ -2,6 +2,7 @@
 <html lang="fa" dir="rtl">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' blob: 'sha256-ukTSL+f2QzB79zglcSILCr+a/UYu9PdjRW1byp3mLHU=' 'sha256-qQNkosMgNAW8I9BJ0D+ki6s8/3ige4R9fnn98jrtb9s='; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="format-detection" content="email=no">
   <title>پازمونک | ساخت آزمون آنلاین با هوش مصنوعی</title>
@@ -2189,25 +2190,16 @@ input,textarea,select{--line:rgba(15,81,50,.16);--line-2:rgba(15,81,50,.34)}
       f.setAttribute('scrolling', 'no');
       f.style.cssText = 'position:absolute;opacity:0;pointer-events:none;width:80px;height:80px;color-scheme:' + mode;
       var shown = false;
-      f.src = '/logo/zibal.html';
-      var tries = 0;
-      var fit = function () {
-        try {
-          var d = f.contentDocument, z = d && d.getElementById('zibal');
-          var r = z && z.getBoundingClientRect();
-          if (r && r.width > 4 && r.height > 4) {
-            f.style.width = Math.ceil(r.width) + 'px'; f.style.height = Math.ceil(r.height) + 'px';
-            if (!shown) { shown = true; f.style.cssText = 'position:static;opacity:1;width:' + f.style.width + ';height:' + f.style.height + ';color-scheme:' + mode; if (old && old.parentNode) old.parentNode.removeChild(old); }
-            return true;
-          }
-        } catch (e) { /* ignore */ }
-        return false;
-      };
-      f.addEventListener('load', function () {
-        var tick = function () { if (fit() || ++tries > 25) return; setTimeout(tick, 400); };
-        tick();
-        try { var im = f.contentDocument.getElementById('zibal'); if (im) im.addEventListener('load', function () { setTimeout(fit, 30); }, true); } catch (e) { /* ignore */ }
+      /* قاب sandbox است: اسکریپت زیبال به صفحه، حساب کاربر و حافظه‌ی مرورگر دسترسی ندارد؛ فقط اندازه‌ی نماد را خبر می‌دهد */
+      f.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
+      window.addEventListener('message', function (e) {
+        if (e.source !== f.contentWindow || !e.data || e.data.pz !== 'zibal') return;
+        var w = Number(e.data.w), h = Number(e.data.h);
+        if (!(w > 4 && w < 400 && h > 4 && h < 400)) return;
+        f.style.width = Math.ceil(w) + 'px'; f.style.height = Math.ceil(h) + 'px';
+        if (!shown) { shown = true; f.style.cssText = 'position:static;opacity:1;width:' + f.style.width + ';height:' + f.style.height + ';color-scheme:' + mode; if (old && old.parentNode) old.parentNode.removeChild(old); }
       });
+      f.src = '/logo/zibal.html?v=2';
       zibalWrap.appendChild(f);
     }
     window.addEventListener('load', function () { setTimeout(function () { zibalSync('light'); }, 300); });
