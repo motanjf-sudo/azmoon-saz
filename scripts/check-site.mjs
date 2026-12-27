@@ -8,6 +8,7 @@
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
+import { createHash } from "node:crypto";
 
 const errors = [];
 const warnings = [];
@@ -176,6 +177,28 @@ for (const f of tracked) {
     continue;
   }
   for (const [re, what] of SECRET_PATTERNS) if (re.test(s)) fail(f, `looks like a committed ${what}; remove it and rotate the key`);
+}
+
+// ---------- 6b. Content-Security-Policy of the app page ----------
+// Browsers run only our own files plus the inline scripts whose hash is listed in the policy.
+// If an inline script in index.html changes, its hash must change too, or the browser refuses to run it.
+{
+  const html = read("index.html");
+  const csp = (/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/.exec(html) || [])[1] || "";
+  if (!csp) fail("index.html", "the Content-Security-Policy meta tag is missing");
+  else {
+    if (/unsafe-inline|unsafe-eval|script-src[^;]*\shttps?:/.test(csp)) fail("index.html", "the Content-Security-Policy allows unsafe or outside scripts");
+    if (html.indexOf("http-equiv=\"Content-Security-Policy\"") > html.indexOf("<script")) fail("index.html", "the Content-Security-Policy must come before the first script");
+    const want = [];
+    for (const m of html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)) {
+      const at = m[1] || "";
+      if (/\ssrc=/.test(at) || /ld\+json/.test(at)) continue;
+      want.push("'sha256-" + createHash("sha256").update(m[2], "utf8").digest("base64") + "'");
+    }
+    for (const h of want) if (!csp.includes(h)) fail("index.html", `an inline script changed; put ${h} in the Content-Security-Policy`);
+    for (const h of csp.match(/'sha256-[^']+'/g) || []) if (!want.includes(h)) fail("index.html", `the Content-Security-Policy lists a hash that no inline script has: ${h}`);
+    if (/\son(?:click|load|error|input|change|submit)=/i.test(html.replace(/<script[\s\S]*?<\/script>/g, ""))) fail("index.html", "inline event handlers do not run under the Content-Security-Policy");
+  }
 }
 
 // ---------- 7. Size budget for the first page load (warnings only) ----------
