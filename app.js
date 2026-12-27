@@ -7808,6 +7808,12 @@
       '<div class="adm-search"><input type="text" id="acrQ" inputmode="search" autocomplete="off" spellcheck="false" maxlength="80" placeholder="جستجو در سازندگان" aria-label="جستجو در سازندگان آزمون"></div>' +
       '<div id="acrList" aria-live="polite"><p class="muted">در حال بارگذاری…</p></div>' +
       '<div class="adm-pager" id="acrPager" hidden></div></div>' +
+      '<div class="card adm-card" id="agrCard" hidden><div class="acr-h"><h2>گروه‌ها</h2></div>' +
+      '<p class="muted">همه‌ی گروه‌هایی که ساخته شده‌اند؛ تازه‌ترین بالاتر. روی نام گروه بزنید تا اعضا و آزمون‌هایش را ببینید.</p>' +
+      '<div class="adm-st" id="agrSt" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:14px"></div>' +
+      '<div class="adm-search"><input type="text" id="agrQ" inputmode="search" autocomplete="off" spellcheck="false" maxlength="80" placeholder="جستجوی نام گروه یا سازنده" aria-label="جستجو در گروه‌ها"></div>' +
+      '<div id="agrList" aria-live="polite"></div>' +
+      '<div class="adm-pager" id="agrPager" hidden></div></div>' +
       '<div class="card adm-card" id="apCard"><h2 class="apay-h">پرداخت‌ها</h2><div class="adm-st apay-st" id="apSt"></div><div id="apList" aria-live="polite"><p class="muted">در حال بارگذاری…</p></div></div>';
     const $ = (id) => document.getElementById(id);
     const en = (v) => String(v).replace(/[۰-۹]/g, (d) => "۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d));
@@ -8040,6 +8046,111 @@
       cTimer = setTimeout(() => { if (v === cQ) return; cQ = v; cPage = 0; loadCr(); }, 300);
     });
 
+    /* گروه‌ها: فهرست همه‌ی گروه‌ها، و با زدن روی هر گروه، اعضا و آزمون‌هایش (اگر تابعش روی سرور نصب نباشد، این بخش پنهان می‌ماند) */
+    let gPage = 0, gQ = "", gSeq = 0, gTimer = 0, gById = {};
+    const openGroup = (g) => {
+      const prev = document.activeElement;
+      const ov = document.createElement("div");
+      ov.className = "modal";
+      ov.innerHTML =
+        '<div class="modal-box aq-box" role="dialog" aria-modal="true" aria-labelledby="agT">' +
+        '<div class="modal-head"><h2 id="agT"></h2></div>' +
+        '<div class="modal-body"><div id="agBody" aria-live="polite"><p class="muted">در حال بارگذاری…</p></div>' +
+        '<div class="actions"><button class="btn ghost" type="button" id="agNo">بستن</button></div></div></div>';
+      document.body.appendChild(ov);
+      ov.querySelector("#agT").textContent = "گروه «" + cleanName(g.name) + "»";
+      const prevOv = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+      let done = false;
+      const close = () => {
+        if (done) return;
+        done = true;
+        document.removeEventListener("keydown", onKey, true);
+        window.removeEventListener("pz:nav", close);
+        document.body.style.overflow = prevOv;
+        ov.remove();
+        if (prev && prev.isConnected) { try { prev.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+      };
+      const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } };
+      document.addEventListener("keydown", onKey, true);
+      window.addEventListener("pz:nav", close);
+      ov.addEventListener("click", (e) => { if (e.target === ov) close(); });
+      ov.querySelector("#agNo").addEventListener("click", close);
+      const box = ov.querySelector("#agBody");
+      const fail = (t) => { if (!done) box.innerHTML = '<p class="muted">' + t + "</p>"; };
+      const RF = { owner: "مالک", manager: "مدیر" };
+      rpc("admin_group", { p_token: tokenOf(), p_group: g.id }).then((r) => {
+        if (done) return;
+        if (!r || r.ok !== true) { fail(r && r.error === "not_found" ? "این گروه دیگر وجود ندارد." : "بارگذاری ممکن نشد."); return; }
+        const ms = r.members || [], qs = r.quizzes || [];
+        box.innerHTML =
+          '<div class="seg ag-seg" role="group" aria-label="بخش‌های گروه"><button type="button" data-p="m" aria-pressed="true">اعضا (' + faNum(ms.length) + ')</button><button type="button" data-p="q" aria-pressed="false">آزمون‌ها (' + faNum(qs.length) + ")</button></div>" +
+          '<div data-pane="m">' + ms.map((m) => {
+            const nm = cleanName(m.name);
+            return '<div class="aq-row"><div class="adm-n"><span class="av-s" aria-hidden="true">' + esc(nm ? initialOf(nm) : "؟") + '</span><div class="aq-t"><b>' + (nm ? esc(nm) : "بدون نام") + "</b>" + (RF[m.role] ? ' <span class="badge">' + RF[m.role] + "</span>" : "") +
+              '<small><span class="adm-ltr">' + esc(m.phone ? showPhone(m.phone) : m.email || "—") + "</span></small></div></div>" +
+              (m.role === "owner" ? "" : '<small class="muted ag-d">عضویت: ' + esc(fmtD(m.at)[0]) + "</small>") + "</div>";
+          }).join("") + "</div>" +
+          '<div data-pane="q" hidden>' + (qs.length ? qs.map((x) =>
+            '<div class="aq-row"><div class="aq-t"><b>' + esc(x.title) + "</b><small>" + faNum(x.questions || 0) + " سؤال · " + faNum(x.participants || 0) + " شرکت‌کننده" +
+            (cleanName(x.by) ? " · سازنده: " + esc(cleanName(x.by)) : "") + " · " + esc(fmtD(x.created_at)[0]) + "</small></div>" +
+            '<a class="btn small ghost" href="/q/' + encodeURIComponent(x.id) + '">باز کردن</a></div>').join("") : '<p class="muted">هنوز آزمونی در این گروه نیست.</p>') + "</div>";
+        box.querySelectorAll(".ag-seg button").forEach((b) => b.addEventListener("click", () => {
+          box.querySelectorAll(".ag-seg button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+          box.querySelectorAll("[data-pane]").forEach((p) => { p.hidden = p.dataset.pane !== b.dataset.p; });
+        }));
+      }).catch(() => fail("بارگذاری ممکن نشد."));
+      setTimeout(() => { if (!done) { const b = ov.querySelector("#agNo"); if (b) b.focus({ preventScroll: true }); } }, 60);
+    };
+    const loadGr = async () => {
+      const my = ++gSeq;
+      const list = $("agrList");
+      if (!list) return;
+      list.classList.add("busy");
+      let r;
+      try { r = await rpc("admin_groups", { p_token: tokenOf(), p_q: gQ || null, p_limit: PER, p_offset: gPage * PER }); } catch (e) { r = null; }
+      if (my !== gSeq || !ok() || !$("agrList")) return;
+      list.classList.remove("busy");
+      if (!r || r.ok !== true) { if (!$("agrCard").hidden) list.innerHTML = '<p class="muted">بارگذاری ممکن نشد.</p>'; return; }
+      const rows = r.rows || [], tot = r.total || 0;
+      if (!rows.length && gPage > 0 && tot > 0) { gPage = 0; return loadGr(); }
+      const st = r.stats || {};
+      $("agrSt").innerHTML = [["گروه", st.groups], ["نفر در گروه‌ها", st.people], ["آزمون گروهی", st.quizzes]]
+        .map((x) => "<div><b>" + faNum(x[1] || 0) + "</b><span>" + x[0] + "</span></div>").join("");
+      $("agrCard").hidden = false;
+      gById = {};
+      rows.forEach((x) => { gById[x.id] = x; });
+      list.innerHTML = rows.length
+        ? '<div class="adm-tw"><table class="adm-t"><thead><tr><th>ردیف</th><th>نام گروه</th><th>مالک</th><th>اعضا</th><th>آزمون‌ها</th><th>تاریخ ساخت</th></tr></thead><tbody>' + rows.map((x, i) => {
+            const on = cleanName(x.owner);
+            return '<tr><td data-l="ردیف" class="adm-i">' + faNum(gPage * PER + i + 1) + "</td>" +
+              '<td data-l="نام گروه"><button class="adm-n adm-nb" type="button" data-id="' + esc(x.id) + '" title="اعضا و آزمون‌های این گروه"><span class="av-s" aria-hidden="true">' + esc(initialOf(cleanName(x.name)) || "؟") + "</span><span>" + esc(cleanName(x.name)) + "</span></button></td>" +
+              '<td data-l="مالک"><div class="ag-o">' + (on ? esc(on) : "بدون نام") + '<small class="muted"><span class="adm-ltr">' + esc(x.phone ? showPhone(x.phone) : x.email || "") + "</span></small></div></td>" +
+              '<td data-l="اعضا"><span><b>' + faNum(x.members || 0) + "</b> نفر</span></td>" +
+              '<td data-l="آزمون‌ها"><b>' + faNum(x.quizzes || 0) + "</b></td>" +
+              '<td data-l="تاریخ ساخت"><span>' + esc(fmtD(x.created_at)[0]) + "</span></td></tr>";
+          }).join("") + "</tbody></table></div>"
+        : '<p class="muted adm-empty">' + (gQ ? "نتیجه‌ای پیدا نشد." : "هنوز گروهی ساخته نشده است.") + "</p>";
+      const pages = Math.max(1, Math.ceil(tot / PER)), pg = $("agrPager");
+      pg.hidden = tot <= PER;
+      pg.innerHTML =
+        '<button class="btn small ghost" type="button" id="agrPrev"' + (gPage <= 0 ? " disabled" : "") + ">قبلی</button>" +
+        "<span>صفحه‌ی " + faNum(gPage + 1) + " از " + faNum(pages) + (gQ ? " · " + faNum(tot) + " نتیجه" : "") + "</span>" +
+        '<button class="btn small ghost" type="button" id="agrNext"' + (gPage >= pages - 1 ? " disabled" : "") + ">بعدی</button>";
+      const goG = (n) => { gPage = n; loadGr(); $("agrQ").scrollIntoView({ block: "start", behavior: reduceMotion() ? "auto" : "smooth" }); };
+      $("agrPrev").addEventListener("click", () => goG(gPage - 1));
+      $("agrNext").addEventListener("click", () => goG(gPage + 1));
+    };
+    $("agrList").addEventListener("click", (e) => {
+      const n = e.target.closest(".adm-nb");
+      if (n) { const x = gById[n.dataset.id]; if (x) openGroup(x); }
+    });
+    $("agrQ").addEventListener("input", (e) => {
+      clearTimeout(gTimer);
+      const v = cleanName(en(e.target.value));
+      gTimer = setTimeout(() => { if (v === gQ) return; gQ = v; gPage = 0; loadGr(); }, 300);
+    });
+
     const loadPay = async () => {
       let r;
       try { r = await rpc("admin_payments", { p_token: tokenOf(), p_limit: 30 }); } catch (e) { if (ok() && $("apList")) $("apList").innerHTML = '<p class="muted">بارگذاری پرداخت‌ها ممکن نشد.</p>'; return; }
@@ -8089,13 +8200,14 @@
       timer = setTimeout(() => { if (v === q) return; q = v; page = 0; load(); }, 300);
     });
     const loadSupB = () => rpc("admin_support_threads", { p_token: tokenOf(), p_limit: 1 }).then((r) => { const b = $("admSupB"); if (b && ok() && r && r.unread > 0) { b.textContent = faNum(r.unread); b.hidden = false; } }).catch(() => {});
-    $("admRef").addEventListener("click", () => { load(); loadPay(); loadQz(); loadSupB(); loadCr(); });
+    $("admRef").addEventListener("click", () => { load(); loadPay(); loadQz(); loadSupB(); loadCr(); loadGr(); });
     load();
     loadPay();
     loadQz();
     loadSupB();
     loadCr();
-    return () => { clearTimeout(timer); clearTimeout(cTimer); seq++; cSeq++; };
+    loadGr();
+    return () => { clearTimeout(timer); clearTimeout(cTimer); clearTimeout(gTimer); seq++; cSeq++; gSeq++; };
   }
 
   /* ---------- گروه‌ها ---------- */
