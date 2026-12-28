@@ -291,6 +291,9 @@
   @media (hover:hover){.card:hover{border-color:var(--line-2)}}
   fieldset.card{min-width:0;margin-inline:0}
   legend.badge{padding:1px 16px;margin-inline:6px}
+  /* شماره‌ی سؤال روی لبه‌ی کارت می‌نشیند؛ زمینه‌اش توپر است تا خط لبه‌ی کارت از پشت نوشته دیده نشود */
+  #app .qcard>legend.badge{position:relative;z-index:2;background:linear-gradient(var(--chip),var(--chip)),var(--bg)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  :root[data-theme="dark"] #app .qcard>legend.badge{background:var(--bg-2)!important}
   .badge{display:inline-block;background:var(--chip);color:var(--accent-2);border:1px solid var(--line);border-radius:999px;padding:1px 14px;font-size:.86rem;font-weight:700;margin-inline-start:6px}
   h2 .badge{vertical-align:middle}
 
@@ -578,7 +581,7 @@
   .tp-none svg{flex:none;width:20px;height:20px;color:var(--accent)}
   .tp-bar{position:sticky;bottom:max(10px,env(safe-area-inset-bottom));z-index:5;display:flex;align-items:center;gap:12px;padding:10px;border:1px solid var(--line-2);border-radius:22px;background:var(--surface-solid);box-shadow:var(--shadow)}
   .tp-sm{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.5;padding-inline-start:6px}
-  .tp-sm b{font-size:.95rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tp-sm b{font-size:.95rem;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
   .tp-sm small{font-size:.78rem;color:var(--muted)}
   .tp-go{flex:none;padding:.72rem 1.35rem}
   .tp-go svg{width:18px;height:18px}
@@ -797,6 +800,13 @@
   .wl-a{text-align:end;align-items:flex-end}
   .wl-row small{color:var(--muted);font-weight:500;font-size:.8rem}
   .wl-pos{color:var(--ok)}.wl-neg{color:var(--bad)}
+  /* فاصله‌ی بخش‌هایی که به هم چسبیده بودند */
+  #wlBox{margin-top:14px}
+  .page-head+.tkp-lead{margin-top:12px}
+  #topic+.xm-box,.stepper+.dur{margin-top:18px}
+  .adm-st+.adm-search{margin-top:12px}
+  .tk-page>.tk-back{margin-bottom:16px}
+  .tk-page>h2{margin-top:24px}
   @media (max-width:640px){.wl-st{grid-template-columns:repeat(2,minmax(0,1fr))}}
   .acc-phone{direction:ltr;unicode-bidi:isolate;font-size:1.4rem;font-weight:900;letter-spacing:.08em;margin:6px 0 18px}
   @media (prefers-reduced-motion:reduce){.auth-wrap,.auth-step,.auth-card::before,.ring-t b{animation:none !important}}
@@ -1052,7 +1062,8 @@
   .tkp-tbl summary::-webkit-details-marker{display:none}
   .tkp-tbl summary::after{content:"";width:10px;height:10px;border-inline-end:2.5px solid var(--accent);border-block-end:2.5px solid var(--accent);transform:rotate(45deg);transition:transform .25s var(--ease);margin-inline-start:auto;flex:none}
   .tkp-tbl[open] summary::after{transform:rotate(-135deg)}
-  .tkp-tbl summary small{color:var(--muted);font-weight:500}
+  .tkp-tbl summary{white-space:nowrap}
+  .tkp-tbl summary small{color:var(--muted);font-weight:500;white-space:normal}
   .tkp-rows{padding:0 12px 12px}
   .tkp-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border-radius:12px;font-size:.92rem}
   .tkp-row small{font-weight:500;color:var(--muted)}
@@ -1286,7 +1297,7 @@
     .adm-t td>span,.adm-t td>div{min-width:0}
     .adm-em{max-width:100%}
     .adm-t td:last-child,.adm-t td:nth-child(3){white-space:normal}
-    .adm-t tbody tr:hover td{background:none}
+    .adm-t tbody tr:hover td,.adm-t tbody tr:nth-child(even) td{background:none}
   }
   .page-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
   .page-head h1{margin:0}
@@ -1310,7 +1321,7 @@
   .sec-t h2{margin:0}
   .grp-add{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}
   .grp-add input{flex:1 1 180px;direction:ltr;text-align:left}
-  .grp-tabs{display:flex;margin:14px 0 4px}
+  .grp-tabs{display:flex;margin:14px 0 12px}
   .grp-tabs .seg{width:100%}
   .grp-tabs .seg button{flex:1 1 0;text-align:center}
   .grp-chip{display:inline-flex;align-items:center;gap:8px;margin:0 0 14px;padding:7px 14px;border-radius:999px;border:1px solid var(--accent);background:var(--chip);color:var(--accent-2);font-weight:700;font-size:.9rem}
@@ -1922,6 +1933,16 @@ input,textarea,select{--line:rgba(15,81,50,.16);--line-2:rgba(15,81,50,.34)}
 .opt.right{box-shadow:var(--st-hi),inset 0 0 0 1.5px var(--ok),inset -5px 0 0 var(--ok),0 6px 14px -8px var(--ok)!important}
 .opt.wrong{box-shadow:var(--st-hi),inset 0 0 0 1.5px var(--bad),inset -5px 0 0 var(--bad),0 6px 14px -8px var(--bad)!important}
 .stepper button:hover,.tf-opt:hover,.hv-opt:hover{box-shadow:var(--cg-rim),inset 0 0 0 1px var(--line-2),var(--cg-drop-s)!important}
+/* پنجره‌ها: تقریباً توپر، چون نوشته روی شیشه‌ی خاکستری خوانا نبود */
+.modal-box{--surface-solid:#FFFDF7;background:linear-gradient(150deg,rgba(255,255,255,.98),rgba(250,247,240,.96))!important}
+:root[data-theme="dark"] .modal-box{--surface-solid:#0B3427;background:linear-gradient(150deg,rgba(255,255,255,.07),rgba(255,255,255,.02)),var(--bg-2)!important}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .modal-box{--surface-solid:#0B3427;background:linear-gradient(150deg,rgba(255,255,255,.07),rgba(255,255,255,.02)),var(--bg-2)!important}}
+/* فهرست گفت‌وگوهای معلم هوشمند روی موبایل: توپر، تا نوشته‌های زیرش دیده نشوند */
+@media (max-width:1099px){.tt-side{background:linear-gradient(150deg,#fff,#FAF7F0)!important}
+ :root[data-theme="dark"] .tt-side{background:linear-gradient(150deg,rgba(255,255,255,.07),rgba(255,255,255,.02)),var(--bg-2)!important}}
+@media (max-width:1099px) and (prefers-color-scheme:dark){:root:not([data-theme="light"]) .tt-side{background:linear-gradient(150deg,rgba(255,255,255,.07),rgba(255,255,255,.02)),var(--bg-2)!important}}
+/* اعلان‌ها وسط آزمون پنهان می‌مانند تا روی دکمه‌ی «بعدی» نیفتند؛ بعد از آزمون دوباره دیده می‌شوند */
+body:has(.qnav) .inv-toast{display:none}
 /* profile popover: nearly solid (readable) + crisp glass edges */
 .prof-pop{--surface-solid:#FFFDF7;
   background:linear-gradient(150deg,rgba(255,255,255,.98),rgba(250,247,240,.96))!important;

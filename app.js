@@ -784,6 +784,7 @@
       ".es-nm{font-weight:800;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}" +
       ".es-tm{color:var(--muted);font-size:.82rem;white-space:nowrap}" +
       ".es-chev{display:inline-flex;flex:none;transition:transform .2s}.es-chev svg{width:18px;height:18px}" +
+      "@media(max-width:560px){.es-sub-h{flex-wrap:wrap;row-gap:8px}.es-nm{flex:1 1 calc(100% - 60px);white-space:normal;overflow-wrap:anywhere}.es-chev{order:1}.es-tm,.es-chip{order:2}.es-chip{margin-inline-start:auto}}" +
       ".es-sub-h[aria-expanded=true] .es-chev{transform:rotate(180deg)}" +
       ".es-sub-b{padding:2px 14px 14px;border-top:1px solid var(--line-2)}.es-sub-b[hidden]{display:none}" +
       ".es-q{margin-top:14px}.es-qt{font-weight:700;line-height:1.9}" +
@@ -924,6 +925,7 @@
     const fits = (c) => qtCr(c, card) >= 3 && qtCr(c, base) >= 3;
     const sp = { mode: dark ? "dark" : "light", dark: dark, bgv: p || QT_DEF, root: null, app: null, q: null, a: null, qBad: false, aBad: false, base: base, card: card, t: t };
     if (p) sp.root = { "--bg": p.b, "--bg-2": p.b2, "--blob-1": p.k[0], "--blob-2": p.k[1], "--blob-3": p.k[2] };
+    if (p && dark) sp.root["--field"] = qtA(p.b, 0.6);   /* دایره‌ی گزینه‌ها و کادرهای نوشتن هم‌رنگ پس‌زمینه‌ی آزمون می‌شوند، نه سبز سایت */
     if (t.q) { if (fits(t.q)) sp.q = t.q; else sp.qBad = true; }
     if (t.a) { if (fits(t.a)) sp.a = t.a; else sp.aBad = true; }
     if (t.btn) {
@@ -2361,8 +2363,8 @@
       const low = b != null && b < t;
       cost.className = "tk-cost" + (low ? " low" : "");
       cost.innerHTML = low
-        ? "برای " + faNum(c) + " سؤال با «" + esc(pick.name()) + "»، " + faNum(t) + " پولک لازم است و موجودی شما " + faNum(b) + " پولک است. تعداد سؤال را کمتر کنید، مدل ارزان‌تر بردارید یا " + '<a href="/tokens">پولک بخرید</a>.'
-        : (k ? "" : "هر سؤال با «" + esc(pick.name()) + "» " + faNum(p) + " پولک است؛ ") + "این آزمون <b>" + faNum(t) + " پولک</b> مصرف می‌کند.";
+        ? "برای " + faNum(c) + " سؤال با «" + "<bdi>" + esc(pick.name()) + "</bdi>" + "»، " + faNum(t) + " پولک لازم است و موجودی شما " + faNum(b) + " پولک است. تعداد سؤال را کمتر کنید، مدل ارزان‌تر بردارید یا " + '<a href="/tokens">پولک بخرید</a>.'
+        : (k ? "" : "هر سؤال با «" + "<bdi>" + esc(pick.name()) + "</bdi>" + "» " + faNum(p) + " پولک است؛ ") + "این آزمون <b>" + faNum(t) + " پولک</b> مصرف می‌کند.";
       goCost.textContent = " · " + faNum(t) + " پولک";
     };
     const setCount = (n) => { st.count = Math.min(30, Math.max(1, n)); $("count").value = faNum(st.count); paintCost(); };
@@ -2658,9 +2660,10 @@
         const ok = avail(m);
         const pz = paused(m);
         const pr = pin && ok ? '<span style="white-space:nowrap">' + faNum(priceOf(m)) + " پولک برای هر سؤال</span>" : "";
-        const sub = m.soon ? "" : pz ? esc(EX_PAUSED) : [tagOf(m) ? esc(tagOf(m)) : "", pr, ok && n ? '<span style="white-space:nowrap">آزمون شما: ' + faNum(n * priceOf(m)) + " پولک</span>" : ""].filter(Boolean).join(" · ");
+        const money = [pr, ok && n ? '<span style="white-space:nowrap">آزمون شما: ' + faNum(n * priceOf(m)) + " پولک</span>" : ""].filter(Boolean).join("");
+        const sub = m.soon ? "" : pz ? esc(EX_PAUSED) : tagOf(m) ? esc(tagOf(m)) : "";
         return '<button type="button" class="xm-row" role="radio" data-id="' + m.id + '" aria-checked="' + String(m.id === c.id) + '"' + (ok ? "" : ' aria-disabled="true"') + ' tabindex="' + (m.id === c.id ? "0" : "-1") + '">' + mark(m) +
-          '<span class="xm-t"><span class="xm-n"><bdi>' + esc(m.name) + '</bdi></span><span class="xm-s">' + (m.soon ? esc(m.by) : esc(m.by) + (sub ? " · " + sub : "")) + "</span></span>" +
+          '<span class="xm-t"><span class="xm-n"><bdi>' + esc(m.name) + '</bdi></span><span class="xm-s">' + esc(m.by) + (sub ? " · " + sub : "") + (!m.soon && !pz && money ? '<span style="display:flex;flex-wrap:wrap;gap:0 14px">' + money + "</span>" : "") + "</span></span>" +
           (ok ? '<span class="xm-ck" aria-hidden="true">' + EX_TICK + "</span>" : '<span class="xm-soon">' + (pz ? "بسته" : "به‌زودی") + "</span>") + "</button>";
       };
       const pinned = EX_PAUSED ? EX_OPEN.map((id) => EX_MODELS.find((m) => m.id === id)).filter((m) => m && !hid(m)) : [];
@@ -3587,9 +3590,9 @@
       const cost = $("fzCost");
       cost.className = "tk-cost" + (low ? " low" : "");
       cost.innerHTML = low
-        ? "برای " + (fee ? "پردازش فایل (" + faNum(fee) + " پولک) و " : "") + faNum(n * c) + " سؤال با «" + esc(pick.name()) + "»، " + faNum(total) + " پولک لازم است و موجودی شما " + faNum(b) + " پولک است. تعداد سؤال یا آزمون را کمتر کنید، مدل ارزان‌تر بردارید یا " + '<a href="/tokens">پولک بخرید</a>.'
+        ? "برای " + (fee ? "پردازش فایل (" + faNum(fee) + " پولک) و " : "") + faNum(n * c) + " سؤال با «" + "<bdi>" + esc(pick.name()) + "</bdi>" + "»، " + faNum(total) + " پولک لازم است و موجودی شما " + faNum(b) + " پولک است. تعداد سؤال یا آزمون را کمتر کنید، مدل ارزان‌تر بردارید یا " + '<a href="/tokens">پولک بخرید</a>.'
         : (fee ? "پردازش فایل‌ها: " + faNum(fee) + " پولک (هر ۲ مگابایت ۱ پولک) + ساخت " + faNum(n * c) + " سؤال: " + faNum(qcost) + " پولک = <b>" + faNum(total) + " پولک</b>"
-          : n > 1 ? faNum(n) + " آزمون × " + faNum(c) + " سؤال × " + faNum(p) + " پولک = <b>" + faNum(total) + " پولک</b>" : "هر سؤال با «" + esc(pick.name()) + "» " + faNum(p) + " پولک است؛ این آزمون <b>" + faNum(c * p) + " پولک</b> مصرف می‌کند.") +
+          : n > 1 ? faNum(n) + " آزمون × " + faNum(c) + " سؤال × " + faNum(p) + " پولک = <b>" + faNum(total) + " پولک</b>" : "هر سؤال با «" + "<bdi>" + esc(pick.name()) + "</bdi>" + "» " + faNum(p) + " پولک است؛ این آزمون <b>" + faNum(c * p) + " پولک</b> مصرف می‌کند.") +
           (ok.length ? " زمان ساخت: حدود " + faNum(mins) + " دقیقه (تخمینی)." : "");
       /* هشدار اگر متن برای این تعداد سؤال کم است */
       const warn = $("fzWarn");
@@ -4594,7 +4597,7 @@
     gr.busy = true;
     try {
       const list = await rpc("essay_notices", { p_token: tokenOf() });
-      if (!auth.get()) return;
+      if (!auth.get() || document.querySelector(".qnav")) return;
       gr.fails = 0;
       const cur = auth.get() || {};
       const key = "seenGrade_" + (cur.phone || cur.email);
@@ -8279,6 +8282,7 @@
   }
   async function pollInvites() {
     if (inv.busy || !auth.get() || document.hidden) return;
+    if (document.querySelector(".qnav")) return;   /* وسط آزمون اعلان نمی‌آید تا دکمه‌ی «بعدی» را نپوشاند؛ بعد از آزمون نشان داده می‌شود */
     inv.busy = true;
     pollGrades();
     try {
@@ -8287,6 +8291,7 @@
       const list = (r && Array.isArray(r.invites)) ? r.invites : [];
       if (r && Array.isArray(r.groups)) groupsCache = r.groups;
       setInviteBadge(list.length);
+      if (document.querySelector(".qnav")) return;
       const cur = auth.get() || {};
       const seenKey = "seenInv_" + (cur.phone || cur.email);
       if (!inv.seen) inv.seen = new Set(store.get(seenKey, []));
