@@ -276,6 +276,13 @@
           ignoredTags: ["script", "style", "textarea", "input", "option", "pre", "code"],
         });
       } catch (e) { /* ignore */ }
+      /* فرمول کوتاه وسط سؤال یا گزینه از جای «−» دو خط نشود؛ فقط اگر در عرض کادر جا نشد، شکستنش آزاد است */
+      root.querySelectorAll(".qcard .katex").forEach((k) => {
+        const b = k.closest("h2,label,li,p,div");
+        if (!b || !b.clientWidth || k.closest(".katex-display")) return;
+        k.style.whiteSpace = "nowrap";
+        if (k.getBoundingClientRect().width > b.clientWidth - 8) k.style.whiteSpace = "";
+      });
       if (root.isConnected && ((root.closest && root.closest(".tt-md")) || (root.classList && root.classList.contains("tt-md")))) ttFitSoon(root);   /* معادله‌ی بلند در تخته‌ی معلم کوچک می‌شود */
     });
   }
@@ -6277,25 +6284,31 @@
     ["تماس با ما", 'برای پرسش، مشکل پرداخت یا گزارش سوءاستفاده، از <a href="/support">بخش پشتیبانی</a> داخل سایت پیام بدهید یا با شماره‌ی <a class="tm-tel" href="tel:+982126378190">۰۲۱-۲۶۳۷۸۱۹۰</a> تماس بگیرید.'],
   ];
   /* ---------- آزمون‌های عمومی: فهرست آزمون‌هایی که مدیر عمومی کرده؛ دیدن فهرست بدون ورود ممکن است، شرکت در آزمون با ورود ---------- */
-  /* تگ‌های فهرست آزمون‌های عمومی: ۱۲ پایه + «عمومی» (آزمون‌هایی که پایه در عنوانشان نیست) */
+  /* تگ‌های فهرست آزمون‌های عمومی: درس و پایه جدا انتخاب می‌شوند. پایه: ۱۲ پایه + «عمومی» (آزمون‌هایی که پایه در عنوانشان نیست) */
   const PUB_GRADES = ["اول", "دوم", "سوم", "چهارم", "پنجم", "ششم", "هفتم", "هشتم", "نهم", "دهم", "یازدهم", "دوازدهم"];
-  const PUB_TAGS = PUB_GRADES.map((g, i) => [String(i + 1), "پایه‌ی " + g]).concat([["0", "عمومی"]]);
+  const PUB_TAGS = PUB_GRADES.map((g, i) => [String(i + 1), g]).concat([["0", "عمومی"]]);
+  /* تگ درس: [شناسه، برچسب، عبارت‌هایی که در عنوان می‌آیند]؛ درسی که زودتر در عنوان آمده درس همان آزمون است (همان منطق صفحه‌ی /bank) */
+  const PUB_SUBJ = [["riazi", "ریاضی", ["ریاضی"]], ["olum", "علوم", ["علوم"]], ["farsi", "فارسی", ["فارسی", "ادبیات فارسی"]], ["fizik", "فیزیک", ["فیزیک"]], ["shimi", "شیمی", ["شیمی"]], ["zist", "زیست‌شناسی", ["زیست شناسی"]],
+    ["zaban", "زبان انگلیسی", ["زبان انگلیسی"]], ["arabi", "عربی", ["عربی"]], ["motaleat", "مطالعات اجتماعی", ["مطالعات اجتماعی"]], ["x", "متفرقه", []]];
+  let pubSel = { d: "", g: "" };   /* انتخاب درس و پایه تا وقتی صفحه باز است می‌ماند؛ برگشت از آزمون، فهرست را از نو شروع نمی‌کند */
   function viewPublic(token) {
     setTitle("آزمون‌های عمومی");
     const ok = () => token === routeToken;
-    const PER = 30, PAGE = 100, CAP = 1000;
-    let all = [], complete = false, mode = "local", q = "", g = "", lim = PER, seq = 0, tmr = 0, busy = false, srvOff = 0, srvTotal = 0, gone = false;
+    const PER = 30, PAGE = 100, CAP = 3000;
+    let all = [], complete = false, mode = "local", q = "", g = pubSel.g, d = pubSel.d, lim = PER, seq = 0, tmr = 0, busy = false, srvOff = 0, srvTotal = 0, gone = false;
     app.innerHTML =
       '<div class="page-head"><h1>آزمون‌های عمومی</h1></div>' +
       '<p class="muted">آزمون‌های آماده‌ای که پازمونک برای همه گذاشته است. روی هر آزمون بزنید، وارد شوید و آن را بدهید.</p>' +
-      '<style>.pub-tags{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}.pub-tag{padding:7px 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--chip);color:var(--text);font:inherit;font-size:.9rem;font-weight:700;cursor:pointer;transition:background .2s,border-color .2s,color .2s}.pub-tag:hover{border-color:var(--line-2)}.pub-tag[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}.pub-tag:focus-visible{outline:3px solid var(--accent);outline-offset:2px}@media (prefers-reduced-motion:reduce){.pub-tag{transition:none}}</style>' +
-      '<div class="pub-tags" id="pubTags" role="group" aria-label="دسته‌بندی آزمون‌ها بر اساس پایه">' +
-      PUB_TAGS.map((t) => '<button type="button" class="pub-tag" data-g="' + t[0] + '" aria-pressed="false">' + t[1] + "</button>").join("") + "</div>" +
+      '<style>.pub-f{display:grid;grid-template-columns:auto 1fr;gap:10px 14px;align-items:start;margin:0 0 16px}.pub-f b{padding-top:8px;font-size:.95rem}.pub-tags{display:flex;flex-wrap:wrap;gap:8px;min-width:0}.pub-tag:disabled{opacity:.38;cursor:default;border-color:var(--line)}@media(max-width:640px){.pub-f{grid-template-columns:1fr;gap:6px}.pub-f b{padding-top:4px}.pub-tags{gap:7px;margin-bottom:6px}.pub-f .pub-tag{padding:6px 12px;font-size:.86rem}}.pub-sum{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}.pub-sum span{font-weight:700}.pub-tag{padding:7px 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--chip);color:var(--text);font:inherit;font-size:.9rem;font-weight:700;cursor:pointer;transition:background .2s,border-color .2s,color .2s}.pub-tag:hover{border-color:var(--line-2)}.pub-tag[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}.pub-tag:focus-visible{outline:3px solid var(--accent);outline-offset:2px}@media (prefers-reduced-motion:reduce){.pub-tag{transition:none}}</style>' +
+      '<div class="pub-f" id="pubTags"><b id="pubLd">درس</b><div class="pub-tags" role="group" aria-labelledby="pubLd">' +
+      PUB_SUBJ.map((t) => '<button type="button" class="pub-tag" data-d="' + t[0] + '" aria-pressed="' + (d === t[0]) + '">' + t[1] + "</button>").join("") + '</div><b id="pubLg">پایه</b><div class="pub-tags" role="group" aria-labelledby="pubLg">' +
+      PUB_TAGS.map((t) => '<button type="button" class="pub-tag" data-g="' + t[0] + '" aria-pressed="' + (g === t[0]) + '">' + t[1] + "</button>").join("") + "</div></div>" +
       '<div class="card" id="pubCard">' +
       '<div style="display:flex;margin:0 0 12px"><input type="text" inputmode="search" id="pubQ" placeholder="جستجو در آزمون‌ها (مثلاً ریاضی پایه هفتم)" aria-label="جستجو در آزمون‌های عمومی" autocomplete="off" enterkeyhint="search" maxlength="100" style="width:100%"></div>' +
+      '<div class="pub-sum" id="pubSum" hidden><span id="pubSumT" role="status"></span><button class="btn ghost small" type="button" id="pubClr">پاک کردن انتخاب</button></div>' +
       '<p class="muted" id="pubSt" role="status">در حال بارگذاری…</p><div class="mine-list" id="pubList" hidden></div>' +
       '<div class="actions" id="pubMoreW" hidden><button class="btn ghost" type="button" id="pubMore">نمایش بیشتر</button></div></div>';
-    const tagsBox = document.getElementById("pubTags"), st = document.getElementById("pubSt"), list = document.getElementById("pubList"), more = document.getElementById("pubMore"), moreW = document.getElementById("pubMoreW"), inp = document.getElementById("pubQ");
+    const tagsBox = document.getElementById("pubTags"), st = document.getElementById("pubSt"), list = document.getElementById("pubList"), more = document.getElementById("pubMore"), moreW = document.getElementById("pubMoreW"), inp = document.getElementById("pubQ"), sum = document.getElementById("pubSum"), sumT = document.getElementById("pubSumT");
     const row = (m) => '<div class="mine-row"><span class="mine-t">' + esc(m.title) +
       '<small class="mine-n">' + faNum(m.count || 0) + " سؤال</small></span>" +
       '<a class="btn small" href="/q/' + encodeURIComponent(m.id) + '">شروع آزمون</a></div>';
@@ -6305,7 +6318,19 @@
       .replace(/[\u064B-\u065F\u0670\u0640\u200D\u200E\u200F\u2066-\u2069]/g, "").replace(/[\u200C\s.,،؛:!?؟()\-_«»"'/]+/g, " ").trim();
     /* پایه از روی عنوان: «پایه‌ی هفتم» / «پایهٔ هفتم» / «کلاس هفتم»؛ اگر نبود «0» (عمومی). همان منطق صفحه‌های /bank */
     const gradeOf = (x) => { if (x._g) return x._g; const m = (" " + nz(x.title) + " ").match(/ (?:پایه|کلاس) (?:ی )?(اول|دوم|سوم|چهارم|پنجم|ششم|هفتم|هشتم|نهم|دهم|یازدهم|دوازدهم) /); return (x._g = m ? String(PUB_GRADES.indexOf(m[1]) + 1) : "0"); };
-    const emptyText = () => (q ? "آزمونی با این عبارت پیدا نشد. کلمه‌ی دیگری را امتحان کنید." : g ? "هنوز آزمونی در این دسته نیست." : "هنوز آزمون عمومی‌ای گذاشته نشده است. به‌زودی اینجا پر می‌شود.");
+    const subjOf = (x) => { if (x._d) return x._d; const t = " " + nz(x.title) + " "; let best = "x", at = Infinity; for (const z of PUB_SUBJ) for (const w of z[2]) { const i = t.indexOf(" " + w); if (i >= 0 && i < at) { at = i; best = z[0]; } } return (x._d = best); };
+    const chapOf = (x) => { const m = (" " + nz(x.title) + " ").match(/ (?:فصل|درس) (\d+) /); return m ? +m[1] : 999; };
+    /* تگ‌هایی که با انتخاب دیگر هیچ آزمونی ندارند کم‌رنگ می‌شوند تا کسی به فهرست خالی نرسد */
+    const paintTags = () => {
+      const hasG = new Set(), hasD = new Set();
+      all.forEach((x) => { if (!d || subjOf(x) === d) hasG.add(gradeOf(x)); if (!g || gradeOf(x) === g) hasD.add(subjOf(x)); });
+      tagsBox.querySelectorAll(".pub-tag").forEach((b) => {
+        const v = b.dataset.g != null ? b.dataset.g : b.dataset.d, on = b.dataset.g != null ? v === g : v === d;
+        b.setAttribute("aria-pressed", String(on));
+        b.disabled = !on && complete && !(b.dataset.g != null ? hasG : hasD).has(v);
+      });
+    };
+    const emptyText = () => (q ? "آزمونی با این عبارت پیدا نشد. کلمه‌ی دیگری را امتحان کنید." : g || d ? "هنوز آزمونی با این درس و پایه نیست." : "هنوز آزمون عمومی‌ای گذاشته نشده است. به‌زودی اینجا پر می‌شود.");
     const paint = (items, hasMore) => {
       list.innerHTML = items.map(row).join("");
       list.hidden = !items.length;
@@ -6317,8 +6342,13 @@
     const view = () => {
       mode = "local";
       const words = nz(q).split(" ").filter(Boolean);
-      const m = words.length || g ? all.filter((x) => { if (g && gradeOf(x) !== g) return false; const t = x._n || (x._n = nz(x.title)); return words.every((w) => t.indexOf(w) >= 0); }) : all;
+      let m = words.length || g || d ? all.filter((x) => { if (g && gradeOf(x) !== g) return false; if (d && subjOf(x) !== d) return false; const t = x._n || (x._n = nz(x.title)); return words.every((w) => t.indexOf(w) >= 0); }) : all;
+      if (g && d) m = m.map((x, i) => [chapOf(x), i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);   /* درس و پایه هر دو انتخاب شده: به ترتیب فصل */
       paint(m.slice(0, lim), m.length > lim);
+      paintTags();
+      const lab = [d && (PUB_SUBJ.find((z) => z[0] === d) || [])[1], g && (g === "0" ? "عمومی" : "پایه‌ی " + PUB_GRADES[g - 1])].filter(Boolean).join("، ");
+      sum.hidden = !lab;
+      if (lab) sumT.textContent = lab + ": " + faNum(m.length) + " آزمون";
     };
     const fail = (retry) => {
       list.hidden = true; moreW.hidden = true; st.hidden = false;
@@ -6330,7 +6360,8 @@
       if (busy && !reset) return;
       const my = ++seq, off = reset ? 0 : srvOff;
       mode = "srv";
-      if (tagsBox) tagsBox.hidden = true;
+      if (tagsBox) tagsBox.style.display = "none";
+      sum.hidden = true;
       busy = true; more.disabled = true;
       try {
         const r = await rpc("public_quizzes_list", q ? { p_limit: PER, p_offset: off, p_q: q } : { p_limit: PER, p_offset: off });
@@ -6384,14 +6415,14 @@
       if (complete) run(); else tmr = setTimeout(run, 350);
     });
     inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); clearTimeout(tmr); run(); } });
-    /* زدن روی یک تگ همان دسته را نشان می‌دهد؛ دوباره زدن روی همان تگ، همه را برمی‌گرداند */
+    /* درس و پایه مستقل‌اند و با هم کار می‌کنند؛ دوباره زدن روی همان تگ، همان انتخاب را برمی‌دارد */
+    const pick = (nd, ng) => { d = nd; g = ng; pubSel = { d: d, g: g }; lim = PER; view(); };
     tagsBox.addEventListener("click", (e) => {
       const b = e.target.closest(".pub-tag");
-      if (!b || mode !== "local") return;
-      g = g === b.dataset.g ? "" : b.dataset.g;
-      tagsBox.querySelectorAll(".pub-tag").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.g === g)));
-      lim = PER; view();
+      if (!b || b.disabled || mode !== "local") return;
+      if (b.dataset.g != null) pick(d, g === b.dataset.g ? "" : b.dataset.g); else pick(d === b.dataset.d ? "" : b.dataset.d, g);
     });
+    document.getElementById("pubClr").addEventListener("click", () => pick("", ""));
     init();
     return () => { gone = true; seq++; clearTimeout(tmr); };
   }
