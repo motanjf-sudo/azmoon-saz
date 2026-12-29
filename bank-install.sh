@@ -47,12 +47,15 @@ const PSQL = process.env.PZ_PSQLCMD || `su postgres -c "psql -q -v ON_ERROR_STOP
 const BANK = path.join(WEB, "bank");
 const ID_RE = /^[A-Za-z0-9_-]{4,64}$/;
 
-/* ---------- 1. data: only id, title, description, question text and options (no correct answers) ---------- */
+/* ---------- 1. data: id, title, description, question text and options. The correct answer is read only for the first SOLVED questions of a quiz;
+ * they are shown as solved samples on the lesson page (/bank/riazi-7). The page of the quiz itself never shows an answer. ---------- */
+const SOLVED = 3;
 const SQL = `select coalesce(jsonb_agg(jsonb_build_object(
     'id', q.id, 'title', q.title, 'description', coalesce(to_jsonb(q)->>'description', ''),
     'at', to_char(coalesce(q.public_at, q.created_at), 'YYYY-MM-DD'),
-    'questions', (select coalesce(jsonb_agg(jsonb_build_object('type', coalesce(e->>'type', 'mcq'), 'text', e->'text', 'options', e->'options')), '[]'::jsonb)
-                  from jsonb_array_elements(case when jsonb_typeof(q.questions) = 'array' then q.questions else '[]'::jsonb end) e)
+    'questions', (select coalesce(jsonb_agg(jsonb_build_object('type', coalesce(e->>'type', 'mcq'), 'text', e->'text', 'options', e->'options')
+                    || case when n <= ${SOLVED} and jsonb_typeof(e->'correct') = 'number' then jsonb_build_object('correct', e->'correct') else '{}'::jsonb end order by n), '[]'::jsonb)
+                  from jsonb_array_elements(case when jsonb_typeof(q.questions) = 'array' then q.questions else '[]'::jsonb end) with ordinality as x(e, n))
   ) order by q.public_at desc nulls last, q.created_at desc), '[]'::jsonb)
   from quizzes q where q.is_public and q.group_id is null;`;
 let quizzes;
@@ -109,6 +112,9 @@ const gradeOf = (q) => {
 };
 /* an option that is only English (like "It's blue.") is shown left-to-right, so its full stop stays at the end */
 const ltr = (o) => { const t = plain(o).replace(/\$[^$]*\$/g, ""); return /[A-Za-z]/.test(t) && !/[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(t); };
+/* «فصل ۲، عددهای صحیح» → { w: "فصل", n: 2, t: "عددهای صحیح" } */
+const chapter = (topic) => { const m = String(topic || "").match(/^(فصل|درس) ([۰-۹\d]+)[،,]\s*(.+)$/); return m ? { w: m[1], n: +m[2].replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06F0)), t: m[3] } : null; };
+const ORD = ["اول", "دوم", "سوم", "چهارم", "پنجم", "ششم", "هفتم", "هشتم", "نهم", "دهم", "یازدهم", "دوازدهم", "سیزدهم", "چهاردهم", "پانزدهم"];
 const TYPE = { mcq: "چندگزینه‌ای", tf: "درست یا نادرست", essay: "تشریحی", blank: "جای خالی", fill: "جای خالی" };
 /* درس از روی عنوان (برای «آزمون‌های مرتبط» و صفحه‌ی هر پایه). fam: درس‌های هم‌خانواده کنار هم می‌آیند */
 const SUBJECTS = [["زیست شناسی", "زیست‌شناسی", "sci"], ["فیزیک", "فیزیک", "sci"], ["شیمی", "شیمی", "sci"], ["ریاضی", "ریاضی", "math"], ["علوم", "علوم", "sci"],
@@ -127,7 +133,7 @@ const topicOf = (q) => { const t = strip(q.title); const i = t.search(/[:：]/);
 /* نشانی صفحه‌ی «نمونه سوال <درس> <پایه>»: /bank/riazi-7 */
 const SUB_SLUG = { "ریاضی": "riazi", "علوم": "olum", "فارسی": "farsi", "ادبیات فارسی": "adabiat", "زبان انگلیسی": "zaban", "مطالعات اجتماعی": "motaleat", "عربی": "arabi", "فیزیک": "fizik", "شیمی": "shimi", "زیست‌شناسی": "zist" };
 /* متن اختصاصی هر صفحه‌ی درس (فصل‌ها، پنج سؤال حل‌شده، دو نکته). داخل {…} فرمول یا جمله‌ی انگلیسی/عربی است */
-const NOTES_DATE = "2026-12-28";
+const NOTES_DATE = "2026-12-29";
 const NOTES = {
 "riazi-1": {"c": "در ریاضی اول دبستان بچه‌ها با شمارش، نوشتن عددها، جمع و تفریق ساده، الگو، شکل‌های هندسی و اندازه‌گیری با وجب و قدم آشنا می‌شوند. امتحان این پایه نمره‌ای نیست و معلم پیشرفت بچه را توصیف می‌کند.", "q": [["علی ۷ مداد داشت و ۵ مداد دیگر خرید. حالا چند مداد دارد؟", "{7 + 5 = 12}؛ علی ۱۲ مداد دارد. راه آسان: ۷ را با ۳ تا کامل می‌کنیم تا ۱۰ شود، بعد ۲ تای باقی‌مانده را اضافه می‌کنیم."], ["روی شاخه ۹ گنجشک بود و ۴ تا پرید. چند گنجشک ماند؟", "{9 - 4 = 5}؛ ۵ گنجشک ماند."], ["عدد بعدی الگو چیست؟ ۲، ۴، ۶، ۸، …", "۱۰؛ هر بار ۲ تا اضافه می‌شود."], ["کدام عدد بزرگ‌تر است، ۱۷ یا ۱۴؟ چرا؟", "۱۷؛ هر دو یک دسته‌ی ده‌تایی دارند، ولی ۱۷ هفت یکی دارد و ۱۴ چهار یکی."], ["مثلث چند گوشه و چند ضلع دارد؟", "۳ گوشه و ۳ ضلع."]], "t": ["بگذارید کودک با چیزهای واقعی (لوبیا، چوب‌خط، انگشت) بشمارد و بعد عدد را بنویسد.", "اشتباه پرتکرار، برعکس نوشتن عددهایی مثل ۲، ۳ و ۴ است؛ با رونویسیِ کم ولی هرروزه درست می‌شود."]},
 "riazi-2": {"c": "کتاب ریاضی دوم هشت فصل دارد: عدد و رقم، جمع و تفریق عددهای دورقمی، شکل‌های هندسی، عددهای سه‌رقمی، اندازه‌گیری، جمع و تفریق عددهای سه‌رقمی، کسر و احتمال، و آمار و نمودار.", "q": [["در عدد ۵۸ رقم دهگان و رقم یکان را بنویسید.", "رقم دهگان ۵ (یعنی ۵۰) و رقم یکان ۸ است؛ {58 = 50 + 8}."], ["حاصل {47 + 36} را به دست آورید.", "یکی‌ها: {7 + 6 = 13}، پس ۳ را می‌نویسیم و یک ده‌تایی را به دهگان می‌دهیم. دهگان: {4 + 3 + 1 = 8}. جواب ۸۳ است."], ["سارا ۶۵ تومان داشت و ۲۸ تومان خرج کرد. چند تومان برایش ماند؟", "{65 - 28 = 37}؛ چون از ۵ نمی‌شود ۸ را کم کرد، یک ده‌تایی را باز می‌کنیم: {15 - 8 = 7} و {5 - 2 = 3}."], ["عقربه‌ی کوچک روی ۴ و عقربه‌ی بزرگ روی ۱۲ است. ساعت چند است؟", "ساعت ۴ است. عقربه‌ی کوچک ساعت و عقربه‌ی بزرگ دقیقه را نشان می‌دهد."], ["با دو سکه‌ی ۵۰۰ تومانی و یک اسکناس ۲۰۰۰ تومانی چند تومان پول داریم؟", "دو سکه‌ی ۵۰۰ تومانی می‌شود ۱۰۰۰ تومان؛ {1000 + 2000 = 3000} تومان."]], "t": ["در تفریق با انتقال، بچه‌ها گاهی عدد کوچک را از بزرگ کم می‌کنند و جای رقم‌ها را عوض می‌کنند؛ حتماً با شکل ده‌تایی و یکی تمرین کنید.", "برای پول و ساعت، تمرین با سکه و ساعت واقعی از هر کاربرگی بهتر جواب می‌دهد."]},
@@ -222,6 +228,7 @@ ${THEME}
 .qz-list>li>p::before{content:counter(qz,persian) ". ";color:var(--accent)}
 .qz-opts{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .qz-opts li{padding:8px 14px;border-radius:12px;border:1px solid var(--line);line-height:1.9}
+.qz-ans{margin:10px 0 0;font-weight:600;line-height:2}.qz-ans b{color:var(--accent)}
 .qz-kind{font-size:.82rem;color:var(--muted);font-weight:600}
 .qz-rows{display:grid;gap:10px}
 .qz-rows a{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:14px 18px;text-decoration:none;color:var(--text)}
@@ -273,6 +280,13 @@ function writeAtomic(file, data) {
   fs.renameSync(tmp, file);
 }
 
+/* صفحه‌های راهنمای مرتبط با هر درس (اگر روی سایت باشند) */
+const EXTRA = {
+  "farsi-2": [["azmoon-hammani-mokhalef-dovom", "کلمات هم‌معنی و مخالف کلاس دوم"], ["azmoon-jomlesazi-dovom", "جمله‌سازی کلاس دوم با جواب"]],
+  "riazi-2": [["azmoon-saat-pool-dovom", "نمونه سوال ساعت و پول کلاس دوم"]],
+};
+const extraFor = (keys) => keys.flatMap((k) => EXTRA[k] || []).filter(([u]) => fs.existsSync(path.join(WEB, u, "index.html"))).map(([u, l]) => `<a href="/${u}">${esc(l)}</a>`);
+
 /* ---------- 3. one page per quiz ---------- */
 const BC = (items) => ({ "@type": "BreadcrumbList", itemListElement: items.map(([n, u], i) => ({ "@type": "ListItem", position: i + 1, name: n, item: u })) });
 const indexable = quizzes.filter((q) => q.questions.length >= MIN_Q);
@@ -311,7 +325,8 @@ for (const q of quizzes) {
   q.questions.forEach((x) => { const k = TYPE[x.type] || "سؤال"; kinds[k] = (kinds[k] || 0) + 1; });
   const sub = subjectOf(q), g = +gradeOf(q), topic = topicOf(q), hub = ok && hubs.has(g) ? g : 0, sk = ok ? subKey(q) : "", sh = subHubs.get(sk);
   /* عنوان: عبارت اصلی جستجو اول می‌آید («نمونه سوال ریاضی کلاس هفتم: …»)؛ خودِ «آزمون … پایه …» در h1 می‌ماند */
-  const kt = sub && g ? `نمونه سوال ${sub.name} ${klass(g)}${topic ? ": " + cut(topic, 50) : ""}` : "";
+  const ch = chapter(topic);
+  const kt = sub && g && ch ? `نمونه سوال ${ch.w} ${fa(ch.n)} ${sub.name} ${GRADES[g - 1]}: ${cut(ch.t, 42)}` : sub && g ? `نمونه سوال ${sub.name} ${klass(g)}${topic ? ": " + cut(topic, 50) : ""}` : "";
   const title = kt ? (kt.length <= 58 ? kt + " | پازمونک" : kt) : `${cut(strip(q.title), 60)}؛ نمونه سوال و آزمون آنلاین | پازمونک`;
   const firstQ = cut(strip((q.questions[0] || {}).text), 70);
   const desc = cut((sub && g ? `نمونه سوال ${sub.name} ${klass(g)} با پاسخ‌نامه‌ی آنلاین؛ ` : "") + (strip(q.description) || `آزمون آنلاین «${strip(q.title)}» با ${fa(n)} سؤال در پازمونک. سؤال‌ها را ببینید، آزمون را آنلاین بدهید و نمره‌تان را همان لحظه بگیرید.${firstQ ? " سؤال اول: " + firstQ : ""}`), 160);
@@ -324,7 +339,7 @@ for (const q of quizzes) {
       sub && g ? { keywords: [`نمونه سوال ${sub.name} ${klass(g)}`, `آزمون ${sub.name} ${hubName(g)}`, `امتحان ${sub.name} ${GRADES[g - 1]}`].join("، ") } : {}),
   ] };
   /* یک پاراگراف معرفی از روی خود آزمون (درس، پایه، نوع و تعداد سؤال‌ها، موضوع) */
-  const intro = `این صفحه ${fa(n)} نمونه سوال${sub ? " " + sub.name : ""}${g ? ` ${klass(g)} (${hubName(g)}، ${LEVEL(g)})` : ""} دارد${Object.keys(kinds).length ? "، شامل " + kindList(kinds) : ""}${topic ? (/^از /.test(topic) ? "، " + topic : `، درباره‌ی ${topic}`) : ""}. سؤال‌ها را همین‌جا بخوانید و با «شروع آزمون» آنلاین جواب بدهید؛ بعد از ثبت، نمره و پاسخ‌نامه همان لحظه نشان داده می‌شود. این آزمون برای تمرین و مرور پیش از امتحان مناسب است. برای شرکت در آزمون باید با شماره‌ی موبایل یا ایمیل وارد شوید.`;
+  const intro = `این صفحه ${fa(n)} نمونه سوال${sub ? " " + sub.name : ""}${g ? ` ${klass(g)} (${hubName(g)}، ${LEVEL(g)})` : ""} دارد${Object.keys(kinds).length ? "، شامل " + kindList(kinds) : ""}${ch ? `، از ${ch.w} ${ORD[ch.n - 1] || fa(ch.n)} کتاب (${ch.t})` : topic ? (/^از /.test(topic) ? "، " + topic : `، درباره‌ی ${topic}`) : ""}. سؤال‌ها را همین‌جا بخوانید و با «شروع آزمون» آنلاین جواب بدهید؛ بعد از ثبت، نمره و پاسخ‌نامه همان لحظه نشان داده می‌شود. این آزمون برای تمرین و مرور پیش از امتحان مناسب است. برای شرکت در آزمون باید با شماره‌ی موبایل یا ایمیل وارد شوید.`;
   const items = q.questions.map((x) => {
     const opts = Array.isArray(x.options) && x.type !== "essay" ? x.options : [];
     return `<li class="card"><p>${txt(x.text)}</p>${opts.length ? `<ul class="qz-opts">${opts.map((o) => `<li>${ltr(o) ? `<bdi dir="ltr">${txt(o)}</bdi>` : txt(o)}</li>`).join("")}</ul>` : `<span class="qz-kind">${esc(TYPE[x.type] || "")}</span>`}</li>`;
@@ -373,6 +388,7 @@ for (const [g, list] of hubs) {
 <p class="lead">${esc(`همه‌ی آزمون‌های عمومی ${gn} (${LEVEL(g)}) در پازمونک: ${fa(list.length)} آزمون با ${fa(nq)} سؤال در درس‌های ${subText}.`)}</p>
 <p>روی هر آزمون بزنید تا سؤال‌هایش را ببینید، بعد با «شروع آزمون» آنلاین جواب بدهید؛ نمره و پاسخ‌نامه همان لحظه بعد از ثبت نشان داده می‌شود.</p>
 ${hubLinks(g)}
+${((x) => (x.length ? `<p>${x.join(" · ")}</p>` : ""))(extraFor(Object.values(SUB_SLUG).map((v) => `${v}-${g}`)))}
 </div>
 <div style="max-width:820px">${[...groups].map(([s, qs]) => `<h2 class="qz-sh">${((t, k) => (subHubs.has(k) ? `<a href="/bank/${k}">${t}</a>` : t))(esc(s === "سایر" ? "آزمون‌های دیگر " + klass(g) : "نمونه سوال " + s + " " + klass(g)), `${SUB_SLUG[s] || ""}-${g}`)}</h2><div class="qz-rows">${qs.map(row).join("")}</div>`).join("\n")}</div>
 <p style="margin-top:16px"><a href="/bank">همه‌ی آزمون‌های عمومی</a></p>
@@ -385,8 +401,10 @@ ${hubLinks(g)}
 /* ---------- 3c. one page per lesson and grade: /bank/riazi-7 = «نمونه سوال ریاضی هفتم» ---------- */
 const questionLi = (x) => {
   const opts = Array.isArray(x.options) && x.type !== "essay" ? x.options : [];
-  return `<li class="card"><p>${txt(x.text)}</p>${opts.length ? `<ul class="qz-opts">${opts.map((o) => `<li>${ltr(o) ? `<bdi dir="ltr">${txt(o)}</bdi>` : txt(o)}</li>`).join("")}</ul>` : `<span class="qz-kind">${esc(TYPE[x.type] || "")}</span>`}</li>`;
+  return `<li class="card"><p>${txt(x.text)}</p>${opts.length ? `<ul class="qz-opts">${opts.map((o) => `<li>${ltr(o) ? `<bdi dir="ltr">${txt(o)}</bdi>` : txt(o)}</li>`).join("")}</ul>` : `<span class="qz-kind">${esc(TYPE[x.type] || "")}</span>`}${Number.isInteger(x.correct) && opts[x.correct] != null ? `<div class="qz-ans"><b>جواب:</b> ${ltr(opts[x.correct]) ? `<bdi dir="ltr">${txt(opts[x.correct])}</bdi>` : txt(opts[x.correct])}</div>` : ""}</li>`;
 };
+/* فصل‌ها به ترتیب کتاب، بعد آزمون‌های موضوعی */
+const byChapter = (list) => list.map((q, i) => { const c = chapter(topicOf(q)); return [c ? c.n : 999, i, q]; }).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
 /* {…} → تکه‌ی جدا با جهت درست؛ رقم‌ها فارسی می‌شوند، جز در درس زبان */
 const note = (t, en) => {
   let out = "", i = 0;
@@ -419,12 +437,13 @@ const tipsHtml = (k, name) => {
     (has ? `<p><a href="/${ex}">نمونه سوال ${esc(name)} نوبت اول با جواب کامل</a></p>` : "");
 };
 for (const [k, h] of subHubs) {
-  const { g, list } = h, url = `${SITE}/bank/${k}`, name = subName(h), gn = hubName(g);
+  const { g } = h, list = byChapter(h.list), url = `${SITE}/bank/${k}`, name = subName(h), gn = hubName(g);
   const nq = list.reduce((a, q) => a + q.questions.length, 0);
-  const topics = [...new Set(list.map(topicOf).filter(Boolean))];
+  const topics = [...new Set(list.map((q) => { const t = topicOf(q), c = chapter(t); return c ? c.t : t; }).filter(Boolean))];
   const kinds = {};
   list.forEach((q) => q.questions.forEach((x) => { const t = TYPE[x.type] || "سؤال"; kinds[t] = (kinds[t] || 0) + 1; }));
-  const solved = NOTES[k] ? NOTES[k].q.length : 0;
+  const samples = list.reduce((a, q) => a + q.questions.slice(0, SOLVED).filter((x) => Number.isInteger(x.correct)).length, 0);
+  const solved = (NOTES[k] ? NOTES[k].q.length : 0) + samples;
   const title = `نمونه سوال ${name}${solved ? " با جواب" : ""} و آزمون آنلاین | پازمونک`;
   const desc = cut(`${solved ? `نمونه سوال ${name} با جواب و توضیح، و ` : ""}${fa(nq)} ${solved ? "سؤال" : "نمونه سوال " + name} در ${fa(list.length)} آزمون آنلاین با نمره و پاسخ‌نامه‌ی فوری${topics.length ? "؛ " + topics.join("، ") : ""}.`, 160);
   const ld = { "@context": "https://schema.org", "@graph": [
@@ -442,14 +461,15 @@ for (const [k, h] of subHubs) {
 <p class="lead">${esc(`${fa(nq)} نمونه سوال ${h.sub.name} ${klass(g)} (${gn}، ${LEVEL(g)}) در ${fa(list.length)} آزمون آنلاین، شامل ${kindList(kinds)}.`)}</p>
 ${notesHtml(k, name)}
 <h2>آزمون آنلاین ${esc(name)}</h2>
-<p>${esc(`آزمون‌ها موضوع‌به‌موضوع جدا شده‌اند. آزمون موضوع‌هایی را که در کلاس خوانده‌اید انتخاب کنید؛ نمره و پاسخ‌نامه بعد از ثبت جواب‌ها نشان داده می‌شود.`)}</p>
-${list.map((q) => `<h3>${esc(topicOf(q) || cut(strip(q.title), 80))}</h3>
-${strip(q.description) ? `<p>${esc(strip(q.description))}</p>` : ""}
+<p>${esc(`آزمون‌ها ${list.some((q) => chapter(topicOf(q))) ? "فصل‌به‌فصل و موضوع‌به‌موضوع" : "موضوع‌به‌موضوع"} جدا شده‌اند.${samples ? ` از هر آزمون ${fa(SOLVED)} سؤال با جواب اینجا آمده است؛ بقیه را در خود آزمون جواب بدهید تا نمره و پاسخ‌نامه را ببینید.` : " نمره و پاسخ‌نامه بعد از ثبت جواب‌ها نشان داده می‌شود."}`)}</p>
+${list.map((q) => { const c = chapter(topicOf(q)); return `<h3${c ? ` id="${c.w === "درس" ? "dars" : "fasl"}-${c.n}"` : ""}>${esc(c ? `${c.w} ${fa(c.n)} ${name}: ${c.t}` : topicOf(q) || cut(strip(q.title), 80))}</h3>
+${strip(q.description) && !c ? `<p>${esc(strip(q.description))}</p>` : ""}
 <ol class="qz-list">
-${q.questions.slice(0, solved ? 1 : 2).map(questionLi).join("\n")}
+${q.questions.slice(0, SOLVED).map(questionLi).join("\n")}
 </ol>
-<p style="margin-top:12px"><a href="/bank/${q.id}">${esc(`دیدن هر ${fa(q.questions.length)} سؤال و شروع آزمون: ${topicOf(q) || strip(q.title)}`)}</a></p>`).join("\n")}
+<p style="margin-top:12px"><a href="/bank/${q.id}">${esc(`دیدن هر ${fa(q.questions.length)} سؤال و شروع آزمون: ${topicOf(q) || strip(q.title)}`)}</a></p>`; }).join("\n")}
 ${tipsHtml(k, name)}
+${extraFor([k]).length ? `<p>${extraFor([k]).join(" · ")}</p>` : ""}
 ${sameSub.length ? `<h2>نمونه سوال ${esc(h.sub.name)} پایه‌های دیگر</h2>\n${chips(sameSub)}` : ""}
 ${sameGrade.length ? `<h2>درس‌های دیگر ${esc(klass(g))}</h2>\n${chips(sameGrade)}` : ""}
 <p style="margin-top:12px"><a href="/bank/${hubSlug(g)}">همه‌ی نمونه سوال‌های ${esc(gn)}</a> · <a href="/bank">همه‌ی آزمون‌های عمومی</a></p>
