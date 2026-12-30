@@ -2,7 +2,7 @@
 <html lang="fa" dir="rtl">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' blob: 'sha256-ukTSL+f2QzB79zglcSILCr+a/UYu9PdjRW1byp3mLHU=' 'sha256-qQNkosMgNAW8I9BJ0D+ki6s8/3ige4R9fnn98jrtb9s='; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' blob: 'sha256-ukTSL+f2QzB79zglcSILCr+a/UYu9PdjRW1byp3mLHU=' 'sha256-EU8gM/MUUbat/5j3LlOmSjvO6Gv9/2SkUDjG62p1PCY='; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="format-detection" content="email=no">
   <title>پازمونک | ساخت آزمون آنلاین با هوش مصنوعی</title>
@@ -1960,6 +1960,60 @@ body:has(.qnav) .inv-toast{display:none}
              0 0 0 1px rgba(0,0,0,.4),0 22px 46px -18px rgba(0,0,0,.8)!important}
  :root:not([data-theme="light"]) .prof-pop :is(.btn.ghost,.badge,.tk-chip){background:linear-gradient(125deg,rgba(255,255,255,.12),rgba(255,255,255,.05))!important}}
 </style>
+<style id="pz-smooth">
+/* =====================================================================
+   روان‌سازی همه‌ی صفحه‌ها: همان ظاهر، ولی بدون کار اضافه برای گوشی
+   - پس‌زمینه ثابت است و یک بار کشیده می‌شود (قبلاً مدام حرکت می‌کرد و کل صفحه در هر لحظه از نو کشیده می‌شد)
+   - ماتی (blur) فقط روی کامپیوتر و فقط برای نوار بالا و پنجره‌های باز می‌ماند
+   - هیچ حرکت بی‌پایانی در صفحه نیست (به جز چرخنده‌ی «در حال بارگذاری»)
+   ===================================================================== */
+.bg{bottom:auto!important;height:100vh;height:100lvh;contain:strict;transform:translateZ(0)}
+.bg-par{transform:none!important;transition:none!important}
+.blob{animation:none!important;will-change:auto!important}
+.hv::before{animation:none!important;filter:none!important;opacity:.8}
+
+/* جاهایی که ماتی هیچ فرقی در ظاهر ندارد (پشتشان ثابت یا خودشان توپرند) */
+.ap,.stat,.modal-box,.prof-pop,.step,.hs-card,.mg-t,.mg-mini div,.gd,.fz-pill,.gate{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+
+/* حرکت‌های تزئینی صفحه‌ی اصلی: چند بار و تمام، نه برای همیشه */
+.eyebrow i,.hero .cta .btn:not(.ghost){animation-iteration-count:3!important;animation-fill-mode:both!important}
+html.hero-done .hv-q,html.hero-done .hv-score,html.hero-done .hv-people{animation-iteration-count:3!important;animation-fill-mode:both!important}
+.hv-opt .tick{animation-iteration-count:3!important;animation-fill-mode:both!important}
+html.hero-off .hv *,html.hero-off .hv-card,html.hero-off .hero .cta .btn,html.hero-off .eyebrow i{animation-play-state:paused!important}
+/* پشت پنجره‌ی «وارد شوید» چیزی حرکت نکند */
+html.gate-on #hero *,html.gate-on #hero *::before{animation:none!important}
+html.gate-on .hv-opt .tick{stroke-dashoffset:0}
+
+/* محو شدن پایین فهرست‌ها: به‌جای ماسک (که با هر اسکرول کل فهرست را از نو می‌ساخت) یک سایه‌ی ساده */
+:root{--fade:#EFEBE0;--fade-0:rgba(239,235,224,0)}
+:root[data-theme="dark"]{--fade:#0A2B22;--fade-0:rgba(10,43,34,0)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--fade:#0A2B22;--fade-0:rgba(10,43,34,0)}}
+.mine-list.more{-webkit-mask-image:none!important;mask-image:none!important}
+.mine-list::after{content:"";display:block;position:sticky;bottom:0;height:26px;margin-top:-26px;pointer-events:none;opacity:0;background:linear-gradient(to bottom,var(--fade-0),var(--fade))}
+.mine-list.more::after{opacity:1}
+/* ردیف‌های دور از دید تا وقتی نزدیک نشده‌اند کشیده نمی‌شوند */
+.mine-list:not(#pubList) .mine-row:nth-child(n+9),#pubList .mine-row:nth-child(n+61){content-visibility:auto;contain-intrinsic-size:auto 77px}
+
+/* گوشی و تبلت: نوار بالا و پنجره‌ها بدون ماتی و نزدیک به توپر (همان رنگ) */
+@media (hover:none),(pointer:coarse){
+  .top,.drawer,.modal,.xm-ov,.tp-bar,.gate{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  .top{background:linear-gradient(90deg,#F1ECDE,#DBE1D0 25%,#C6DBC6 50%,#BBD7BF 75%,#D0DDCB)!important}
+  .drawer{background:linear-gradient(150deg,rgba(252,251,246,.98),rgba(240,242,233,.98))!important}
+  .dr-ov{background:rgba(7,42,32,.34)}
+  .eyebrow i,.hero .cta .btn:not(.ghost),.hv-opt .tick{animation:none!important}
+  .hv-opt .tick{stroke-dashoffset:0}
+  html.hero-done .hv-q,html.hero-done .hv-score,html.hero-done .hv-people{animation-iteration-count:2!important}
+  .tp-bar{background:linear-gradient(150deg,rgba(252,251,246,.97),rgba(243,244,236,.97))!important}
+  :root[data-theme="dark"] .top{background:linear-gradient(90deg,#083526,#053626 25%,#07412D 50%,#06452F 75%,#073928)!important}
+  :root[data-theme="dark"] .drawer{background:linear-gradient(150deg,rgba(15,64,49,.98),rgba(8,42,32,.98))!important}
+  :root[data-theme="dark"] .tp-bar{background:linear-gradient(150deg,rgba(15,64,49,.97),rgba(8,42,32,.97))!important}
+}
+@media (hover:none) and (prefers-color-scheme:dark),(pointer:coarse) and (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]) .top{background:linear-gradient(90deg,#083526,#053626 25%,#07412D 50%,#06452F 75%,#073928)!important}
+  :root:not([data-theme="light"]) .drawer{background:linear-gradient(150deg,rgba(15,64,49,.98),rgba(8,42,32,.98))!important}
+  :root:not([data-theme="light"]) .tp-bar{background:linear-gradient(150deg,rgba(15,64,49,.97),rgba(8,42,32,.97))!important}
+}
+</style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><symbol id="pz-p" viewBox="0 0 100 100"><path fill-rule="evenodd" d="M70.2 4.0C68.5 3.1 66.8 2.4 65.4 1.9C64.0 1.4 63.4 1.3 62.0 1.0C60.6 0.7 58.9 0.3 57.1 0.2C55.3 0.0 57.7 -0.3 51.1 0.0C44.6 0.3 23.8 1.3 17.8 1.8C11.7 2.3 15.7 2.3 14.8 2.8C13.9 3.4 13.1 4.0 12.5 5.1C11.9 6.2 11.5 -1.3 11.3 9.2C11.2 19.7 10.9 59.6 11.5 68.2C12.1 76.8 13.6 63.2 15.0 60.9C16.4 58.7 18.0 56.6 19.7 54.8C21.4 53.0 22.9 51.6 25.0 50.0C27.2 48.4 31.4 49.6 32.7 45.4C34.0 41.1 32.6 28.5 32.7 24.7C32.8 21.0 32.9 23.2 33.3 22.6C33.7 22.0 34.2 21.3 34.9 20.9C35.6 20.5 35.1 20.3 37.4 20.1C39.8 19.9 46.2 19.9 49.0 19.9C51.8 19.9 52.8 19.9 54.3 20.1C55.8 20.3 56.8 20.5 58.0 21.0C59.2 21.4 60.5 22.1 61.5 22.9C62.5 23.7 63.3 24.6 64.0 25.7C64.8 26.7 65.4 28.0 65.8 29.3C66.2 30.5 66.4 31.8 66.5 33.1C66.6 34.3 66.4 35.6 66.3 36.7C66.1 37.8 65.8 38.7 65.3 39.7C64.9 40.7 64.1 42.0 63.3 42.9C62.5 43.8 62.0 44.4 60.7 45.1C59.4 45.8 57.8 46.7 55.5 47.1C53.3 47.5 49.7 47.5 47.3 47.7C45.0 48.0 43.8 48.1 41.5 48.8C39.2 49.4 36.1 50.3 33.4 51.5C30.6 52.8 27.1 55.0 25.1 56.4C23.0 57.8 22.5 58.3 21.1 59.7C19.7 61.1 17.8 63.1 16.6 64.8C15.3 66.4 14.4 68.0 13.6 69.6C12.8 71.3 12.2 73.5 11.8 74.9C11.4 76.3 11.4 75.5 11.3 77.9C11.2 80.2 11.2 86.4 11.3 88.8C11.4 91.2 11.6 91.2 11.8 92.2C12.1 93.2 12.5 94.0 12.9 94.7C13.3 95.5 13.6 95.9 14.2 96.6C14.9 97.3 15.8 98.2 16.9 98.7C17.9 99.2 19.2 99.7 20.6 99.9C22.0 100.0 23.9 100.0 25.4 99.6C26.8 99.2 28.2 98.5 29.3 97.6C30.4 96.8 31.4 95.4 32.0 94.5C32.7 93.5 32.9 92.7 33.2 91.7C33.5 90.7 33.8 92.3 33.9 88.5C34.0 84.7 33.7 72.3 33.8 68.7C33.9 65.2 34.1 67.6 34.5 67.3C34.9 67.1 34.0 66.9 36.2 67.2C38.3 67.4 44.4 68.4 47.5 68.7C50.5 69.0 52.3 68.9 54.5 68.8C56.7 68.7 58.8 68.4 60.6 68.1C62.5 67.7 63.5 67.5 65.3 66.8C67.2 66.1 69.8 65.0 71.6 64.0C73.4 63.1 74.7 62.1 76.2 60.9C77.6 59.7 78.9 58.5 80.2 56.9C81.6 55.4 83.0 53.6 84.1 51.6C85.2 49.6 86.3 47.2 87.0 45.0C87.8 42.8 88.2 40.6 88.4 38.4C88.7 36.2 88.7 33.9 88.5 31.7C88.3 29.4 87.8 27.0 87.1 24.8C86.4 22.6 85.4 20.2 84.3 18.2C83.2 16.1 82.0 14.4 80.5 12.6C79.0 10.8 77.0 8.8 75.3 7.4C73.5 5.9 71.8 4.9 70.2 4.0Z"/></symbol></svg>
@@ -2263,14 +2317,10 @@ body:has(.qnav) .inv-toast{display:none}
       }));
     });
 
-    /* ---------- pointer effects (desktop only): parallax, magnetic buttons ---------- */
+    /* ---------- pointer effects (desktop only): magnetic buttons ---------- */
     var raf = 0, lx = 0, ly = 0, lt = null, lastBtn = null;
     function pointerTick() {
       raf = 0;
-      if (!reduce.matches) {
-        root.style.setProperty('--px', ((lx / window.innerWidth) * 2 - 1).toFixed(3));
-        root.style.setProperty('--py', ((ly / window.innerHeight) * 2 - 1).toFixed(3));
-      }
       var b = lt && lt.closest ? lt.closest('.btn:not(.small)') : null;
       if (lastBtn && lastBtn !== b) { lastBtn.style.removeProperty('--bx'); lastBtn.style.removeProperty('--by'); }
       if (b && !reduce.matches) {
@@ -2291,6 +2341,8 @@ body:has(.qnav) .inv-toast{display:none}
 
     /* ---------- pause continuous animations in background tabs ---------- */
     document.addEventListener('visibilitychange', function () { root.classList.toggle('paused', document.hidden); });
+    /* وقتی بخش اول صفحه از دید رفت، حرکت‌هایش هم می‌ایستند */
+    if (hero && 'IntersectionObserver' in window) new IntersectionObserver(function (es) { root.classList.toggle('hero-off', !es[es.length - 1].isIntersecting); }).observe(hero);
 
     /* ---------- toast ---------- */
     var lastToast = 0;

@@ -85,6 +85,15 @@
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ESC[c]);
   const FA = "۰۱۲۳۴۵۶۷۸۹";
   const faNum = (n) => String(n).replace(/\d/g, (d) => FA[d]);
+  /* تاریخ و ساعت فارسی: هر قالب یک بار ساخته می‌شود (ساختنش سنگین است و در فهرست‌های بلند، گوشی ضعیف را گیر می‌انداخت) */
+  const FA_DF = new Map();
+  const faD = (t, loc, o) => {
+    if (isNaN(t)) return String(t);
+    const k = loc + (o ? JSON.stringify(o) : "");
+    let f = FA_DF.get(k);
+    if (!f) { f = new Intl.DateTimeFormat(loc, o); FA_DF.set(k, f); }
+    return f.format(t);
+  };
   /* هر نوع ناشناخته (مثلاً آزمون‌های قدیمی) چندگزینه‌ای حساب می‌شود */
   const typeOf = (t) => (t === "tf" ? "tf" : t === "essay" ? "essay" : "mcq");
 
@@ -439,6 +448,8 @@
     '<a class="btn small" href="/m/' + encodeURIComponent(m.id) + '">مدیریت</a>' +
     '<button class="mine-del" type="button" data-id="' + esc(m.id) + '" aria-label="پاک کردن آزمون «' + esc(m.title) + '»" title="پاک کردن آزمون">' + CROSS + "</button></div>";
   function mineMore(l) { l.classList.toggle("more", l.scrollHeight - l.scrollTop - l.clientHeight > 3 && !!l.style.maxHeight); }
+  /* هر کار اسکرول حداکثر یک بار در هر فریم انجام می‌شود (روان ماندن اسکرول در گوشی ضعیف) */
+  function perFrame(fn) { let on = false; return () => { if (on) return; on = true; requestAnimationFrame(() => { on = false; fn(); }); }; }
   function mineFit() {
     const l = document.getElementById("mineList");
     if (!l || !l.offsetParent) return;
@@ -464,8 +475,8 @@
     const t = new Date(v);
     if (isNaN(t)) return "";
     const o = { day: "numeric", month: "long" };
-    try { if (t.toLocaleDateString("fa-IR-u-ca-persian", { year: "numeric" }) !== new Date().toLocaleDateString("fa-IR-u-ca-persian", { year: "numeric" })) o.year = "numeric"; } catch (e) { /* ignore */ }
-    return t.toLocaleDateString("fa-IR", o);
+    try { if (faD(t, "fa-IR-u-ca-persian", { year: "numeric" }) !== faD(new Date(), "fa-IR-u-ca-persian", { year: "numeric" })) o.year = "numeric"; } catch (e) { /* ignore */ }
+    return faD(t, "fa-IR", o);
   };
   const tdPctCls = (sc, tot) => { const p = tot ? sc / tot : 0; return p >= 0.8 ? "ok" : p >= 0.5 ? "mid" : "low"; };
   const tdChip = (t) => {
@@ -593,7 +604,7 @@
         });
         const tl = document.getElementById("tkList");
         if (tl) {
-          tl.addEventListener("scroll", () => mineMore(tl), { passive: true });
+          tl.addEventListener("scroll", perFrame(() => mineMore(tl)), { passive: true });
           tl.addEventListener("click", (e) => { if (e.target && e.target.closest && e.target.closest('a[href^="/taken/"]')) homeTabSet("taken"); });
           const tq = document.getElementById("tkQ"), tc = document.getElementById("tkClr"), tn = document.getElementById("tkNone"), tcnt = document.getElementById("tkCnt");
           const tRows = taken.map((t) => ({ t: t, n: nrm(t.title) }));
@@ -620,7 +631,7 @@
       if (!hasMine) return;
       const list = document.getElementById("mineList"), inp = document.getElementById("mineQ"), clr = document.getElementById("mineClr");
       const none = document.getElementById("mineNone"), cnt = document.getElementById("mineCnt");
-      list.addEventListener("scroll", () => mineMore(list), { passive: true });
+      list.addEventListener("scroll", perFrame(() => mineMore(list)), { passive: true });
       let apply = null;
       pubHook = () => { if (apply && list.isConnected) apply(true); };
       apply = (keepScroll) => {
@@ -4345,7 +4356,7 @@
     const done = !essay || !!d.graded;
     const n = Math.max(1, Number(d.n) || 1);
     const at = new Date(d.at);
-    const when = isNaN(at) ? "" : tdDay(d.at) + "، ساعت " + at.toLocaleTimeString("fa-IR", { hour: "2-digit", minute: "2-digit" });
+    const when = isNaN(at) ? "" : tdDay(d.at) + "، ساعت " + faD(at, "fa-IR", { hour: "2-digit", minute: "2-digit" });
     let sc = 0, tot = 0;
     if (!essay) { sc = Number(d.score) || 0; tot = Number(d.total) || qs.length; }
     else { tot = qs.length; sc = qs.reduce((a, q, i) => a + ((isE(q) ? mk[i] : au[i]) === true ? 1 : 0), 0); }
@@ -4414,7 +4425,7 @@
   }
 
   /* ---------- آزمون تشریحی: صفحه‌ی ارسال، وضعیت و تصحیح ---------- */
-  const faWhen = (v) => { const t = new Date(v); return isNaN(t) ? "" : t.toLocaleDateString("fa-IR") + " — " + t.toLocaleTimeString("fa-IR", { hour: "2-digit", minute: "2-digit" }); };
+  const faWhen = (v) => { const t = new Date(v); return isNaN(t) ? "" : faD(t, "fa-IR") + " — " + faD(t, "fa-IR", { hour: "2-digit", minute: "2-digit" }); };
 
   function showEssaySent(quiz, token, note, id) {
     const au = !!ESAUTO[id || quiz.id];
@@ -5172,7 +5183,7 @@
       const hist = Array.isArray(d.hist) ? d.hist : [];
       const day = (v) => {
         const t = new Date(v); if (isNaN(t)) return "";
-        const k = (x) => x.toLocaleDateString("fa-IR");
+        const k = (x) => faD(x, "fa-IR");
         const y = new Date(); y.setDate(y.getDate() - 1);
         return k(t) === k(new Date()) ? "امروز" : k(t) === k(y) ? "دیروز" : k(t);
       };
@@ -5266,7 +5277,7 @@
     const ratio = (s) => (s.total ? s.score / s.total : 0);
     const avg = subs.length ? subs.reduce((a, s) => a + ratio(s), 0) / subs.length : 0;
     const best = subs.length ? Math.max.apply(null, subs.map(ratio)) : 0;
-    const when = (v) => { const t = new Date(v); return isNaN(t) ? "" : t.toLocaleDateString("fa-IR") + " — " + t.toLocaleTimeString("fa-IR", { hour: "2-digit", minute: "2-digit" }); };
+    const when = (v) => { const t = new Date(v); return isNaN(t) ? "" : faD(t, "fa-IR") + " — " + faD(t, "fa-IR", { hour: "2-digit", minute: "2-digit" }); };
 
     let qfiles = [];
     try { const fl = await rpc("quiz_files_list", { p_id: id, p_secret: secret }); if (Array.isArray(fl)) qfiles = fl; } catch (e) { /* فایلی ذخیره نشده یا قابلیت نصب نیست */ }
@@ -6472,7 +6483,7 @@
     if (isNaN(t)) return "";
     try {
       const same = new Date().toDateString() === t.toDateString();
-      return (same ? "" : t.toLocaleDateString("fa-IR", { timeZone: "Asia/Tehran", month: "long", day: "numeric" }) + " · ") + t.toLocaleTimeString("fa-IR", { timeZone: "Asia/Tehran", hour: "2-digit", minute: "2-digit" });
+      return (same ? "" : faD(t, "fa-IR", { timeZone: "Asia/Tehran", month: "long", day: "numeric" }) + " · ") + faD(t, "fa-IR", { timeZone: "Asia/Tehran", hour: "2-digit", minute: "2-digit" });
     } catch (e) { return ""; }
   };
   const supMsg = (m, mine, who) => '<div class="sp-m ' + (mine ? "me" : "sup") + '" data-id="' + esc(m.id) + '">' + (mine ? "" : '<b class="sp-who">' + esc(who) + "</b>") + '<div class="sp-b">' + esc(m.b) + '</div><time class="sp-t">' + esc(supTime(m.t)) + "</time></div>";
@@ -6622,8 +6633,8 @@
     const fmtDT = (v) => {
       const t = new Date(v);
       if (isNaN(t)) return "";
-      try { return t.toLocaleDateString("fa-IR", { timeZone: "Asia/Tehran", year: "numeric", month: "long", day: "numeric" }) + " · " + t.toLocaleTimeString("fa-IR", { timeZone: "Asia/Tehran", hour: "2-digit", minute: "2-digit" }); }
-      catch (e) { return t.toLocaleDateString("fa-IR"); }
+      try { return faD(t, "fa-IR", { timeZone: "Asia/Tehran", year: "numeric", month: "long", day: "numeric" }) + " · " + faD(t, "fa-IR", { timeZone: "Asia/Tehran", hour: "2-digit", minute: "2-digit" }); }
+      catch (e) { return faD(t, "fa-IR"); }
     };
     const REASON = { ai: "ساخت آزمون با هوش مصنوعی", tutor: "پرسش از معلم هوشمند", refund: "برگشت پولک", admin: "تغییر توسط پشتیبانی", gift: "هدیه" };
     const load = async () => {
@@ -7810,9 +7821,9 @@
       const t = new Date(v);
       if (isNaN(t)) return ["—", ""];
       try {
-        return [t.toLocaleDateString("fa-IR", { timeZone: "Asia/Tehran", year: "numeric", month: "long", day: "numeric" }), t.toLocaleTimeString("fa-IR", { timeZone: "Asia/Tehran", hour: "2-digit", minute: "2-digit" })];
+        return [faD(t, "fa-IR", { timeZone: "Asia/Tehran", year: "numeric", month: "long", day: "numeric" }), faD(t, "fa-IR", { timeZone: "Asia/Tehran", hour: "2-digit", minute: "2-digit" })];
       } catch (e) {
-        return [t.toLocaleDateString("fa-IR"), t.toLocaleTimeString("fa-IR", { hour: "2-digit", minute: "2-digit" })];
+        return [faD(t, "fa-IR"), faD(t, "fa-IR", { hour: "2-digit", minute: "2-digit" })];
       }
     };
     app.innerHTML =
@@ -12887,7 +12898,7 @@
       const far = log.scrollHeight - log.scrollTop - log.clientHeight > Math.max(320, log.clientHeight * 0.85);   /* فقط وقتی حدود یک صفحه متن پایین‌تر هست */
       downBtn.hidden = !(far && mode === "chat" && hist().length > 0);
     }
-    log.addEventListener("scroll", downSync, { passive: true });
+    log.addEventListener("scroll", perFrame(downSync), { passive: true });
     downBtn.addEventListener("click", () => { try { log.scrollTo({ top: log.scrollHeight, behavior: reduceMotion() ? "auto" : "smooth" }); } catch (e) { scrollEnd(); } });
     /* باز کردنِ یک گفت‌وگو: یک‌ضرب می‌رود به آخر؛ چون فرمول‌ها، شکل‌ها و عکس‌ها بعد از چیدن اندازه‌شان عوض می‌شود، تا حدود ۲ ثانیه ته‌ماندن را نگه می‌داریم، مگر اینکه خودت اسکرول کنی */
     let pinRO = null, pinT = 0, pinTs = [], pinEvs = null;

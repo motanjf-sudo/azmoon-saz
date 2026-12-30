@@ -36,6 +36,9 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var
 .skip:focus{top:12px}
 .wrap{width:100%;max-width:1120px;margin:0 auto;padding:0 18px}
 
+/* پس‌زمینه یک بار کشیده می‌شود و هنگام اسکرول دوباره کشیده نمی‌شود */
+body::before,body::after{transform:translateZ(0)}
+
 /* header */
 .top{position:sticky;top:0;z-index:20;background:var(--bg);background:color-mix(in srgb,var(--bg) 82%,transparent);-webkit-backdrop-filter:saturate(1.4) blur(14px);backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid var(--line)}
 .top .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:64px}
@@ -71,21 +74,21 @@ h1 em{font-style:normal;background:var(--h-grad);-webkit-background-clip:text;ba
 
 /* hero visual (mock) */
 .vis{position:relative;min-height:300px}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:24px;box-shadow:var(--shadow);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:24px;box-shadow:var(--shadow)}
 .mock{padding:18px;position:relative}
 .mock h4{margin:6px 0 12px;font-size:1.02rem;line-height:1.7}
 .badge{display:inline-block;padding:2px 12px;border-radius:99px;background:var(--chip);color:var(--accent);font-size:.78rem;font-weight:800;line-height:1.9}
 .op{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 14px;margin-top:8px;border-radius:14px;border:1.5px solid var(--line);background:var(--solid);font-size:.94rem;line-height:1.6}
 .op.on{border-color:var(--accent);background:var(--ok-bg);font-weight:800}
 .op.on::after{content:"✓";color:var(--accent);font-weight:900}
-.float{animation:fl 6s ease-in-out infinite alternate}
+.float{animation:fl 6s ease-in-out 4 alternate}
 .float.d2{animation-delay:-3s}
 @keyframes fl{to{transform:translateY(-10px)}}
 .ring{position:absolute;left:-14px;bottom:-24px;width:112px;padding:14px 10px;text-align:center;font-size:.76rem;color:var(--muted)}
 .ring b{display:grid;place-items:center;width:62px;height:62px;margin:0 auto 4px;border-radius:50%;font-size:1rem;color:var(--text);background:radial-gradient(closest-side,var(--solid) 76%,transparent 78% 100%),conic-gradient(var(--accent) 0 92%,var(--line) 0)}
 .prompt{display:flex;align-items:center;gap:10px;padding:12px 16px;border-radius:18px;background:var(--solid);border:1.5px solid var(--accent);box-shadow:0 0 0 5px var(--ok-bg);font-weight:700}
 .prompt svg{width:22px;height:22px;color:var(--accent);flex:none}
-.caret{display:inline-block;width:2px;height:1.1em;background:var(--accent);vertical-align:middle;margin-inline-start:2px;animation:bl 1s steps(1) infinite}
+.caret{display:inline-block;width:2px;height:1.1em;background:var(--accent);vertical-align:middle;margin-inline-start:2px;animation:bl 1s steps(1) 12}
 @keyframes bl{50%{opacity:0}}
 .gen{margin-top:12px;display:grid;gap:8px}
 .gen div{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:14px;background:var(--solid);border:1px solid var(--line);font-size:.9rem;line-height:1.6;animation:up .7s var(--ease) both}
@@ -208,3 +211,5 @@ code.k{direction:ltr;unicode-bidi:isolate;display:inline-block;padding:0 6px;bor
   .band{padding:26px 20px}.band .btn{width:100%}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* گوشی و تبلت: نوار بالا بدون ماتی (اسکرول روان‌تر) */
+@media (hover:none),(pointer:coarse){.top{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--bg)}}
