@@ -54,7 +54,7 @@ const figOf = (x, n) => {
   const f = x && x.fig;
   if (!f || typeof f !== "object") return "";
   if (f.k === "p" && /^[0-9a-f]{32}$/.test(String(f.id)) && f.w > 0 && f.h > 0) return `<div class="qz-fig"><img src="${IMG}${f.id}" width="${Math.round(f.w)}" height="${Math.round(f.h)}" alt="شکل سؤال ${fa(n)}" loading="lazy" decoding="async"></div>`;
-  const v = f.k === "d" && FG ? FG.svg(f.s) : "";
+  const v = f.k === "d" && FG ? FG.svg(f.s, x) : "";
   return v ? `<div class="qz-fig dr">${v}</div>` : "";
 };
 
