@@ -1461,7 +1461,6 @@
       ".dq .qf,.es-q .qf{margin:4px 0 12px;justify-content:flex-start}.dq .qf-b,.es-q .qf-b{width:min(100%,calc(220px*var(--r)),calc(var(--w)*1px))}.dq .qf-b.dr,.es-q .qf-b.dr{width:min(100%,260px)}" +
       FIG_DCSS(".qf-d ") +
       /* بزرگ‌نمایی */
-      ".qf-z{position:absolute;bottom:8px;inset-inline-end:8px;width:30px;height:30px;display:grid;place-items:center;border-radius:10px;background:rgba(20,104,74,.09);color:#14684A;transition:background .15s,color .15s}.qf-z svg,.qf-b.dr .qf-z svg{width:16px;height:16px;max-height:none}.qf-b.bad .qf-z,.qf-b.wait .qf-z{display:none}@media (hover:hover){.qf-b:hover .qf-z{background:#14684A;color:#fff}}" +
       ".qz{position:fixed;inset:0;z-index:140;background:#0B1C15;background:radial-gradient(120% 90% at 50% 40%,#15382A,#08150F);touch-action:none;overflow:hidden;animation:mfade .18s ease both}" +
       ".qz-i{position:absolute;left:0;top:0;box-sizing:border-box;background:#fff;color:#1B2A23;border-radius:18px;box-shadow:0 18px 50px rgba(0,0,0,.45);user-select:none;-webkit-user-select:none;cursor:grab;overflow:hidden}.qz-i:active{cursor:grabbing}.qz-i img,.qz-i svg{display:block;width:100%;height:100%;pointer-events:none;-webkit-user-drag:none}.qz-i svg{overflow:visible}.qz .qf-d .c{stroke-width:calc(2.3px*var(--k,1))}.qz .qf-d .c.d{stroke-width:calc(1.9px*var(--k,1))}.qz .qf-d .c.th,.qz .qf-d .c.mn{stroke-width:calc(1.5px*var(--k,1))}.qz .qf-d .c.tk{stroke-width:calc(4.4px*var(--k,1))}.qz .qf-d .c.gr{stroke-width:calc(1px*var(--k,1))}" +
       ".qz-t{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(12px + env(safe-area-inset-top)) 16px 20px;color:#fff;font-weight:800;font-size:1.05rem;pointer-events:none}.qz-t span{padding:9px 18px;border-radius:99px;background:#17573F;box-shadow:0 0 0 1px rgba(255,255,255,.22),0 8px 24px rgba(0,0,0,.4)}" +
@@ -1491,15 +1490,14 @@
     document.head.appendChild(st);
   }
   /* HTML شکل یک سؤال؛ n = شماره‌ی سؤال. src فقط برای عکسِ روی دستگاه (صفحه‌ی ساخت) */
-  const FIG_ZI = '<span class="qf-z" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4H20v5.5M9.5 20H4v-5.5M20 4l-6.5 6.5M4 20l6.5-6.5"/></svg></span>';
   function figHtml(f, n, src, q) {
     const g = src ? f : figNorm(f);
     if (!g) return "";
     figCss();
     const lab = n ? " سؤال " + faNum(n) : "";
-    if (g.k === "d") return '<div class="qf"><button type="button" class="qf-b dr" data-qf aria-label="شکل' + lab + '؛ برای بزرگ شدن بزنید">' + figSvg(figAsk(g.s, q)) + FIG_ZI + "</button></div>";
+    if (g.k === "d") return '<div class="qf"><button type="button" class="qf-b dr" data-qf aria-label="شکل' + lab + '؛ برای بزرگ شدن بزنید">' + figSvg(figAsk(g.s, q)) + "</button></div>";
     return '<div class="qf"><button type="button" class="qf-b wait" data-qf style="--w:' + g.w + ";--r:" + (g.w / g.h).toFixed(4) + '" aria-label="عکس' + lab + '؛ برای بزرگ شدن بزنید">' +
-      '<img class="qf-i" src="' + esc(src || figUrl(g.id)) + '" alt="عکس' + lab + '" width="' + g.w + '" height="' + g.h + '" ' + (src ? "" : 'loading="lazy" ') + 'decoding="async" draggable="false"><span class="qf-e">عکس باز نشد.<br>برای تلاش دوباره بزنید.</span>' + FIG_ZI + "</button></div>";
+      '<img class="qf-i" src="' + esc(src || figUrl(g.id)) + '" alt="عکس' + lab + '" width="' + g.w + '" height="' + g.h + '" ' + (src ? "" : 'loading="lazy" ') + 'decoding="async" draggable="false"><span class="qf-e">عکس باز نشد.<br>برای تلاش دوباره بزنید.</span>' + "</button></div>";
   }
   /* عکس سؤال بعدی زودتر گرفته می‌شود تا موقع ورق زدن منتظر نمانند */
   const figPre = (card) => { if (card) card.querySelectorAll("img.qf-i").forEach((im) => { im.loading = "eager"; }); };
