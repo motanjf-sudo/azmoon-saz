@@ -1420,8 +1420,57 @@
     });
     return svg;
   }
-  /* کسرِ زیر شکل جواب را لو می‌دهد؛ در سؤال فقط خود شکل می‌آید */
-  const figSpec = (s) => s.replace(/^(\s*fig\s+frac(?:_bar)?\s*\()([^()]*)\)/i, (m, a, b) => (/show\s*=/.test(b) ? m : a + b + ",show=0)"));
+  /* ---- شکل‌های آماده‌ی قدیمی (fig tri, rhombus, …) اندازه‌ی واقعی نداشتند؛ همان داده‌ها با موتور دقیق کشیده می‌شود ---- */
+  function figLegacy(s) {
+    const m = /^\s*fig\s+(tri|tri_right|tri_eq|tri_iso|square|rect|rhombus|parallelogram|trapezoid|segment|circle)\s*\(([\s\S]*)\)\s*$/i.exec(s);
+    if (!m) return s;
+    const t = m[1].toLowerCase(), N = [], k = {};
+    let bad = false;
+    m[2].split(/[,،;؛]/).forEach((p) => {
+      p = p.trim(); if (!p) return;
+      const q = /^([^=]+?)\s*=\s*(.+)$/.exec(p);
+      if (q) { const v = q[2].replace(/["'«»\u0001]/g, "").trim(); k[q[1].trim().toLowerCase()] = v; if (/^[A-Z]$/.test(q[1].trim())) k["@" + q[1].trim()] = v; }
+      else if (/^[A-Z][0-9]?'*$/.test(p)) N.push(p); else bad = true;
+    });
+    if (bad) return s;
+    "ABCD".split("").forEach((c, i) => { if (N.length <= i) N.push(N.indexOf(c) < 0 ? c : "KLMN"[i]); });
+    const q = (v) => (/\s/.test(v) ? '"' + v + '"' : v), kv = (n, v) => (v == null || v === "" ? "" : " " + n + "=" + q(v)), [A, B, C, D] = N, T = A + " " + B + " " + C;
+    const pick = (...n) => { for (const x of n) if (k[x] != null) return k[x]; return null; };
+    const sides = kv(A + B, k.ab) + kv(B + C, k.bc) + kv(C + A, pick("ca", "ac")), angs = [A, B, C].map((n, i) => kv(n, pick("ang" + "abc"[i], "@" + n))).join("");
+    const X4 = A + " " + B + " " + C + " " + D, diag = k.diag != null ? " ; seg " + A + " " + C + (/[\d?xX]/.test(k.diag) ? ' "' + k.diag + '"' : "") : "";
+    if (t === "tri") return "draw tri " + (k.h != null || k.base != null ? C + " " + A + " " + B + (k.ab == null ? kv("base", k.base) : "") : T) + sides + angs + kv("h", k.h);
+    if (t === "tri_right") return "draw tri " + T + " " + B + "=90" + sides + angs.replace(new RegExp(" " + B + "=\\S+"), "");
+    if (t === "tri_eq") return "draw tri " + C + " " + A + " " + B + " equilateral" + kv(A + B, pick("side", "ab", "bc", "ca", "ac")) + kv("h", k.h);
+    if (t === "tri_iso") {
+      if (k.ab != null && k.leg == null && k.side == null && (k.bc != null || k.ac != null || k.ca != null)) return "draw tri " + T + " iso " + (k.bc != null && k.bc === k.ab ? B + sides : A + kv(A + B, k.ab) + kv(B + C, k.bc)) + angs + kv("h", k.h);
+      return "draw tri " + C + " " + A + " " + B + " iso " + C + kv(C + A, pick("leg", "side", "ac", "ca", "bc")) + kv("base", pick("base", "ab")) + angs + kv("h", k.h);
+    }
+    if (t === "square") return "draw square " + X4 + kv("side", pick("side", "a", "ab", "w")) + diag;
+    if (t === "rect") return "draw rect " + X4 + kv("w", pick("w", "ab", "base", "length", "l")) + kv("h", pick("h", "bc", "height", "width")) + diag;
+    if (t === "rhombus") return "draw rhombus " + X4 + (k.d1 != null && k.d2 != null ? kv("d1", k.d1) + kv("d2", k.d2) : kv("side", pick("side", "ab")) + kv("angle", k.angle));
+    if (t === "parallelogram") return "draw parallelogram " + X4 + kv("base", pick("base", "ab", "b")) + kv("side", pick("side", "bc")) + kv("h", k.h) + kv("angle", k.angle);
+    if (t === "trapezoid") return "draw trapezoid " + X4 + kv("b1", pick("b1", "ab", "base")) + kv("b2", pick("b2", "cd", "top")) + kv("h", k.h) + kv("leg", k.leg);
+    if (t === "segment") {
+      const n = N.slice(0, Math.max(2, m[2].split(/[,،;؛]/).filter((p) => /^\s*[A-Z][0-9]?'*\s*$/.test(p)).length)), P = [0], L = [];
+      for (let i = 0; i + 1 < n.length; i++) { const v = k[(n[i] + n[i + 1]).toLowerCase()], x = parseFloat(String(v == null ? "" : ttFigNum(v))); L.push(v == null && n.length === 2 ? k.len : v); P.push(P[i] + (x > 0 ? x : 4)); }
+      const all = k[(n[0] + n[n.length - 1]).toLowerCase()];
+      return "draw " + n.map((x, i) => x + "(" + P[i] + ",0)").join(" ") + n.slice(1).map((x, i) => " ; seg " + n[i] + " " + x + (L[i] != null ? ' "' + L[i] + '"' : "")).join("") + (n.length > 2 && all != null ? " ; side " + n[0] + " " + n[n.length - 1] + ' "' + all + '"' : "") + " ; dot " + n.join(" ");
+    }
+    /* circle */
+    const O = /^\s*[A-Z]/.test(m[2]) ? A : "O", num = (v) => { const x = parseFloat(ttFigNum(v || "")); return x > 0 ? x : 5; }, e = "PQRS".split("").filter((c) => c !== O);
+    if (k.d != null) return "draw circle " + O + " r=" + num(k.d) / 2 + " " + e[0] + "@180 " + e[1] + "@0 ; hide " + e[0] + " " + e[1] + " ; diameter " + e[0] + " " + e[1] + ' "' + k.d + '"';
+    return "draw circle " + O + " r=" + num(k.r) + (k.r != null ? " " + e[0] + "@32 ; hide " + e[0] + " ; radius " + O + " " + e[0] + ' "' + k.r + '"' : "");
+  }
+  /* دستوری که قبل از کشیدن کامل می‌شود */
+  const figSpec = (s) => {
+    s = figLegacy(s.replace(/([;\n])\s*(?:draw|fig)\s+(?=[a-z])/gi, "$1 "));
+    /* جسم‌های گرد فقط به شکل آماده هست */
+    s = s.replace(/^\s*draw\s+(cylinder|cone|sphere)\b([^;]*)$/i, (m, n, r) => { const k = r.match(/[A-Za-z]+\s*=\s*(?:"[^"]*"|[^\s,;"]+)/g) || []; return "fig " + n.toLowerCase() + "(" + k.map((x) => x.replace(/"/g, "").replace(/\s*=\s*/, "=")).join(",") + ")"; });
+    /* دایره‌ی تنها: شعاعش هم کشیده می‌شود، وگرنه عدد هیچ‌جا دیده نمی‌شود */
+    s = s.replace(/^\s*draw\s+circle\s+([A-Z])\s+r\s*=\s*("[^"]*"|[^\s;"]+(?:\s*(?:cm|m|mm|km|سانتی‌?متر|متر))?)\s*$/i, (m, o, r) => { const v = r.replace(/"/g, ""), e = o === "P" ? "Q" : "P"; return "draw circle " + o + " r=" + (parseFloat(ttFigNum(v)) || 5) + " " + e + "@32 ; hide " + e + " ; radius " + o + " " + e + ' "' + v + '"'; });
+    /* کسرِ زیر شکل جواب را لو می‌دهد؛ در سؤال فقط خود شکل می‌آید */
+    return s.replace(/^(\s*fig\s+frac(?:_bar)?\s*\()([^()]*)\)/i, (m, a, b) => (/show\s*=/.test(b) ? m : a + b + ",show=0)"));
+  };
   /* شکلِ کشیدنی → SVG آماده (یا "" اگر خوانده نشد) */
   const figSvgC = new Map();
   function figSvg(s) {
@@ -1444,7 +1493,7 @@
     r + ".fl{stroke:none;fill-opacity:.18}" + r + ".t{unicode-bidi:plaintext;font-family:Vazirmatn,Tahoma,sans-serif;font-size:16px;font-weight:700;text-anchor:middle;stroke:none}" +
     r + ".t.n{direction:ltr;unicode-bidi:embed}" + r + ".t.ea{text-anchor:end}" + r + ".t.sa{text-anchor:start}" + r + ".t.n.ea{text-anchor:start}" + r + ".t.n.sa{text-anchor:end}" +
     [["w", "#1B2A23"], ["y", "#A85A00"], ["g", "#14684A"], ["p", "#B83A33"], ["b", "#1D62A8"]].map((c) => r + ".c." + c[0] + "{stroke:" + c[1] + "}" + r + ".t." + c[0] + "," + r + ".dt." + c[0] + "," + r + ".fl." + c[0] + "{fill:" + c[1] + "}").join("") +
-    r + ".c.w.mn{stroke:#6B7A72}" + r + ".c.gr{stroke-width:1;stroke:#D5DDD8}";
+    r + ".c.w.mn{stroke:#6B7A72}" + r + ".c.gr{stroke-width:1;stroke:#D5DDD8}" + r + ".c.gd{stroke-width:1;stroke:#9AA8A0;stroke-dasharray:3 4}";
 
   function figCss() {
     if (document.getElementById("pz-fig")) return;
@@ -1462,7 +1511,7 @@
       FIG_DCSS(".qf-d ") +
       /* بزرگ‌نمایی */
       ".qz{position:fixed;inset:0;z-index:140;background:#0B1C15;background:radial-gradient(120% 90% at 50% 40%,#15382A,#08150F);touch-action:none;overflow:hidden;animation:mfade .18s ease both}" +
-      ".qz-i{position:absolute;left:0;top:0;box-sizing:border-box;background:#fff;color:#1B2A23;border-radius:18px;box-shadow:0 18px 50px rgba(0,0,0,.45);user-select:none;-webkit-user-select:none;cursor:grab;overflow:hidden}.qz-i:active{cursor:grabbing}.qz-i img,.qz-i svg{display:block;width:100%;height:100%;pointer-events:none;-webkit-user-drag:none}.qz-i svg{overflow:visible}.qz .qf-d .c{stroke-width:calc(2.3px*var(--k,1))}.qz .qf-d .c.d{stroke-width:calc(1.9px*var(--k,1))}.qz .qf-d .c.th,.qz .qf-d .c.mn{stroke-width:calc(1.5px*var(--k,1))}.qz .qf-d .c.tk{stroke-width:calc(4.4px*var(--k,1))}.qz .qf-d .c.gr{stroke-width:calc(1px*var(--k,1))}" +
+      ".qz-i{position:absolute;left:0;top:0;box-sizing:border-box;background:#fff;color:#1B2A23;border-radius:18px;box-shadow:0 18px 50px rgba(0,0,0,.45);user-select:none;-webkit-user-select:none;cursor:grab;overflow:hidden}.qz-i:active{cursor:grabbing}.qz-i img,.qz-i svg{display:block;width:100%;height:100%;pointer-events:none;-webkit-user-drag:none}.qz-i svg{overflow:visible}.qz .qf-d .c{stroke-width:calc(2.3px*var(--k,1))}.qz .qf-d .c.d{stroke-width:calc(1.9px*var(--k,1))}.qz .qf-d .c.th,.qz .qf-d .c.mn{stroke-width:calc(1.5px*var(--k,1))}.qz .qf-d .c.tk{stroke-width:calc(4.4px*var(--k,1))}.qz .qf-d .c.gr,.qz .qf-d .c.gd{stroke-width:calc(1px*var(--k,1))}" +
       ".qz-t{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(12px + env(safe-area-inset-top)) 16px 20px;color:#fff;font-weight:800;font-size:1.05rem;pointer-events:none}.qz-t span{padding:9px 18px;border-radius:99px;background:#17573F;box-shadow:0 0 0 1px rgba(255,255,255,.22),0 8px 24px rgba(0,0,0,.4)}" +
       ".qz button{font:inherit;cursor:pointer;border:0;color:#fff;background:none;-webkit-tap-highlight-color:transparent}.qz-x,.qz-z{pointer-events:auto;background:#17573F;box-shadow:0 0 0 1px rgba(255,255,255,.22),0 8px 24px rgba(0,0,0,.4)}" +
       ".qz button.qz-x{display:grid;place-items:center;width:46px;height:46px;padding:0;border-radius:50%;background:#17573F}.qz-x svg{width:20px;height:20px}" +
@@ -10532,8 +10581,8 @@
       if (a.length) b.text(cx - 14, cy + 20, a[0], "w", 17);
     },
     angle: (b, a, k) => {
-      const vx = 70, vy = 172, deg = Math.max(5, Math.min(175, parseFloat(ttFigNum(k.deg || "60")) || 60));
-      const L1 = 190, L2 = 160, x2 = vx + L2 * Math.cos(deg * D2R), y2 = vy - L2 * Math.sin(deg * D2R);
+      const deg = Math.max(5, Math.min(175, parseFloat(ttFigNum(k.deg || "60")) || 60)), L1 = deg > 92 ? 130 : 190, L2 = deg > 92 ? 124 : 160, vx = deg > 92 ? 24 - L2 * Math.cos(deg * D2R) : 70, vy = 172;
+      const x2 = vx + L2 * Math.cos(deg * D2R), y2 = vy - L2 * Math.sin(deg * D2R);
       b.line(vx, vy, vx + L1, vy, "w").line(vx, vy, x2, y2, "w");
       if (deg === 90) b.rt(vx, vy, [1, 0], [0, -1], 18, "g"); else b.arc(vx, vy, 42, 0, deg, "g");
       const mid = deg / 2 * D2R, lab = k.name || (isNumL(k.deg || "60") ? (k.deg || "60") + "°" : k.deg);
@@ -10967,12 +11016,12 @@
     return Math.max(0, t1 - t0) * Math.hypot(dx, dy);
   }
   /* L: [{x,y,s,sz,dirs:[زاویه‌ی ترجیحی (درجه، صفر=راست، ۹۰=بالا)],gap,fixed}] ، obs: [[x1,y1,x2,y2]] ، box: {x0,x1} */
-  function dvPlace(L, obs, box) {
+  function dvPlace(L, obs, box, ln) {
     const placed = [];
     const order = L.map((l, i) => i).sort((a, b) => (L[b].prio || 0) - (L[a].prio || 0) || a - b);
     order.forEach((idx) => {
-      const l = L[idx], w = dvTextW(l.s, l.sz) + 2, h = l.sz * 1.08;
-      let best = null;
+      const l = L[idx];
+      let w = dvTextW(l.s, l.sz) + 2, h = l.sz * 1.08, best = null;
       const tryAt = (cx, cy, pen) => {
         const px = l.vtx || l.fixed ? 1.5 : 2.6, py = l.vtx || l.fixed ? 1 : 1.6, r = [cx - w / 2 - px, cy - h / 2 - py, cx + w / 2 + px, cy + h / 2 + py];
         let cost = pen;
@@ -10980,10 +11029,21 @@
         for (let i = 0; i < obs.length; i++) { const o = obs[i]; if (o[0] < r[0] - 2 && o[2] < r[0] - 2) continue; const k = dvClip(o, r); if (k > 0) { cost += k * 1.3; hit = true; } }
         if (hit && !l.vtx) cost += 12;   /* هیچ عددی روی خط نیفتد */
         for (let i = 0; i < placed.length; i++) {
-          const q = placed[i], ox = Math.min(r[2], q.r[2]) - Math.max(r[0], q.r[0]), oy = Math.min(r[3], q.r[3]) - Math.max(r[1], q.r[1]);
+          const q = placed[i], sep = l.wedge && q.w ? 7 : 0, ox = sep + Math.min(r[2], q.r[2]) - Math.max(r[0], q.r[0]), oy = Math.min(r[3], q.r[3]) - Math.max(r[1], q.r[1]);
           if (ox > 0 && oy > 0) cost += 40 + ox * oy * 0.7;
         }
         if (box) { if (r[0] < box.x0) cost += (box.x0 - r[0]) * 6; if (r[2] > box.x1) cost += (r[2] - box.x1) * 6; }
+        if (l.wedge && ln && (!best || cost < best.cost) && dvPast(l.wedge, cx, cy, ln)) cost += 30;
+        /* نزدیک‌ترین خط به هر عدد باید خط خودش باشد */
+        if (l.span && ln && !l.dim && (!best || cost < best.cost)) {
+          const me = [l.span[0][0], l.span[0][1], l.span[1][0], l.span[1][1]], d0 = dvRectDist(me, r);
+          for (let i = 0; i < ln.length; i++) {
+            const o = ln[i], dx = l.span[1][0] - l.span[0][0], dy = l.span[1][1] - l.span[0][1], LL = Math.hypot(dx, dy) || 1, z = (x, y) => Math.abs((x - l.span[0][0]) * dy - (y - l.span[0][1]) * dx) / LL;
+            if (z(o[0], o[1]) < 1.6 && z(o[2], o[3]) < 1.6) continue;
+            const dk = dvRectDist(o, r);
+            if (dk < d0 + 7) cost += (d0 + 7 - dk) * 1.1;
+          }
+        }
         if (!best || cost < best.cost) best = { cost: cost, cx: cx, cy: cy, r: r };
       };
       if (l.fixed) tryAt(l.fixed[0], l.fixed[1], 0);
@@ -10996,27 +11056,131 @@
             const th = (dirs[0] + W.a * t) * D2R, ux = Math.cos(th), uy = -Math.sin(th), sup = Math.abs(ux) * w / 2 + Math.abs(uy) * h / 2;
             for (let e = 3; e <= W.max - W.r - sup * 0.5; e += 2.5) tryAt(W.x + ux * (W.r + e + sup), W.y + uy * (W.r + e + sup), (e - 3) * 0.12 + Math.abs(t) * 5);
           });
+          if ((!best || best.cost > 12) && l.sz > 13) { l.sz = 12.5; w = dvTextW(l.s, l.sz) + 2; h = l.sz * 1.08; best = null; [0, 0.12, -0.12, 0.24, -0.24, 0.34, -0.34, 0.42, -0.42].forEach((t) => { const th = (dirs[0] + W.a * t) * D2R, ux = Math.cos(th), uy = -Math.sin(th), sup = Math.abs(ux) * w / 2 + Math.abs(uy) * h / 2; for (let e = 2; e <= W.max + 30 - W.r; e += 2) tryAt(W.x + ux * (W.r + e + sup), W.y + uy * (W.r + e + sup), (e - 2) * 0.1 + Math.abs(t) * 5); }); }
         }
         /* اندازه‌ی ضلع: اگر وسط ضلع جا نبود، کمی این‌طرف یا آن‌طرف */
-        if (l.split) [22, 27, 32, 38].forEach((g, gi) => { const th = dirs[0] * D2R, ux = Math.cos(th), uy = -Math.sin(th); tryAt(l.x + ux * (g + Math.abs(ux) * w / 2), l.y + uy * (g + Math.abs(uy) * h / 2), 1 + gi); });
         if (l.slide) [0.12, -0.12, 0.22, -0.22, 0.3, -0.3].forEach((t) => [dirs[0], dirs[0] + 180].forEach((a, si) => [1, 1.7].forEach((m) => {
           const th = a * D2R, ux = Math.cos(th), uy = -Math.sin(th), sup = Math.abs(ux) * w / 2 + Math.abs(uy) * h / 2, d = (l.gap || 6) * m + sup;
-          tryAt(l.x + l.slide[0] * t + ux * d, l.y + l.slide[1] * t + uy * d, (l.split ? 14 : 2) + Math.abs(t) * 14 + (m - 1) * 3.5 + si * 9);
+          tryAt(l.x + l.slide[0] * t + ux * d, l.y + l.slide[1] * t + uy * d, 2 + Math.abs(t) * 14 + (m - 1) * 3.5 + si * 9);
         })));
         dirs.forEach((th0, di) => {
           [0, 20, -20, 40, -40, 65, -65, 95, -95, 130, -130, 180].forEach((dth) => {
             [1, 1.7, 2.5].forEach((m) => {
               const th = (th0 + dth) * D2R, ux = Math.cos(th), uy = -Math.sin(th), sup = Math.abs(ux) * w / 2 + Math.abs(uy) * h / 2, d = (l.gap || 6) * m + sup;
-              tryAt(l.x + ux * d, l.y + uy * d, Math.abs(dth) * 0.05 + (m - 1) * 3.5 + di * 6 + (l.wedge ? 16 : 0));
+              tryAt(l.x + ux * d, l.y + uy * d, Math.abs(dth) * 0.05 + (m - 1) * 3.5 + di * 6 + (l.wedge ? 24 : 0));
             });
           });
         });
       }
-      placed.push({ r: best.r, i: idx, cx: best.cx, cy: best.cy });
+      placed.push({ r: best.r, w: !!l.wedge, i: idx, cx: best.cx, cy: best.cy });
       l.cost = best.cost; L.cost = (L.cost || 0) + best.cost;
       l.cx = best.cx; l.cy = best.cy; l.w = w; l.h = h;
     });
     return L;
+  }
+
+  /* ---------- اندازه‌ای که باید معلوم باشد مال کدام خط است ----------
+     اگر خطی (ضلع، قطر، قاعده) با خط یا نقطه‌ی دیگری تکه شده باشد، عددِ کنار آن معلوم نمی‌کند اندازه‌ی کل است یا یک تکه.
+     در این حالت اندازه با یک خطِ دوسَر از این سر تا آن سر، بیرون شکل، نشان داده می‌شود. */
+  function dvCuts(R, P, Q) {
+    const d = V.sub(Q, P), L = V.len(d) || 1, u = [d[0] / L, d[1] / L], S = R.ctx.S;
+    const pd = (p) => [V.dot(V.sub(p, P), u) / L, (p[0] - P[0]) * -u[1] + (p[1] - P[1]) * u[0]];
+    const mid = (k) => k > 0.04 && k < 0.96;
+    let hit = 0;   /* ۱: نقطه‌ای روی آن است ، ۲: خط دیگری از آن گذشته */
+    for (const s of R.ctx.ln) {
+      const a = pd([s[0], s[1]]), b = pd([s[2], s[3]]);
+      if (Math.abs(a[1]) < 1.6 && Math.abs(b[1]) < 1.6) continue;   /* روی همین خط */
+      if (Math.abs(a[1]) < 1.6) { if (mid(a[0])) hit = 1; continue; }
+      if (Math.abs(b[1]) < 1.6) { if (mid(b[0])) hit = 1; continue; }
+      if (a[1] * b[1] < 0 && mid(a[0] + (b[0] - a[0]) * a[1] / (a[1] - b[1]))) return 2;
+    }
+    if (hit) return 1;
+    return Object.keys(S.shown).some((n) => { if (!S.P[n]) return false; const a = pd(R.fit.T(S.P[n])); return Math.abs(a[1]) < 1.6 && mid(a[0]); }) ? 1 : 0;
+  }
+  const dvCross = (s, o) => {
+    const f = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]), A = [s[0], s[1]], B = [s[2], s[3]], C = [o[0], o[1]], D = [o[2], o[3]];
+    return f(A, B, C) * f(A, B, D) < 0 && f(C, D, A) * f(C, D, B) < 0;
+  };
+  function dvDimLine(R, l) {
+    const { b, obs, ctx, L } = R, [P, Q] = l.span, d = V.sub(Q, P), len = V.len(d), u = V.unit(d), w = dvTextW(l.s, l.sz) + 2, h = l.sz * 1.08, S = ctx.S;
+    const along = (x, y) => (x - P[0]) * u[0] + (y - P[1]) * u[1];
+    /* بیرون‌زدگی شکل در هر طرف، در محدوده‌ی همین خط */
+    const reach = (n) => {
+      let m = 0;
+      obs.forEach((s) => { for (let i = 0; i <= 8; i++) { const x = s[0] + (s[2] - s[0]) * i / 8, y = s[1] + (s[3] - s[1]) * i / 8, t = along(x, y); if (t > -3 && t < len + 3) m = Math.max(m, (x - P[0]) * n[0] + (y - P[1]) * n[1]); } });
+      let need = m + 22;
+      Object.keys(S.shown).forEach((k) => { if (!S.P[k] || S.nolab[k]) return; const p = R.fit.T(S.P[k]), t = along(p[0], p[1]), z = (p[0] - P[0]) * n[0] + (p[1] - P[1]) * n[1]; if (t > 8 && t < len - 8 && z > m - 14) need = Math.max(need, z + 37); });
+      return need;
+    };
+    let n = l.nrm || [-u[1], u[0]];
+    const m2 = [-n[0], -n[1]];
+    let off = reach(n);
+    const other = reach(m2), axis = Math.abs(u[0]) < 0.06 || Math.abs(u[1]) < 0.06;
+    const pref = (v) => (Math.abs(u[1]) < 0.06 ? v[1] > 0 : v[0] > 0);   /* افقی: پایین ، عمودی: راست */
+    const inner = off > 48 && other > 48;
+    if (axis) { if (other < off - 6 || (Math.abs(other - off) <= 6 && pref(m2) && !pref(n))) { n = m2; off = other; } }
+    else if (inner) off = 13;
+    else if (other < off - 6) { n = m2; off = other; }
+    const alongside = !axis && inner;
+    /* قطرِ موربی که قطر دیگری از رویش گذشته: روی شکل جای خلوتی ندارد؛ زیر شکل «AC = ۹» نوشته می‌شود */
+    if (alongside && l.cut === 2) {
+      const nm = (p) => Object.keys(S.shown).find((k) => S.P[k] && !S.nolab[k] && V.dist(R.fit.T(S.P[k]), p) < 1.5), a = nm(P), c = nm(Q);
+      if (a && c) { l.note = (S.name[a] || a) + (S.name[c] || c) + " = " + l.s; l.skip = true; return; }
+    }
+    let P2 = null, Q2 = null, M = null, gap = Math.abs(u[0]) * w + Math.abs(u[1]) * h + 7, best = Infinity;
+    (alongside ? [n, m2] : [n]).forEach((v) => {
+      const p2 = [P[0] + v[0] * off, P[1] + v[1] * off], q2 = [Q[0] + v[0] * off, Q[1] + v[1] * off];
+      (alongside ? [0.5, 0.4, 0.6, 0.32, 0.68, 0.25, 0.75] : [0.5]).forEach((t, i) => {
+        const c = V.lerp(p2, q2, t), r = [c[0] - w / 2 - 2, c[1] - h / 2 - 2, c[0] + w / 2 + 2, c[1] + h / 2 + 2];
+        let k = i * 0.4; obs.forEach((s) => { const z = dvClip(s, r); if (z > 0) k += 6 + z; });
+        if (alongside) ctx.ln.forEach((o) => { if (dvCross([p2[0], p2[1], q2[0], q2[1]], o)) k += 9; });
+        if (k < best) { best = k; P2 = p2; Q2 = q2; M = c; n = v; }
+      });
+    });
+    const col = l.c || "y", tight = len < gap + 26, tm = V.dist(P2, M), A = V.add(P2, V.mul(u, tm - gap / 2)), B = V.add(P2, V.mul(u, tm + gap / 2));
+    const put = (a, c) => { b.line(a[0], a[1], c[0], c[1], col, "th"); obs.push([a[0], a[1], c[0], c[1]]); };
+    if (!alongside) [[P, P2], [Q, Q2]].forEach(([a, c]) => { const s = V.add(a, V.mul(n, 5)), e = V.add(c, V.mul(n, 5)); b.line(s[0], s[1], e[0], e[1], "w", "gd"); obs.push([s[0], s[1], e[0], e[1]]); });
+    if (tight) { put(P2, Q2); const sup = Math.abs(n[0]) * w / 2 + Math.abs(n[1]) * h / 2 + 4; M = V.add(V.mid(P2, Q2), V.mul(n, sup)); }
+    else { put(P2, A); put(B, Q2); }
+    const ah = Math.min(7, len * 0.16);
+    [[P2, u], [Q2, [-u[0], -u[1]]]].forEach(([e, v]) => { const m = [-v[1], v[0]], a = ah * 0.5; b.path("M" + f1(e[0] + v[0] * ah + m[0] * a) + " " + f1(e[1] + v[1] * ah + m[1] * a) + "L" + f1(e[0]) + " " + f1(e[1]) + "L" + f1(e[0] + v[0] * ah - m[0] * a) + " " + f1(e[1] + v[1] * ah - m[1] * a), col); });
+    l.fixed = [M[0], M[1]]; l.prio = 5; l.dim = true;
+  }
+  function dvDims(R) {
+    if (!R.ctx.ln.length || (R.fr && R.fr.axes)) return;
+    R.L.forEach((l) => { if (l.span && V.dist(l.span[0], l.span[1]) > 12) l.cut = dvCuts(R, l.span[0], l.span[1]); });
+    R.L.filter((l) => l.cut).sort((a, c) => V.dist(a.span[0], a.span[1]) - V.dist(c.span[0], c.span[1])).forEach((l) => dvDimLine(R, l));
+    R.notes = R.L.filter((l) => l.note);
+    for (let i = R.L.length - 1; i >= 0; i--) if (R.L[i].skip) R.L.splice(i, 1);
+  }
+  /* فاصله‌ی یک پاره‌خط تا کادر نوشته */
+  function dvRectDist(s, r) {
+    if (dvClip(s, r) > 0) return 0;
+    const dx = s[2] - s[0], dy = s[3] - s[1], L2 = dx * dx + dy * dy || 1;
+    let m = Infinity;
+    [[r[0], r[1]], [r[2], r[1]], [r[0], r[3]], [r[2], r[3]]].forEach((c) => { const t = Math.max(0, Math.min(1, ((c[0] - s[0]) * dx + (c[1] - s[1]) * dy) / L2)); m = Math.min(m, Math.hypot(c[0] - s[0] - t * dx, c[1] - s[1] - t * dy)); });
+    [[s[0], s[1]], [s[2], s[3]]].forEach((p) => { m = Math.min(m, Math.hypot(Math.max(r[0] - p[0], 0, p[0] - r[2]), Math.max(r[1] - p[1], 0, p[1] - r[3]))); });
+    return m;
+  }
+  /* آیا بین رأس زاویه و عددش خطی هست؟ (یعنی عدد از شکل بیرون زده) */
+  const dvPast = (W, x, y, ln) => { const d = Math.hypot(x - W.x, y - W.y) || 1, s = [W.x + (x - W.x) / d * 4, W.y + (y - W.y) / d * 4, x, y]; return ln.some((o) => dvCross(s, o)); };
+  /* بعد از جاگذاری: عددی که هنوز به خط دیگری نزدیک‌تر است، با خط اندازه نشان داده می‌شود */
+  function dvOwnFix(R) {
+    const ln = R.ctx.ln; let ch = false;
+    if (R.fr && R.fr.axes) return false;
+    R.L.forEach((l) => {
+      /* عدد زاویه‌ای که داخل خود زاویه جا نشده: زیر شکل نوشته می‌شود */
+      if (l.wedge && l.wedge.n && !l.skip) {
+        const W = l.wedge, r = [l.cx - l.w / 2, l.cy - l.h * 0.4, l.cx + l.w / 2, l.cy + l.h * 0.4], D = ((Math.atan2(-(l.cy - W.y), l.cx - W.x) / D2R - l.dirs[0]) % 360 + 540) % 360 - 180;
+        if (Math.abs(D) > W.a / 2 + 1 || ln.some((o) => dvClip(o, r) > 0) || dvPast(W, l.cx, l.cy, ln)) { l.note = "زاویه‌ی " + W.n + " = " + l.s; l.noteC = "p"; l.skip = true; ch = true; }
+        return;
+      }
+      if (!l.span || l.dim || l.fixed || V.dist(l.span[0], l.span[1]) < 24) return;
+      const [P, Q] = l.span, r = [l.cx - l.w / 2, l.cy - l.h * 0.4, l.cx + l.w / 2, l.cy + l.h * 0.4], d0 = dvRectDist([P[0], P[1], Q[0], Q[1]], r), LL = V.dist(P, Q), z = (x, y) => Math.abs((x - P[0]) * (Q[1] - P[1]) - (y - P[1]) * (Q[0] - P[0])) / LL;
+      if (d0 > 15 || ln.some((o) => !(z(o[0], o[1]) < 1.6 && z(o[2], o[3]) < 1.6) && dvRectDist(o, r) < d0 + 1.6)) { l.cut = 2; dvDimLine(R, l); ch = true; }
+    });
+    if (ch) { R.notes = (R.notes || []).concat(R.L.filter((l) => l.note).map((l) => l)); for (let i = R.L.length - 1; i >= 0; i--) if (R.L[i].skip) R.L.splice(i, 1); R.L.cost = (R.L.cost || 0) + 6; }
+    return ch;
   }
 
   /* ---------- صحنه: نقطه‌ها، اجزا، برچسب‌ها و رندر ---------- */
@@ -11103,13 +11267,15 @@
     if (fr && fr.adjust) fr.adjust(fit);
     const L = [], obs = [], box = { x0: reg.x + 2, x1: reg.x + reg.w - 2 };
     const ctx = {
-      b: b, T: fit.T, kx: fit.kx, ky: fit.ky, k: Math.min(fit.kx, fit.ky), fit: fit, L: L, obs: obs, S: S, reg: reg,
+      b: b, T: fit.T, kx: fit.kx, ky: fit.ky, k: Math.min(fit.kx, fit.ky), fit: fit, L: L, obs: obs, ln: [], S: S, reg: reg,
       uniform: Math.abs(fit.kx - fit.ky) < 1e-6 * Math.max(fit.kx, fit.ky),
-      seg(a, c, col, dash, ex) { b.line(a[0], a[1], c[0], c[1], col, dash); if (ex) b.S; obs.push([a[0], a[1], c[0], c[1]]); },
+      seg(a, c, col, dash, ex) {
+        if (!dash && ctx.ln.some((o) => (Math.hypot(o[0] - a[0], o[1] - a[1]) < 0.5 && Math.hypot(o[2] - c[0], o[3] - c[1]) < 0.5) || (Math.hypot(o[0] - c[0], o[1] - c[1]) < 0.5 && Math.hypot(o[2] - a[0], o[3] - a[1]) < 0.5))) return;   /* همین خط قبلاً کشیده شده */
+        b.line(a[0], a[1], c[0], c[1], col, dash); obs.push([a[0], a[1], c[0], c[1]]); ctx.ln.push([a[0], a[1], c[0], c[1]]); },
       poly(sp, col, dash, close) {
         if (sp.length < 2) return;
         b.path("M" + sp.map((p) => f1(p[0]) + " " + f1(p[1])).join("L") + (close ? "Z" : ""), col, dash);
-        for (let i = 0; i < sp.length - (close ? 0 : 1); i++) { const p = sp[i], q = sp[(i + 1) % sp.length]; obs.push([p[0], p[1], q[0], q[1]]); }
+        for (let i = 0; i < sp.length - (close ? 0 : 1); i++) { const p = sp[i], q = sp[(i + 1) % sp.length]; obs.push([p[0], p[1], q[0], q[1]]); ctx.ln.push([p[0], p[1], q[0], q[1]]); }
       },
       lab(o) { L.push(o); return o; },
     };
@@ -11139,7 +11305,9 @@
   /* برچسب‌ها را جای می‌دهد و متن‌ها را به سازنده می‌افزاید؛ کادرِ نهاییِ محتوا را برمی‌گرداند */
   function dvFinish(R) {
     const { b, L, obs, box } = R;
-    dvPlace(L, obs, box);
+    dvDims(R);
+    dvPlace(L, obs, box, R.ctx.ln);
+    for (let i = 0; i < 2 && dvOwnFix(R); i++) { L.cost = 6; dvPlace(L, obs, box, R.ctx.ln); }
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     const ext = (x, y) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); };
     obs.forEach((o) => { ext(o[0], o[1]); ext(o[2], o[3]); });
@@ -11150,6 +11318,7 @@
       ext(l.cx - l.w / 2, l.cy - l.h / 2); ext(l.cx + l.w / 2, l.cy + l.h / 2);
     });
     (R.extra || []).forEach((p) => ext(p[0], p[1]));
+    (R.notes || []).forEach((t, i) => { const w = dvTextW(t.note, 17) + 4, cx = (x0 + x1) / 2; if (i === 0) y1 += 8; b.text(cx, y1 + 17, t.note, t.noteC || "y", 17, dvIsAr(t.note) ? "" : "n"); ext(cx - w / 2, y1 + 22); ext(cx + w / 2, y1); });
     return { x0: x0, y0: y0, x1: x1, y1: y1 };
   }
 
@@ -11290,7 +11459,7 @@
       }
       if (label) {
         const m = (a1 + d / 2) * D2R, r = r0 + (n - 1) * 4.2;
-        x.lab({ x: B[0] + Math.cos(m) * r, y: B[1] - Math.sin(m) * r, s: label, sz: 15, c: o.lc || "p", dirs: [a1 + d / 2], gap: 3, soft: false, prio: 1, wedge: { x: B[0], y: B[1], r: r, a: Math.abs(d), max: Math.max(r + 30, Math.min(130, Math.min(l1, l2) * 0.8)) } });
+        x.lab({ x: B[0] + Math.cos(m) * r, y: B[1] - Math.sin(m) * r, s: label, sz: 15, c: o.lc || "p", dirs: [a1 + d / 2], gap: 3, soft: false, prio: 1, wedge: { x: B[0], y: B[1], n: S.nolab[b] || b.charAt(0) < "A" ? "" : S.name[b] || b, r: r, a: Math.abs(d), max: Math.max(r + 30, Math.min(130, Math.min(l1, l2) * 0.8)) } });
       }
     });
   }
@@ -11301,11 +11470,9 @@
     dvAdd(S, [], (x) => {
       const P = x.T(p), Q = x.T(q), M = V.mid(P, Q), d = V.sub(Q, P);
       let nrm = V.unit([-d[1], d[0]]);
-      /* اگر نقطه‌ای وسط ضلع است، اندازه‌ی کل ضلع نباید کنار یک نیمه‌ی آن بیفتد */
-      const split = Object.keys(S.shown).some((n) => { const z = S.P[n]; if (!z) return false; const t = x.T(z), L2 = V.dot(d, d) || 1, k = V.dot(V.sub(t, P), d) / L2; return k > 0.08 && k < 0.92 && Math.abs(V.cross(V.sub(t, P), d)) / Math.sqrt(L2) < 2; });
       const away = V.sub(M, x.T(cen || V.cen([p, q])));
       if (V.dot(nrm, away) < 0) nrm = [-nrm[0], -nrm[1]];
-      x.lab({ x: M[0], y: M[1], s: text, sz: sz || 16, c: col || "y", dirs: [Math.atan2(-nrm[1], nrm[0]) / D2R], gap: 4, prio: 2, slide: d, split: split });
+      x.lab({ x: M[0], y: M[1], s: text, sz: sz || 16, c: col || "y", dirs: [Math.atan2(-nrm[1], nrm[0]) / D2R], gap: 4, prio: 2, slide: d, span: [P, Q], nrm: nrm });
     });
   }
   function dvTicks(S, p, q, k, col) {
@@ -11510,8 +11677,8 @@
     else {
       const bv = base != null ? dvVal(base) : null, hv = hgt != null ? dvVal(hgt) : null;
       if (bv && bv.n && !K.s.a) { K.s.a = bv.n; KS.a = KS.a || bv.t; }
-      const onlyBH = hv && hv.n && K.s.a && !K.s.b && !K.s.c && !Object.keys(K.A).length && !K.eq.length;
-      if (onlyBH) { coords = [[K.s.a * 0.62, hv.n], [0, 0], [K.s.a, 0]]; }
+      const onlyBH = hv && hv.n && K.s.a && !K.s.b && !K.s.c && !Object.keys(K.A).length && (!K.eq.length || (K.eq.length === 1 && K.eq[0].indexOf("a") < 0));
+      if (onlyBH) { coords = [[K.s.a * (K.eq.length ? 0.5 : 0.62), hv.n], [0, 0], [K.s.a, 0]]; }
       else {
         sol = dvTriSolve(K);
         if (sol) coords = dvTriCoords(sol);
@@ -11564,7 +11731,7 @@
       if (V.len(V.sub(v, h)) > 20) {
         x.b.path("M" + f1(h[0] + u1[0] * s) + " " + f1(h[1] + u1[1] * s) + "L" + f1(h[0] + (u1[0] + u2[0]) * s) + " " + f1(h[1] + (u1[1] + u2[1]) * s) + "L" + f1(h[0] + u2[0] * s) + " " + f1(h[1] + u2[1] * s), "g");
       }
-      if (label) { const m = V.mid(v, h), nrm = V.unit([-(v[1] - h[1]), v[0] - h[0]]), cen = x.T(V.cen([Vp, Pp, Qp])), sg = V.dot(nrm, V.sub(m, cen)) >= 0 ? 1 : -1; x.lab({ x: m[0], y: m[1], s: label, sz: 16, c: "g", dirs: [Math.atan2(-nrm[1] * sg, nrm[0] * sg) / D2R], gap: 4, prio: 2, slide: V.sub(h, v) }); }
+      if (label) { const m = V.mid(v, h), nrm = V.unit([-(v[1] - h[1]), v[0] - h[0]]), cen = x.T(V.cen([Vp, Pp, Qp])), sg = V.dot(nrm, V.sub(m, cen)) >= 0 ? -1 : 1, an = Math.atan2(-nrm[1] * sg, nrm[0] * sg) / D2R; x.lab({ x: m[0], y: m[1], s: label, sz: 16, c: "g", dirs: [an, an + 180], gap: 5, prio: 2, slide: V.sub(h, v), span: [v, h], nrm: [nrm[0] * sg, nrm[1] * sg] }); }
     });
     return H;
   }
@@ -11886,6 +12053,7 @@
     } else { const q = dvCenterOf(S, a, "incenter"), A = q.P[0], B = q.P[1]; c = q.c; r = Math.abs(V.cross(V.sub(B, A), V.sub(c, A))) / (V.dist(A, B) || 1); }
     dvDrawCircle(S, c, r, dvColOf(a, "g"), false, null);
     dvAdd(S, [c], (x) => { const q = x.T(c); x.b.dot(q[0], q[1], "y", 3.6); });
+    if (names.length === 1 && !S.P[names[0]]) dvDef(S, names[0], c, true);   /* نام مرکز هم دیده شود */
   };
   DV.circumcircle = (S, a) => {
     const { names } = dvNames(a.w);
@@ -11897,6 +12065,7 @@
     } else { const q = dvCenterOf(S, a, "circumcenter"); c = q.c; r = V.dist(c, q.P[0]); }
     dvDrawCircle(S, c, r, dvColOf(a, "g"), false, null);
     dvAdd(S, [c], (x) => { const q = x.T(c); x.b.dot(q[0], q[1], "y", 3.6); });
+    if (names.length === 1 && !S.P[names[0]]) dvDef(S, names[0], c, true);   /* نام مرکز هم دیده شود */
   };
 
   /* ---------- چهارضلعی‌های آماده و چندضلعی منتظم ---------- */
@@ -11920,7 +12089,7 @@
       if (d1 != null && d2 != null && dvVal(d1).n != null && dvVal(d2).n != null) { const p = num(d1, 6) / 2, q = num(d2, 4) / 2; P = [[-p, 0], [0, -q], [p, 0], [0, q]]; extra = { d1: txt(d1), d2: txt(d2) }; }
       else {
         const s = num(Ks, 4), ang = Math.max(20, Math.min(160, num(dvK(a, "angle", "deg", "زاویه"), 60))) * D2R, p = s * Math.cos(ang / 2), q = s * Math.sin(ang / 2);
-        P = [[-p, 0], [0, -q], [p, 0], [0, q]]; lab[0] = txt(Ks);
+        P = ang > Math.PI / 2 + 0.01 ? [[0, -p], [q, 0], [0, p], [-q, 0]] : [[-p, 0], [0, -q], [p, 0], [0, q]]; lab[0] = txt(Ks);   /* زاویه‌ی باز پایین می‌آید تا جای عددش باز باشد */
       }
       P = P.map((p) => [p[0], p[1]]);
     } else if (kind === "parallelogram") {
@@ -11937,7 +12106,7 @@
       P = [[0, 0], [b1, 0], [off + b2, hh], [off, hh]]; lab[0] = txt(dvK(a, "b1", "base", "قاعده")); lab[2] = txt(dvK(a, "b2", "top")); lab[1] = txt(leg);
       extra = { h: dvK(a, "h", "height", "ارتفاع") != null ? txt(dvK(a, "h", "height", "ارتفاع")) : null, iso: !dvHasW(a, "right") };
     } else {   /* kite */
-      const d1 = num(dvK(a, "d1"), 7), d2 = num(dvK(a, "d2"), 4.4); P = [[0, 0], [d2 / 2, d1 * 0.32], [0, d1], [-d2 / 2, d1 * 0.32]]; extra = { kite: true };
+      const d1 = num(dvK(a, "d1"), 7), d2 = num(dvK(a, "d2"), 4.4); P = [[0, 0], [d2 / 2, d1 * 0.32], [0, d1], [-d2 / 2, d1 * 0.32]]; const q1 = dvK(a, "d1", "قطر1"), q2 = dvK(a, "d2", "قطر2"); extra = { kite: true, d1: q1 != null ? txt(q1) : null, d2: q2 != null ? txt(q2) : null };
     }
     N.forEach((n, i) => dvDef(S, n, P[i], true));
     const col = dvColOf(a, "w"), fill = a.kv.fill != null ? dvCol(a.kv.fill, "y") : (dvHasW(a, "fill") ? "y" : null);
@@ -11949,8 +12118,8 @@
     if (kind === "rect" || kind === "square") { for (let i = 0; i < 4; i++) dvAngleMark(S, N[(i + 3) % 4], N[i], N[(i + 1) % 4], "", { right: true }); }
     if (kind === "square" || kind === "rhombus") { for (let i = 0; i < 4; i++) dvTicks(S, P[i], P[(i + 1) % 4], 1, "y"); }
     if (kind === "rect" || kind === "square") { if (dvHasW(a, "diag", "diagonal", "قطر")) { dvSeg(S, N[0], N[2], "g", true); dvSeg(S, N[1], N[3], "g", true); } }
-    if (kind === "rhombus") {
-      const O = [0, 0];
+    if (kind === "rhombus" || kind === "kite") {
+      const O = kind === "kite" ? [0, P[1][1]] : [0, 0];
       if (dvHasW(a, "diag", "diagonal", "قطر") || (extra && (extra.d1 || extra.d2))) {
         dvAdd(S, [], (x) => { x.seg(x.T(P[0]), x.T(P[2]), "g", "d"); x.seg(x.T(P[1]), x.T(P[3]), "g", "d"); const o = x.T(O), s = 8, e1 = V.unit(V.sub(x.T(P[2]), o)), e2 = V.unit(V.sub(x.T(P[3]), o)); x.b.path("M" + f1(o[0] + e1[0] * s) + " " + f1(o[1] + e1[1] * s) + "L" + f1(o[0] + (e1[0] + e2[0]) * s) + " " + f1(o[1] + (e1[1] + e2[1]) * s) + "L" + f1(o[0] + e2[0] * s) + " " + f1(o[1] + e2[1] * s), "g"); });
         if (extra && extra.d1) dvSideLabel(S, P[0], P[2], extra.d1, "y", [0, -0.01]);
@@ -11965,7 +12134,7 @@
     if (kind === "parallelogram" || kind === "rect") { dvAdd(S, [], () => {}); }
     const gv = kind === "parallelogram" || (kind === "rhombus" && !extra) ? dvK(a, "angle", "deg", "زاویه") : null;
     if (gv != null) dvAngleMark(S, N[1], N[0], N[3], dvDeg(gv));
-    if (kind === "parallelogram") { dvTicks(S, P[0], P[1], 1, "y"); dvTicks(S, P[3], P[2], 1, "y"); dvTicks(S, P[1], P[2], 2, "y"); dvTicks(S, P[0], P[3], 2, "y"); }
+    if (kind === "parallelogram") { if (!extra || extra.h == null) { dvTicks(S, P[0], P[1], 1, "y"); dvTicks(S, P[3], P[2], 1, "y"); } dvTicks(S, P[1], P[2], 2, "y"); dvTicks(S, P[0], P[3], 2, "y"); }
     if (kind === "kite") { dvTicks(S, P[0], P[1], 1, "y"); dvTicks(S, P[0], P[3], 1, "y"); dvTicks(S, P[2], P[1], 2, "y"); dvTicks(S, P[2], P[3], 2, "y"); }
   }
   ["rect", "square", "rhombus", "parallelogram", "trapezoid", "kite"].forEach((k) => { DV[k] = (S, a) => dvQuad(S, a, k); });
