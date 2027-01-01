@@ -1235,7 +1235,7 @@
   function draftInfo() {
     const d = store.get("quizDraft", null);
     if (!d || !Array.isArray(d.questions) || ACTIVE_MODES.indexOf(d.type) < 0) return null;
-    const meaningful = (d.title && String(d.title).trim()) || d.questions.some((q) => q && q.text && String(q.text).trim());
+    const meaningful = (d.title && String(d.title).trim()) || d.questions.some((q) => q && ((q.text && String(q.text).trim()) || q.fig));
     return meaningful ? d : null;
   }
 
@@ -1271,7 +1271,7 @@
       "<p>موضوع را بنویسید یا فایل جزوه‌تان را بدهید؛ آزمون خودکار ساخته می‌شود و لینکش را همان‌جا می‌گیرید. هر سؤال ۱ پولک است.</p></a>" +
       ["tf", "mcq", "essay", "mixed"].map(card).join("") + "</div>";
     const dropBtn = document.getElementById("dropDraft");
-    if (dropBtn) dropBtn.addEventListener("click", () => { store.del("quizDraft"); viewChoose(); });
+    if (dropBtn) dropBtn.addEventListener("click", () => { figDrop(figDraftIds(draft)); store.del("quizDraft"); viewChoose(); });
 
     /* انتخاب مخاطب: عمومی یا یکی از گروه‌هایی که مالک یا مدیرش هستید */
     const myTok = routeToken;
@@ -1324,9 +1324,444 @@
     loadOwned();
   }
 
+  /* ---------- عکس و شکل سؤال ----------
+     هر سؤال می‌تواند یک fig داشته باشد:
+       { k: "p", id, w, h }  عکسی که روی سرور ذخیره شده است
+       { k: "d", s }         شکلی که سایت خودش از روی یک توضیح کوتاه می‌کشد (همان موتورِ تخته‌ی معلم)
+       { k: "l", l, w, h }   فقط داخل صفحه‌ی ساخت: عکسی که هنوز روی همین دستگاه است و موقع ثبت آزمون فرستاده می‌شود */
+  const FIG = { maxEdge: 1400, srcEdge: 2200, maxBytes: 380 * 1024, maxFile: 40 * 1024 * 1024, cfg: null, p: null };
+  const FIG_ID = /^[0-9a-f]{32}$/;
+  const figUrl = (id) => cfg.SUPABASE_URL + "/functions/v1/img/" + id;
+  /* آیا قابلیت عکس روی سرور نصب است؟ اگر نبود، دکمه‌هایش اصلاً نشان داده نمی‌شود */
+  function figReady() {
+    if (FIG.cfg) return Promise.resolve(true);
+    if (!FIG.p) {
+      FIG.p = rpc("qi_cfg", {}).then((r) => { FIG.p = null; if (r && r.ok) FIG.cfg = r; return !!FIG.cfg; }, () => { FIG.p = null; return false; });
+    }
+    return FIG.p;
+  }
+  function figNorm(f) {
+    if (!f || typeof f !== "object") return null;
+    if (f.k === "p" && FIG_ID.test(String(f.id))) return { k: "p", id: String(f.id), w: Math.max(1, Math.min(6000, Math.round(Number(f.w)) || 800)), h: Math.max(1, Math.min(6000, Math.round(Number(f.h)) || 600)) };
+    if (f.k === "d" && typeof f.s === "string" && f.s.length <= 1500 && figSvg(f.s)) return { k: "d", s: f.s };
+    return null;
+  }
+  /* شکلِ کشیدنی → SVG آماده (یا "" اگر خوانده نشد) */
+  const figSvgC = new Map();
+  function figSvg(s) {
+    if (figSvgC.has(s)) return figSvgC.get(s);
+    let out = "";
+    try {
+      const p = ttFigParse("[[" + s.replace(/[\r\n]+/g, " ; ") + "]]");
+      const h = p && !p.bad ? ttFigHtml(Object.assign({}, p, { cap: "" }), true) : null;
+      const m = h ? /<svg[\s\S]*<\/svg>/.exec(h) : null;
+      if (m) out = m[0].replace('class="tt-fg still"', 'class="qf-d"').replace(/ style="--d:[^";]*(;fill-opacity:[^"]*)?"/g, (x, o) => (o ? ' style="' + o.slice(1) + '"' : "")).replace(/ role="img" aria-label="[^"]*"/, ' aria-hidden="true"');
+    } catch (e) { out = ""; }
+    if (out.length > 300000) out = "";   /* دستورِ ساختگی و سنگین */
+    if (figSvgC.size > 400) figSvgC.clear();
+    figSvgC.set(s, out);
+    return out;
+  }
+  /* رنگ‌های شکل روی کاغذ سفید (سایت، چاپ و فایل Word) */
+  const FIG_DCSS = (r) => r + ".c{fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}" + r + ".c.d{stroke-width:1.8;stroke-dasharray:6 5}" + r + ".c.th,"+ r + ".c.mn{stroke-width:1.4}" + r + ".c.tk{stroke-width:4.4}" +
+    r + ".fl{stroke:none;fill-opacity:.18}" + r + ".t{unicode-bidi:plaintext;font-family:Vazirmatn,Tahoma,sans-serif;font-size:16px;font-weight:700;text-anchor:middle;stroke:none}" +
+    r + ".t.n{direction:ltr;unicode-bidi:embed}" + r + ".t.ea{text-anchor:end}" + r + ".t.sa{text-anchor:start}" + r + ".t.n.ea{text-anchor:start}" + r + ".t.n.sa{text-anchor:end}" +
+    [["w", "#1B2A23"], ["y", "#A85A00"], ["g", "#14684A"], ["p", "#B83A33"], ["b", "#1D62A8"]].map((c) => r + ".c." + c[0] + "{stroke:" + c[1] + "}" + r + ".t." + c[0] + "," + r + ".dt." + c[0] + "," + r + ".fl." + c[0] + "{fill:" + c[1] + "}").join("") +
+    r + ".c.w.mn{stroke:#6B7A72}" + r + ".c.gr{stroke-width:1;stroke:#D5DDD8}";
+
+  function figCss() {
+    if (document.getElementById("pz-fig")) return;
+    const st = document.createElement("style");
+    st.id = "pz-fig";
+    st.textContent =
+      ".qf{margin:12px 0 14px;display:flex;justify-content:center}" +
+      ".qf-b{position:relative;display:block;padding:0;margin:0;border:1px solid var(--line-2);border-radius:14px;background:#fff;overflow:hidden;cursor:zoom-in;color:#1B2A23;font:inherit;line-height:0;max-width:100%;width:min(100%,calc(360px*var(--r)),calc(var(--w)*1px));aspect-ratio:var(--r);box-sizing:content-box}" +
+      ".qf-b img{display:block;width:100%;height:100%;object-fit:contain}" +
+      ".qf-b.dr{width:min(100%,360px);padding:10px 14px;aspect-ratio:auto;box-sizing:border-box}.qf-b.dr svg{display:block;width:100%;height:auto;max-height:330px;overflow:visible}" +
+      ".qf-b:focus-visible{outline:3px solid var(--accent);outline-offset:3px}" +
+      ".qf-b.wait{min-height:96px;min-width:min(200px,100%);background:linear-gradient(100deg,#eef2ef 30%,#fafcfb 50%,#eef2ef 70%) 0 0/220% 100%;animation:qfSh 1.3s linear infinite}.qf-b.wait img{opacity:0}@keyframes qfSh{to{background-position:-220% 0}}" +
+      ".qf-e{display:none;position:absolute;inset:0;align-items:center;justify-content:center;padding:10px;text-align:center;font-size:.92rem;font-weight:700;line-height:1.8;background:#fff;color:#8A3A2E}.qf-b.bad{min-height:96px;min-width:min(240px,100%);cursor:pointer}.qf-b.bad .qf-e{display:flex}" +
+      ".dq .qf,.es-q .qf{margin:4px 0 12px;justify-content:flex-start}.dq .qf-b,.es-q .qf-b{width:min(100%,calc(220px*var(--r)),calc(var(--w)*1px))}.dq .qf-b.dr,.es-q .qf-b.dr{width:min(100%,260px)}" +
+      FIG_DCSS(".qf-d ") +
+      /* بزرگ‌نمایی */
+      ".qz{position:fixed;inset:0;z-index:140;background:rgba(6,18,13,.93);touch-action:none;overflow:hidden;animation:mfade .18s ease both}" +
+      ".qz-i{position:absolute;left:0;top:0;transform-origin:0 0;background:#fff;border-radius:8px;user-select:none;-webkit-user-select:none;will-change:transform;cursor:grab}.qz-i img,.qz-i svg{display:block;width:100%;height:100%;pointer-events:none;-webkit-user-drag:none}.qz-i.dr{padding:0}" +
+      ".qz-x{position:absolute;top:calc(12px + env(safe-area-inset-top));inset-inline-start:12px;display:flex;align-items:center;gap:8px;height:46px;padding:0 18px;border:0;border-radius:99px;background:#fff;color:#14211B;font:inherit;font-weight:800;cursor:pointer}.qz-x svg{width:18px;height:18px}" +
+      ".qz-z{position:absolute;bottom:calc(16px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;gap:8px}.qz-z button{width:52px;height:52px;border:0;border-radius:50%;background:#fff;color:#14211B;font-size:1.6rem;line-height:1;cursor:pointer}" +
+      ".qz button:focus-visible{outline:3px solid #7FDDB4;outline-offset:3px}" +
+      /* ساخت و ویرایش */
+      ".q-fig{margin:10px 0 4px}.q-fig:empty{display:none}.qe-add{display:inline-flex;align-items:center;gap:8px}.qe-add svg{width:20px;height:20px}" +
+      ".qe-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}" +
+      ".qe-box{display:flex;flex-direction:column;gap:10px;padding:12px;border:1.5px solid var(--line);border-radius:18px;background:var(--field)}.qe-box .qf{margin:0}.qe-box .qe-row{justify-content:center}" +
+      ".qe-busy{display:flex;align-items:center;gap:10px;color:var(--muted);font-weight:700;padding:8px 2px}.qe-busy::before{content:\"\";width:18px;height:18px;border-radius:50%;border:2.5px solid var(--line-2);border-top-color:var(--accent);animation:qeSp .8s linear infinite}@keyframes qeSp{to{transform:rotate(1turn)}}" +
+      ".qe-err{color:var(--bad);font-weight:700;margin:8px 0 0}" +
+      ".q.fig-over{outline:3px dashed var(--accent);outline-offset:-3px}" +
+      /* برش */
+      ".qc-box{width:min(720px,100%)}.qc-st{direction:ltr;position:relative;flex:1 1 auto;min-height:180px;height:58vh;margin:0;background:#101B16;touch-action:none;overflow:hidden;user-select:none;-webkit-user-select:none}" +
+      ".qc-im{position:absolute;left:50%;top:50%}.qc-im canvas{display:block;width:100%;height:100%}" +
+      ".qc-cl{position:absolute;inset:0;overflow:hidden;pointer-events:none}.qc-cl i{position:absolute;box-shadow:0 0 0 4000px rgba(8,16,12,.62)}" +
+      ".qc-r{position:absolute;box-sizing:border-box;border:2px solid #fff;cursor:move;box-shadow:0 0 0 1px rgba(0,0,0,.45)}" +
+      ".qc-r b{position:absolute;width:44px;height:44px;margin:-22px;display:grid;place-items:center}.qc-r b::after{content:\"\";width:18px;height:18px;border-radius:50%;background:#fff;border:3px solid #1C8059;box-sizing:border-box;box-shadow:0 1px 4px rgba(0,0,0,.5)}" +
+      ".qc-r b[data-h=n]::after,.qc-r b[data-h=s]::after{width:26px;height:10px;border-radius:6px}.qc-r b[data-h=e]::after,.qc-r b[data-h=w]::after{width:10px;height:26px;border-radius:6px}" +
+      ".qc-h{margin:0;padding:12px 18px 0;text-align:center;color:var(--muted);font-size:.95rem}" +
+      ".qc-f{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 16px 16px}.qc-f .btn{margin:0;width:auto}.qc-f .ok{margin-inline-start:auto}" +
+      "@media (max-width:520px){.modal.qc{padding:0}.qc-box{height:100%;max-height:100%!important;border-radius:0!important;border:0!important}.qc-st{height:auto}.qc-f .ok{flex:1 1 100%;order:-1}.qc-f .btn.small{flex:1}}" +
+      "@media (prefers-reduced-motion:reduce){.qz,.qf-b.wait,.qe-busy::before{animation:none}}";
+    document.head.appendChild(st);
+  }
+  /* HTML شکل یک سؤال؛ n = شماره‌ی سؤال. src فقط برای عکسِ روی دستگاه (صفحه‌ی ساخت) */
+  function figHtml(f, n, src) {
+    const g = src ? f : figNorm(f);
+    if (!g) return "";
+    figCss();
+    const lab = n ? " سؤال " + faNum(n) : "";
+    if (g.k === "d") return '<div class="qf"><button type="button" class="qf-b dr" data-qf aria-label="شکل' + lab + '؛ برای بزرگ شدن بزنید">' + figSvg(g.s) + "</button></div>";
+    return '<div class="qf"><button type="button" class="qf-b wait" data-qf style="--w:' + g.w + ";--r:" + (g.w / g.h).toFixed(4) + '" aria-label="عکس' + lab + '؛ برای بزرگ شدن بزنید">' +
+      '<img class="qf-i" src="' + esc(src || figUrl(g.id)) + '" alt="عکس' + lab + '" width="' + g.w + '" height="' + g.h + '" ' + (src ? "" : 'loading="lazy" ') + 'decoding="async" draggable="false"><span class="qf-e">عکس باز نشد.<br>برای تلاش دوباره بزنید.</span></button></div>';
+  }
+  /* عکس سؤال بعدی زودتر گرفته می‌شود تا موقع ورق زدن منتظر نمانند */
+  const figPre = (card) => { if (card) card.querySelectorAll("img.qf-i").forEach((im) => { im.loading = "eager"; }); };
+  const figIsImg = (t) => !!(t && t.classList && t.classList.contains("qf-i"));
+  document.addEventListener("load", (e) => { if (figIsImg(e.target)) { const b = e.target.closest(".qf-b"); if (b) b.classList.remove("wait", "bad"); } }, true);
+  /* اینترنت ضعیف: چند بار خودکار دوباره تلاش می‌کند و بعد دکمه‌ی تلاش دوباره می‌آید */
+  document.addEventListener("error", (e) => {
+    const im = e.target;
+    if (!figIsImg(im)) return;
+    const b = im.closest(".qf-b"), k = Number(im.dataset.k) || 0;
+    if (!b) return;
+    if (!/^https?:/.test(im.src) || k >= 4) { b.classList.remove("wait"); b.classList.add("bad"); return; }
+    im.dataset.k = String(k + 1);
+    b.classList.add("wait");
+    setTimeout(() => { if (im.isConnected) im.src = im.src.split("?")[0] + "?r=" + (k + 1) + "-" + Date.now().toString(36); }, [900, 2500, 6000, 12000][k] * (0.7 + Math.random() * 0.6));
+  }, true);
+  document.addEventListener("click", (e) => {
+    const b = e.target && e.target.closest ? e.target.closest("[data-qf]") : null;
+    if (!b) return;
+    e.preventDefault();
+    const im = b.querySelector("img.qf-i");
+    if (b.classList.contains("bad") && im) { im.dataset.k = "0"; b.classList.remove("bad"); b.classList.add("wait"); im.src = im.src.split("?")[0] + "?r=" + Date.now().toString(36); return; }
+    if (im && b.classList.contains("wait")) return;
+    figZoom(b);
+  });
+
+  /* نمای بزرگ: دو انگشت، چرخ ماوس، دوبار زدن یا دکمه‌ها؛ «برگشت» گوشی فقط همین را می‌بندد و آزمون سر جایش می‌ماند */
+  let figZoomClose = null;
+  function figZoom(btn) {
+    if (figZoomClose) return;
+    const im = btn.querySelector("img.qf-i"), sv = btn.querySelector("svg");
+    const vb = sv ? String(sv.getAttribute("viewBox")).split(" ").map(Number) : null;
+    const nw = im ? im.naturalWidth || 800 : vb[2], nh = im ? im.naturalHeight || 600 : vb[3];
+    const ov = document.createElement("div");
+    ov.className = "qz";
+    ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-label", "نمای بزرگ عکس");
+    ov.innerHTML = '<div class="qz-i' + (sv ? " dr" : "") + '"></div><button type="button" class="qz-x">' + ICONS.cross + 'بستن</button><div class="qz-z"><button type="button" data-z="1" aria-label="بزرگ‌تر">+</button><button type="button" data-z="-1" aria-label="کوچک‌تر">−</button></div>';
+    const box = ov.firstChild;
+    if (im) { const c = new Image(); c.src = im.currentSrc || im.src; c.alt = im.alt; c.draggable = false; box.appendChild(c); } else box.appendChild(sv.cloneNode(true));
+    let W = 0, H = 0, bw = 0, bh = 0, s = 1, x = 0, y = 0;
+    const pad = sv ? 18 : 0;
+    const put = () => {
+      const cw = bw * s, ch = bh * s;
+      x = cw <= W ? (W - cw) / 2 : Math.min(0, Math.max(W - cw, x));
+      y = ch <= H ? (H - ch) / 2 : Math.min(0, Math.max(H - ch, y));
+      box.style.transform = "translate(" + x.toFixed(1) + "px," + y.toFixed(1) + "px) scale(" + s.toFixed(4) + ")";
+    };
+    const fit = () => {
+      W = ov.clientWidth; H = ov.clientHeight;
+      const k = Math.min((W - 20) / (nw + 2 * pad), (H - 40) / (nh + 2 * pad), sv ? 3.2 : 2);
+      bw = (nw + 2 * pad) * k; bh = (nh + 2 * pad) * k;
+      box.style.width = bw + "px"; box.style.height = bh + "px"; box.style.padding = pad * k + "px"; box.style.boxSizing = "border-box";
+      put();
+    };
+    const zoomAt = (ns, px, py) => { ns = Math.max(1, Math.min(6, ns)); const r = ns / s; x = px - (px - x) * r; y = py - (py - y) * r; s = ns; put(); };
+    const pts = new Map();
+    let moved = 0, tapT = 0, tapX = 0, tapY = 0, base = null;
+    ov.addEventListener("pointerdown", (e) => {
+      if (e.target.closest("button")) return;
+      try { ov.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ }
+      pts.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pts.size === 1) moved = 0;
+      if (pts.size === 2) { const p = Array.from(pts.values()); base = { d: Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]) || 1, s: s }; moved = 99; }
+    });
+    ov.addEventListener("pointermove", (e) => {
+      const p = pts.get(e.pointerId);
+      if (!p) return;
+      const dx = e.clientX - p[0], dy = e.clientY - p[1];
+      pts.set(e.pointerId, [e.clientX, e.clientY]);
+      moved += Math.abs(dx) + Math.abs(dy);
+      if (pts.size === 1) { x += dx; y += dy; put(); }
+      else if (pts.size === 2 && base) { const q = Array.from(pts.values()); x += dx / 2; y += dy / 2; zoomAt(base.s * Math.hypot(q[0][0] - q[1][0], q[0][1] - q[1][1]) / base.d, (q[0][0] + q[1][0]) / 2, (q[0][1] + q[1][1]) / 2); }
+    });
+    const up = (e) => {
+      if (!pts.delete(e.pointerId)) return;
+      if (pts.size < 2) base = null;
+      if (e.type === "pointercancel" || pts.size || moved > 10) return;
+      const r = box.getBoundingClientRect(), inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      if (!inside) { close(); return; }
+      const now = Date.now();
+      if (now - tapT < 320 && Math.hypot(e.clientX - tapX, e.clientY - tapY) < 40) { tapT = 0; zoomAt(s > 1.05 ? 1 : 2.5, e.clientX, e.clientY); } else { tapT = now; tapX = e.clientX; tapY = e.clientY; }
+    };
+    ov.addEventListener("pointerup", up);
+    ov.addEventListener("pointercancel", up);
+    ov.addEventListener("wheel", (e) => { e.preventDefault(); zoomAt(s * Math.exp(-e.deltaY * 0.0016), e.clientX, e.clientY); }, { passive: false });
+    ov.querySelector(".qz-z").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) zoomAt(s * (b.dataset.z === "1" ? 1.6 : 1 / 1.6), W / 2, H / 2); });
+    const onKey = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
+      else if (e.key === "+" || e.key === "=") zoomAt(s * 1.4, W / 2, H / 2);
+      else if (e.key === "-") zoomAt(s / 1.4, W / 2, H / 2);
+      else if (e.key === "Tab") { const f = Array.from(ov.querySelectorAll("button")), i = f.indexOf(document.activeElement); e.preventDefault(); f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus(); }
+    };
+    const po = document.body.style.overflow;
+    let pushed = false, done = false;
+    function close(fromNav) {
+      if (done) return;
+      done = true;
+      figZoomClose = null;
+      document.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("resize", fit);
+      document.body.style.overflow = po;
+      ov.remove();
+      if (btn.isConnected) btn.focus({ preventScroll: true });
+      if (pushed && !fromNav) { figZoomSkip = Date.now(); try { history.back(); } catch (e) { figZoomSkip = 0; } }
+    }
+    ov.querySelector(".qz-x").addEventListener("click", () => close());
+    document.body.appendChild(ov);
+    document.body.style.overflow = "hidden";
+    document.addEventListener("keydown", onKey, true);
+    window.addEventListener("resize", fit);
+    fit();
+    try { history.pushState({ qz: 1 }, "", location.href); pushed = true; } catch (e) { pushed = false; }
+    figZoomClose = close;
+    ov.querySelector(".qz-x").focus({ preventScroll: true });
+  }
+  let figZoomSkip = 0;
+  /* برگشت مرورگر: true یعنی مربوط به همین پنجره بود و صفحه نباید عوض شود */
+  function figNav() {
+    if (figZoomClose) { figZoomClose(true); return true; }
+    if (figZoomSkip) { const ok = Date.now() - figZoomSkip < 1500; figZoomSkip = 0; return ok; }
+    return false;
+  }
+
+  /* ---- عکس روی دستگاه: تا ثبت آزمون در همین مرورگر می‌ماند تا پیش‌نویس کامل بماند ---- */
+  const figMem = new Map();      /* شناسه → { b: عکس آماده، s: عکس پیش از برش، w, h, u: نشانی موقت } */
+  let figDbP = null;
+  function figDb() {
+    if (!figDbP) {
+      figDbP = new Promise((res) => {
+        let rq;
+        try { rq = indexedDB.open("pz-img", 1); } catch (e) { res(null); return; }
+        rq.onupgradeneeded = () => { try { rq.result.createObjectStore("i", { keyPath: "l" }); } catch (e) { /* ignore */ } };
+        rq.onsuccess = () => res(rq.result);
+        rq.onerror = () => res(null);
+        rq.onblocked = () => res(null);
+        setTimeout(() => res(null), 4000);
+      });
+    }
+    return figDbP;
+  }
+  async function figTx(mode, fn) {
+    const db = await figDb();
+    if (!db) return null;
+    return new Promise((res) => {
+      try {
+        const tx = db.transaction("i", mode), rq = fn(tx.objectStore("i"));
+        tx.oncomplete = () => res(rq ? rq.result : null);
+        tx.onerror = tx.onabort = () => res(null);
+      } catch (e) { res(null); }
+    });
+  }
+  async function figKeep(l, r, save) {
+    figMem.set(l, r);
+    if (!save) return;
+    /* بعضی مرورگرها Blob را در IndexedDB نگه نمی‌دارند؛ خودِ بایت‌ها ذخیره می‌شود */
+    try { const b = await r.b.arrayBuffer(), s = r.s && r.s !== r.b ? await r.s.arrayBuffer() : null; await figTx("readwrite", (st) => st.put({ l: l, b: b, bt: r.b.type, s: s, st: r.s ? r.s.type : "", w: r.w, h: r.h, t: Date.now() })); } catch (e) { /* فقط در حافظه می‌ماند */ }
+  }
+  async function figRec(l) {
+    if (figMem.has(l)) return figMem.get(l);
+    const v = await figTx("readonly", (st) => st.get(l));
+    if (!v || !v.b) return null;
+    const r = { b: new Blob([v.b], { type: v.bt }), w: v.w, h: v.h };
+    r.s = v.s ? new Blob([v.s], { type: v.st }) : r.b;
+    figMem.set(l, r);
+    return r;
+  }
+  function figDrop(ls) {
+    ls.forEach((l) => { const r = figMem.get(l); if (r && r.u) URL.revokeObjectURL(r.u); figMem.delete(l); });
+    if (ls.length) figTx("readwrite", (st) => { ls.forEach((l) => st.delete(l)); return null; });
+  }
+  const figDraftIds = (d) => (d && Array.isArray(d.questions) ? d.questions.map((q) => (q && q.fig && q.fig.k === "l" ? q.fig.l : "")).filter(Boolean) : []);
+  /* عکس‌هایی که پیش‌نویسشان دیگر نیست پاک می‌شود */
+  async function figSweep() {
+    const keep = new Set(figDraftIds(store.get("quizDraft", null)));
+    const all = await figTx("readonly", (st) => st.getAll());
+    if (!Array.isArray(all)) return;
+    figDrop(all.filter((v) => !keep.has(v.l) && !figMem.has(v.l) && Date.now() - v.t > 864e5).map((v) => v.l));
+  }
+
+  /* هر عکسی (جهت‌دار، خیلی بزرگ، شفاف) → یک بوم سفید با اندازه‌ی معقول */
+  function figDecode(blob, edge) {
+    return new Promise((res, rej) => {
+      const u = URL.createObjectURL(blob), im = new Image();
+      const bad = () => { URL.revokeObjectURL(u); rej(new Error(/hei[cf]/i.test(blob.type + " " + (blob.name || "")) ? "این عکس با فرمت HEIC است و مرورگر شما آن را باز نمی‌کند؛ لطفاً JPG یا PNG بدهید." : "این فایل باز نشد؛ لطفاً یک عکس JPG یا PNG بدهید.")); };
+      im.onload = () => {
+        try {
+          const w0 = im.naturalWidth || 800, h0 = im.naturalHeight || 600, k = Math.min(1, edge / Math.max(w0, h0));
+          const c = document.createElement("canvas");
+          c.width = Math.max(1, Math.round(w0 * k)); c.height = Math.max(1, Math.round(h0 * k));
+          const x = c.getContext("2d");
+          x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height);
+          x.imageSmoothingQuality = "high";
+          x.drawImage(im, 0, 0, c.width, c.height);
+          URL.revokeObjectURL(u);
+          res(c);
+        } catch (e) { bad(); }
+      };
+      im.onerror = bad;
+      im.src = u;
+    });
+  }
+  const figBlob = (c, type, q) => new Promise((res, rej) => { try { c.toBlob((b) => (b ? res(b) : rej(new Error("آماده کردن عکس ممکن نشد."))), type, q); } catch (e) { rej(new Error("آماده کردن عکس ممکن نشد.")); } });
+  function figScale(c, sx, sy, sw, sh, edge) {
+    const k = Math.min(1, edge / Math.max(sw, sh)), o = document.createElement("canvas");
+    o.width = Math.max(1, Math.round(sw * k)); o.height = Math.max(1, Math.round(sh * k));
+    const x = o.getContext("2d");
+    x.fillStyle = "#fff"; x.fillRect(0, 0, o.width, o.height);
+    x.imageSmoothingQuality = "high";
+    x.drawImage(c, sx, sy, sw, sh, 0, 0, o.width, o.height);
+    return o;
+  }
+  /* شکل‌های خطی با PNG تیزتر و سبک‌ترند و عکس‌ها با JPEG؛ هر کدام سبک‌تر بود */
+  async function figEncode(c, max) {
+    max = max || FIG.maxBytes;
+    let cur = c;
+    for (let i = 0; i < 6; i++) {
+      const j = await figBlob(cur, "image/jpeg", [0.88, 0.8, 0.72, 0.72, 0.7, 0.65][i]);
+      let best = j;
+      if (i === 0 && cur.width * cur.height <= 2.2e6) { const p = await figBlob(cur, "image/png"); if (p.size <= j.size * 1.15) best = p; }
+      if (best.size <= max) return { b: best, w: cur.width, h: cur.height };
+      if (i >= 2) cur = figScale(cur, 0, 0, cur.width, cur.height, Math.round(Math.max(cur.width, cur.height) * 0.8));
+    }
+    throw new Error("این عکس بیش از حد سنگین است.");
+  }
+
+  /* پنجره‌ی برش: گوشه‌ها را می‌کشند؛ خروجی بومِ بریده‌شده یا null (انصراف) */
+  function figCrop(src) {
+    figCss();
+    return new Promise((resolve) => {
+      let cv = src, r = [0, 0, 1, 1], W = 1, H = 1, done = false;
+      const back = document.activeElement;
+      const ov = document.createElement("div");
+      ov.className = "modal qc";
+      ov.innerHTML = '<div class="modal-box qc-box" role="dialog" aria-modal="true" aria-labelledby="qcT"><div class="modal-head"><h2 id="qcT">کدام قسمت عکس بماند؟</h2><button class="btn ghost small" type="button" data-a="x">انصراف</button></div>' +
+        '<div class="qc-st"><div class="qc-im"><div class="qc-cl"><i></i></div><div class="qc-r">' + ["nw", "n", "ne", "e", "se", "s", "sw", "w"].map((h) => '<b data-h="' + h + '"></b>').join("") + "</div></div></div>" +
+        '<p class="qc-h">گوشه‌ها را بکشید تا فقط شکل سؤال بماند.</p>' +
+        '<div class="qc-f"><button class="btn ghost small" type="button" data-a="rot">چرخاندن</button><button class="btn ghost small" type="button" data-a="all">کل عکس</button><button class="btn ok" type="button" data-a="ok">گذاشتن عکس</button></div></div>';
+      const st = ov.querySelector(".qc-st"), box = ov.querySelector(".qc-im"), rc = ov.querySelector(".qc-r"), sh = ov.querySelector(".qc-cl i");
+      const pos = { nw: [0, 0], n: [0.5, 0], ne: [1, 0], e: [1, 0.5], se: [1, 1], s: [0.5, 1], sw: [0, 1], w: [0, 0.5] };
+      rc.querySelectorAll("b").forEach((b) => { const p = pos[b.dataset.h]; b.style.left = p[0] * 100 + "%"; b.style.top = p[1] * 100 + "%"; });
+      const paint = () => [rc, sh].forEach((e) => { e.style.left = r[0] * W + "px"; e.style.top = r[1] * H + "px"; e.style.width = (r[2] - r[0]) * W + "px"; e.style.height = (r[3] - r[1]) * H + "px"; });
+      const fit = () => {
+        const aw = Math.max(60, st.clientWidth - 48), ah = Math.max(60, st.clientHeight - 48), k = Math.min(aw / cv.width, ah / cv.height, 2.5);
+        W = cv.width * k; H = cv.height * k;
+        box.style.width = W + "px"; box.style.height = H + "px"; box.style.marginLeft = -W / 2 + "px"; box.style.marginTop = -H / 2 + "px";
+        paint();
+      };
+      const show = () => { const o = box.querySelector("canvas"); if (o) o.remove(); box.insertBefore(cv, box.firstChild); fit(); };
+      let g = null;
+      rc.addEventListener("pointerdown", (e) => {
+        if (g) return;
+        e.preventDefault();
+        const b = e.target.closest("b");
+        g = { id: e.pointerId, h: b ? b.dataset.h : "", x: e.clientX, y: e.clientY, r: r.slice() };
+        try { rc.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ }
+      });
+      rc.addEventListener("pointermove", (e) => {
+        if (!g || e.pointerId !== g.id) return;
+        const dx = (e.clientX - g.x) / W, dy = (e.clientY - g.y) / H, mw = Math.min(1, Math.max(0.03, 36 / W)), mh = Math.min(1, Math.max(0.03, 36 / H)), q = g.r;
+        if (!g.h) { const w = q[2] - q[0], h = q[3] - q[1], a = Math.max(0, Math.min(1 - w, q[0] + dx)), b = Math.max(0, Math.min(1 - h, q[1] + dy)); r = [a, b, a + w, b + h]; }
+        else {
+          const n = q.slice();
+          if (g.h.indexOf("w") >= 0) n[0] = Math.max(0, Math.min(q[2] - mw, q[0] + dx));
+          if (g.h.indexOf("e") >= 0) n[2] = Math.min(1, Math.max(q[0] + mw, q[2] + dx));
+          if (g.h.indexOf("n") >= 0) n[1] = Math.max(0, Math.min(q[3] - mh, q[1] + dy));
+          if (g.h.indexOf("s") >= 0) n[3] = Math.min(1, Math.max(q[1] + mh, q[3] + dy));
+          r = n;
+        }
+        paint();
+      });
+      const end = (e) => { if (g && e.pointerId === g.id) g = null; };
+      rc.addEventListener("pointerup", end); rc.addEventListener("pointercancel", end); rc.addEventListener("lostpointercapture", end);
+      const po = document.body.style.overflow;
+      const close = (v) => {
+        if (done) return;
+        done = true;
+        document.removeEventListener("keydown", onKey, true); window.removeEventListener("resize", fit); window.removeEventListener("pz:nav", nav);
+        document.body.style.overflow = po;
+        ov.remove();
+        if (back && back.isConnected) back.focus({ preventScroll: true });
+        resolve(v);
+      };
+      const nav = () => close(null);
+      const onKey = (e) => {
+        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(null); }
+        else if (e.key === "Tab") { const f = Array.from(ov.querySelectorAll("button")), i = f.indexOf(document.activeElement); e.preventDefault(); f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus(); }
+      };
+      ov.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-a]");
+        if (!b) return;
+        const a = b.dataset.a;
+        if (a === "x") close(null);
+        else if (a === "all") { r = [0, 0, 1, 1]; paint(); }
+        else if (a === "rot") {
+          const o = document.createElement("canvas");
+          o.width = cv.height; o.height = cv.width;
+          const x = o.getContext("2d");
+          x.translate(o.width, 0); x.rotate(Math.PI / 2); x.drawImage(cv, 0, 0);
+          cv = o; r = [1 - r[3], r[0], 1 - r[1], r[2]];
+          show();
+        } else if (a === "ok") {
+          const sx = Math.round(r[0] * cv.width), sy = Math.round(r[1] * cv.height), sw = Math.max(1, Math.round((r[2] - r[0]) * cv.width)), h2 = Math.max(1, Math.round((r[3] - r[1]) * cv.height));
+          close({ out: figScale(cv, sx, sy, Math.min(sw, cv.width - sx), Math.min(h2, cv.height - sy), FIG.maxEdge), full: cv });
+        }
+      });
+      document.body.appendChild(ov);
+      document.body.style.overflow = "hidden";
+      document.addEventListener("keydown", onKey, true); window.addEventListener("resize", fit); window.addEventListener("pz:nav", nav);
+      show();
+      ov.querySelector('[data-a="ok"]').focus({ preventScroll: true });
+    });
+  }
+
+  const figB64 = (blob) => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1] || ""); fr.onerror = () => rej(new Error("خواندن عکس ممکن نشد.")); fr.readAsDataURL(blob); });
+  const FIG_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3"/><circle cx="8.6" cy="9.8" r="1.7"/><path d="M4 17.5l5-4.6 3.4 3 3.3-3.3 4.6 4.4"/></svg>';
+  /* عکس‌های تازه را می‌فرستد؛ عکسی که یک بار فرستاده شده دوباره فرستاده نمی‌شود */
+  async function figUpload(questions, say) {
+    const todo = questions.filter((q) => q.fig && q.fig.k === "l" && !q.fig.id);
+    for (let i = 0; i < todo.length; i++) {
+      const f = todo[i].fig;
+      say("در حال فرستادن عکس " + faNum(i + 1) + " از " + faNum(todo.length) + "…");
+      const rec = await figRec(f.l);
+      if (!rec) throw new Error("عکس سؤال " + faNum(questions.indexOf(todo[i]) + 1) + " روی این دستگاه پیدا نشد؛ آن را حذف کنید و دوباره بگذارید.");
+      const data = await figB64(rec.b);
+      let r = null, err = null;
+      for (let a = 0; a < 3 && !r; a++) {
+        if (a) await new Promise((s) => setTimeout(s, 1200 * a));
+        try { r = await rpc("qi_put", { p_token: tokenOf(), p_mime: rec.b.type, p_w: rec.w, p_h: rec.h, p_data: data }); err = null; } catch (e) { err = e; }
+      }
+      if (err) throw err;
+      if (!r || !r.ok) {
+        const e = r && r.error;
+        throw new Error(e === "no_session" ? "نشست شما معتبر نیست؛ دوباره وارد شوید. عکس‌ها و سؤال‌ها همین‌جا می‌ماند." : e === "limit" ? "امروز عکس‌های زیادی فرستاده‌اید؛ فردا دوباره تلاش کنید." : e === "full" ? "فعلاً نمی‌شود عکس تازه ذخیره کرد؛ کمی بعد دوباره تلاش کنید." : "عکس سؤال " + faNum(questions.indexOf(todo[i]) + 1) + " ذخیره نشد؛ عکس دیگری بگذارید.");
+      }
+      f.id = r.id;
+    }
+  }
+  /* سؤالی که خودش داخل عکس است: متن خالی با یک جمله‌ی روشن پر می‌شود */
+  const FIG_TXT = { mcq: "با توجه به عکس، گزینه‌ی درست را انتخاب کنید.", tf: "جمله‌ی داخل عکس درست است یا نادرست؟", essay: "به سؤال داخل عکس پاسخ دهید." };
+
   /* ---------- سازنده‌ی آزمون ---------- */
   function viewBuild(mode, wantDraft, edit) {
     attCss();
+    figCss();
     const M = MODES[mode];
     const allowed = M.types;
     const mixed = allowed.length > 1;
@@ -1337,7 +1772,7 @@
 
     let uid = 0;
     const questions = [];
-    const newQ = (t) => ({ id: ++uid, type: t, text: "", options: ["", "", "", ""], correct: null, tf: null });
+    const newQ = (t) => ({ id: ++uid, type: t, text: "", options: ["", "", "", ""], correct: null, tf: null, fig: null });
     let titleVal = "";
     let descVal = "";
     let restored = false;
@@ -1359,6 +1794,7 @@
           if (Array.isArray(s.options) && s.options.length >= LIMITS.minOpts) q.options = s.options.slice(0, LIMITS.maxOpts).map((o) => String(o).slice(0, LIMITS.opt));
           q.correct = c != null && c >= 0 && c < q.options.length ? c : null;
         }
+        q.fig = figNorm(s.fig);
         questions.push(q);
       });
     } else if (wantDraft) {
@@ -1376,6 +1812,7 @@
           if (Array.isArray(s.options) && s.options.length >= LIMITS.minOpts) q.options = s.options.slice(0, LIMITS.maxOpts).map((o) => String(o).slice(0, LIMITS.opt));
           q.correct = Number.isInteger(s.correct) && s.correct >= 0 && s.correct < q.options.length ? s.correct : null;
           q.tf = s.tf === 0 || s.tf === 1 ? s.tf : null;
+          q.fig = s.fig && s.fig.k === "l" && /^[a-z0-9]{6,40}$/.test(String(s.fig.l)) ? { k: "l", l: s.fig.l, w: Number(s.fig.w) || 800, h: Number(s.fig.h) || 600, id: FIG_ID.test(String(s.fig.id)) ? s.fig.id : "" } : figNorm(s.fig);
           questions.push(q);
         });
       }
@@ -1424,9 +1861,9 @@
       title: titleEl.value,
       description: descEl.value,
       duration: durValue(),
-      questions: questions.map((q) => ({ type: q.type, text: q.text, options: q.options, correct: q.correct, tf: q.tf })),
+      questions: questions.map((q) => Object.assign({ type: q.type, text: q.text, options: q.options, correct: q.correct, tf: q.tf }, q.fig ? { fig: q.fig } : {})),
     });
-    const hasContent = () => titleEl.value.trim() || questions.some((q) => q.text.trim() || q.options.some((o) => o.trim()));
+    const hasContent = () => titleEl.value.trim() || questions.some((q) => q.text.trim() || q.fig || q.options.some((o) => o.trim()));
     const saveDraft = () => {
       draftTimer = 0;
       if (finished || edit) return;
@@ -1439,7 +1876,7 @@
     const attCtl = edit ? null : attBind(app, null, null);
 
     const fresh = document.getElementById("freshBtn");
-    if (fresh) fresh.addEventListener("click", () => { finished = true; clearTimeout(draftTimer); store.del("quizDraft"); const t = withG("/create/" + mode); if (t === curPath()) route(); else go(t); });
+    if (fresh) fresh.addEventListener("click", () => { finished = true; clearTimeout(draftTimer); figDrop(figDraftIds(draftPayload())); store.del("quizDraft"); const t = withG("/create/" + mode); if (t === curPath()) route(); else go(t); });
 
     /* شماره‌گذاری و وضعیت دکمه‌ها */
     function refreshChrome() {
@@ -1517,6 +1954,103 @@
       box.appendChild(add);
     }
 
+    /* ---- عکس سؤال: گذاشتن، برش، عوض کردن و حذف (با امکان برگرداندن) ---- */
+    const figAll = new Set();      /* همه‌ی عکس‌هایی که در این صفحه روی دستگاه ساخته شد */
+    let figFor = null;
+    const figIn = el("input", { type: "file", accept: "image/*", tabindex: "-1", "aria-hidden": "true", style: "position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;inset-inline-start:0;top:0" });
+    app.appendChild(figIn);
+    figIn.addEventListener("change", () => { const f = figIn.files && figIn.files[0], t = figFor; figIn.value = ""; figFor = null; if (f && t) figTake(t.card, t.q, f); });
+    const figPickFor = (card, q) => { figFor = { card: card, q: q }; figIn.click(); };
+    const figSetOut = async (q, c, full) => {
+      const o = await figEncode(c.out), l = (Date.now().toString(36) + Math.random().toString(36).slice(2, 10)).toLowerCase();
+      let s = o.b;
+      if (full) { try { s = (await figEncode(c.full, 1200 * 1024)).b; } catch (e) { s = o.b; } }
+      await figKeep(l, { b: o.b, s: s, w: o.w, h: o.h }, !edit);
+      figAll.add(l);
+      if (q.fig) q.figOld = null;
+      q.fig = { k: "l", l: l, w: o.w, h: o.h, id: "" };
+      touch();
+      if (!edit && !finished) saveDraft();
+    };
+    async function figTake(card, q, file) {
+      if (q.figBusy) return;
+      q.figErr = "";
+      if (!/^image\//.test(file.type || "") && !/\.(jpe?g|png|gif|webp|bmp|avif|hei[cf])$/i.test(file.name || "")) { q.figErr = "این فایل عکس نیست؛ یک عکس JPG یا PNG بدهید."; return figPaint(card, q); }
+      if (file.size > FIG.maxFile) { q.figErr = "این عکس خیلی بزرگ است (بیشتر از ۴۰ مگابایت)."; return figPaint(card, q); }
+      q.figBusy = true; figPaint(card, q);
+      try {
+        const c = await figCrop(await figDecode(file, FIG.srcEdge));
+        if (c) await figSetOut(q, c, true);
+      } catch (e) { q.figErr = (e && e.message) || "گذاشتن عکس ممکن نشد."; }
+      q.figBusy = false; clearInvalid(card); figPaint(card, q, true);
+    }
+    async function figRecrop(card, q) {
+      if (q.figBusy) return;
+      q.figErr = ""; q.figBusy = true; figPaint(card, q);
+      try {
+        let b = null;
+        if (q.fig.k === "l") { const r = await figRec(q.fig.l); b = r && r.s; }
+        else { const res = await fetch(figUrl(q.fig.id)); if (!res.ok) throw new Error("عکس باز نشد؛ اتصال اینترنت را بررسی کنید."); b = await res.blob(); }
+        if (!b) throw new Error("عکس پیدا نشد؛ دوباره آن را بگذارید.");
+        const c = await figCrop(await figDecode(b, FIG.srcEdge));
+        if (c) await figSetOut(q, c, true);
+      } catch (e) { q.figErr = e instanceof TypeError ? "عکس باز نشد؛ اتصال اینترنت را بررسی کنید." : (e && e.message) || "برش ممکن نشد."; }
+      q.figBusy = false; figPaint(card, q, true);
+    }
+    async function figPaint(card, q, focus) {
+      const box = card.querySelector(".q-fig");
+      if (!box) return;
+      const btn = (t, cls, fn, ic) => { const b = el("button", { class: "btn small " + cls, type: "button", html: (ic || "") + esc(t) }); b.addEventListener("click", fn); return b; };
+      const err = () => { if (q.figErr) box.appendChild(el("p", { class: "qe-err", role: "alert", text: q.figErr })); };
+      if (q.figBusy) { box.innerHTML = ""; box.appendChild(el("div", { class: "qe-busy", role: "status", text: "در حال آماده کردن عکس…" })); return; }
+      let url = "";
+      if (q.fig && q.fig.k === "l") {
+        const f = q.fig, r = await figRec(f.l);
+        if (q.fig !== f || q.figBusy) return;
+        if (!r) { q.fig = null; q.figErr = "عکس این سؤال روی این دستگاه پیدا نشد؛ دوباره آن را بگذارید."; }
+        else { figAll.add(f.l); url = r.u || (r.u = URL.createObjectURL(r.b)); }
+      }
+      box.innerHTML = "";
+      const ta = card.querySelector(".qtext");
+      if (ta) { if (q.fig) ta.placeholder = "اگر سؤال داخل عکس است، این را خالی بگذارید."; else ta.removeAttribute("placeholder"); }
+      if (!q.fig) {
+        if (!FIG.cfg) return err();
+        const row = el("div", { class: "qe-row" }, [btn("افزودن عکس به سؤال", "ghost qe-add", () => figPickFor(card, q), FIG_IC)]);
+        if (q.figOld) row.appendChild(btn("برگرداندن عکس حذف‌شده", "ghost", () => { q.fig = q.figOld; q.figOld = null; q.figErr = ""; clearInvalid(card); touch(); figPaint(card, q, true); }));
+        box.appendChild(row);
+        err();
+        if (focus) row.firstChild.focus({ preventScroll: true });
+        return;
+      }
+      const dr = q.fig.k === "d", w = el("div", { class: "qe-box", html: figHtml(q.fig, 0, url) }), row = el("div", { class: "qe-row" });
+      if (FIG.cfg) { if (!dr) row.appendChild(btn("برش", "ghost", () => figRecrop(card, q))); row.appendChild(btn(dr ? "گذاشتن عکس به جای شکل" : "عوض کردن", "ghost", () => figPickFor(card, q))); }
+      row.appendChild(btn(dr ? "حذف شکل" : "حذف عکس", "danger", () => { q.figOld = q.fig; q.fig = null; q.figErr = ""; touch(); figPaint(card, q, true); }));
+      w.appendChild(row);
+      box.appendChild(w);
+      err();
+      if (focus) { const f = row.querySelector("button"); if (f) f.focus({ preventScroll: true }); }
+    }
+    /* چسباندن (Ctrl+V) و کشیدن عکس روی کارت سؤال */
+    const figHasFile = (dt) => !!dt && Array.from(dt.types || []).indexOf("Files") >= 0;
+    function figBind(card, q) {
+      card.addEventListener("paste", (e) => {
+        const d = e.clipboardData;
+        if (!FIG.cfg || !d || (d.getData("text/plain") || "").trim()) return;
+        const f = Array.from(d.files || []).find((x) => /^image\//.test(x.type));
+        if (f) { e.preventDefault(); figTake(card, q, f); }
+      });
+      card.addEventListener("dragover", (e) => { if (FIG.cfg && figHasFile(e.dataTransfer)) { e.preventDefault(); card.classList.add("fig-over"); } });
+      card.addEventListener("dragleave", (e) => { if (!card.contains(e.relatedTarget)) card.classList.remove("fig-over"); });
+      card.addEventListener("drop", (e) => {
+        card.classList.remove("fig-over");
+        if (!FIG.cfg || !figHasFile(e.dataTransfer)) return;
+        e.preventDefault();
+        const f = e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f) figTake(card, q, f);
+      });
+      figPaint(card, q);
+    }
+
     /* فقط در مدل «مخلوط» نوع هر سؤال قابل تغییر است */
     function setType(card, q, t) {
       if (q.type === t || allowed.indexOf(t) < 0) return;
@@ -1581,9 +2115,11 @@
       ta.addEventListener("input", () => { q.text = ta.value; ta.classList.remove("bad"); clearInvalid(card); touch(); });
       card.appendChild(el("label", { for: "qt" + q.id, text: "متن سؤال" }));
       card.appendChild(ta);
+      card.appendChild(el("div", { class: "q-fig" }));
       card.appendChild(el("div", { class: "q-answers" }));
       card.appendChild(el("div", { class: "q-err", role: "alert" }));
       buildAnswers(card, q);
+      figBind(card, q);
       return card;
     }
 
@@ -1607,6 +2143,8 @@
 
     questions.forEach((q) => qsBox.appendChild(buildCard(q, false)));
     refreshChrome();
+    if (!FIG.cfg) figReady().then((ok) => { if (ok && qsBox.isConnected) qsBox.querySelectorAll(":scope > .q").forEach((c) => { const q = findQ(c); if (q && !q.figBusy) figPaint(c, q); }); });
+    if (!edit) setTimeout(figSweep, 3000);
 
     /* دکمه‌های افزودن: هر مدل فقط نوع سؤال خودش را اضافه می‌کند */
     const addBtns = document.getElementById("addBtns");
@@ -1626,7 +2164,8 @@
         const q = findQ(card);
         const n = faNum(i + 1);
         const fail = (field, m) => ({ card: card, el: field, msg: m });
-        if (!q.text.trim()) return fail(card.querySelector(".qtext"), "متن سؤال " + n + " را بنویسید.");
+        if (q.figBusy) return fail(null, "عکس سؤال " + n + " هنوز آماده نشده است؛ چند لحظه صبر کنید.");
+        if (!q.text.trim() && !q.fig) return fail(card.querySelector(".qtext"), "متن سؤال " + n + " را بنویسید.");
         if (q.type === "essay") continue;
         if (q.type === "tf") {
           if (q.tf == null) return fail(card.querySelector(".tf input"), "پاسخ درست سؤال " + n + " را مشخص کنید.");
@@ -1648,10 +2187,11 @@
 
     function serialize() {
       return questions.map((q) => {
-        const text = q.text.trim();
-        if (q.type === "essay") return { type: "essay", text: text };
-        if (q.type === "tf") return { type: "tf", text: text, options: ["درست", "نادرست"], correct: q.tf };
-        return { type: "mcq", text: text, options: q.options.map((o) => o.trim()), correct: q.correct };
+        const f = !q.fig ? null : q.fig.k === "l" ? { k: "p", id: q.fig.id, w: q.fig.w, h: q.fig.h } : q.fig;
+        const text = q.text.trim() || (f ? FIG_TXT[q.type] : ""), x = f ? { fig: f } : {};
+        if (q.type === "essay") return Object.assign({ type: "essay", text: text }, x);
+        if (q.type === "tf") return Object.assign({ type: "tf", text: text, options: ["درست", "نادرست"], correct: q.tf }, x);
+        return Object.assign({ type: "mcq", text: text, options: q.options.map((o) => o.trim()), correct: q.correct }, x);
       });
     }
 
@@ -1671,7 +2211,7 @@
           v.el.classList.add("bad");
           (v.card || v.el).scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "center" });
           v.el.focus({ preventScroll: true });
-        }
+        } else if (v.card) v.card.scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "center" });
         return;
       }
       if (edit && nSubs > 0 && !document.getElementById("confirmClear").checked) {
@@ -1684,31 +2224,47 @@
       const secret = edit ? edit.secret : randomSecret();
       saveBtn.disabled = true;
       saveBtn.classList.add("loading");
+      const figSay = (t) => { msg.innerHTML = '<p class="hint" role="status">' + esc(t) + "</p>"; };
+      /* اول عکس‌ها فرستاده می‌شود و بعد خود آزمون؛ اگر عکسی در این فاصله از سرور پاک شده بود، یک بار دوباره فرستاده می‌شود */
+      const figSend = async (fn) => {
+        await figUpload(questions, figSay);
+        msg.innerHTML = "";
+        try { return await fn(); } catch (e) {
+          const mine = questions.filter((q) => q.fig && q.fig.k === "l");
+          if (!mine.length || !/عکس یکی از سؤال‌ها/.test(String(e && e.message))) throw e;
+          mine.forEach((q) => { q.fig.id = ""; });
+          await figUpload(questions, figSay);
+          msg.innerHTML = "";
+          return fn();
+        }
+      };
       try {
         if (edit) {
-          const r = await rpc("update_quiz", Object.assign({
+          const r = await figSend(() => rpc("update_quiz", Object.assign({
             p_id: edit.id,
             p_secret: edit.secret,
             p_title: titleEl.value.trim(),
             p_description: descEl.value.trim(),
             p_questions: serialize(),
             p_confirm_clear: nSubs > 0,
-          }, durValue() !== durInit ? { p_duration: durValue(), p_set_duration: true } : {}));
+          }, durValue() !== durInit ? { p_duration: durValue(), p_set_duration: true } : {})));
           finished = true;
+          figDrop(Array.from(figAll));
           await keepQuiz({ id: edit.id, secret: edit.secret, title: titleEl.value.trim() });
           memSecrets[edit.id] = edit.secret;
           go("/m/" + encodeURIComponent(edit.id) + "?updated=1" + (r && r.cleared ? "&cleared=" + r.cleared : ""));
           return;
         }
-        const id = await rpc("create_quiz", Object.assign({
+        const id = await figSend(() => rpc("create_quiz", Object.assign({
           p_title: titleEl.value.trim(),
           p_description: descEl.value.trim(),
           p_questions: serialize(),
           p_secret: secret,
           p_token: tokenOf(),
           p_group: createGroup || null,
-        }, durValue() ? { p_duration: durValue() } : {}));
+        }, durValue() ? { p_duration: durValue() } : {})));
         finished = true;
+        figDrop(Array.from(figAll));
         clearTimeout(draftTimer);
         store.del("quizDraft");
         await keepQuiz({ id: id, secret: secret, title: titleEl.value.trim() });
@@ -1735,6 +2291,7 @@
     return function cleanup() {
       clearTimeout(draftTimer);
       if (!finished && !edit && hasContent()) store.set("quizDraft", draftPayload());
+      if (!finished) { const keep = edit ? [] : figDraftIds(draftPayload()); figDrop(Array.from(figAll).filter((l) => keep.indexOf(l) < 0)); }
     };
   }
 
@@ -2311,6 +2868,7 @@
       '<button type="button" class="esAuto" id="esAuto" role="switch" aria-checked="' + String(st.auto) + '"' + (st.types.has("essay") ? "" : " hidden") + '><span class="esAuto-t">تصحیح خودکار پاسخ‌های تشریحی</span><span class="sw" aria-hidden="true"></span></button>' +
       '<p class="mt-hint" id="mtHint" role="status" aria-live="polite"></p>' +
       '<div class="card es-note" id="esAiNote" role="note"' + (st.types.has("essay") && !st.auto ? "" : " hidden") + '><b>تشریحی‌ها خودکار تصحیح نمی‌شوند.</b> خودتان با ✓ و ✗ تصحیح می‌کنید و شرکت‌کننده با اعلان باخبر می‌شود.<span id="esAiMore"></span></div>' +
+      '<button type="button" class="esAuto" id="aiFig" role="switch" aria-checked="' + String(store.get("pzFigT", false) === true) + '" hidden><span class="esAuto-t">سؤال‌ها شکل هم داشته باشند</span><span class="sw" aria-hidden="true"></span></button>' +
       '<label>درجه‌ی سختی</label>' + seg("level", [["easy", "آسان"], ["medium", "متوسط"], ["hard", "سخت"]]) +
       '<label for="count">تعداد سؤال</label><div class="stepper"><button type="button" id="cm" aria-label="کمتر">−</button><input id="count" type="text" inputmode="numeric" value="' + faNum(st.count) + '" aria-label="تعداد سؤال"><button type="button" id="cp" aria-label="بیشتر">+</button><span class="hint">از ۱ تا ۳۰</span></div>' +
       durHtml(["none", "auto", "set"], "none", 15) +
@@ -2370,6 +2928,7 @@
       mtSync(false);
       paintCost();
     });
+    figSwitch($("aiFig"), "pzFigT", () => busy);
     $("esAuto").addEventListener("click", () => { if (busy) return; st.auto = !st.auto; mtSync(false); paintCost(); });
     mtSync(false);
 
@@ -2416,6 +2975,7 @@
       const wantDur = durCtl.mode();
       const params = { mode: aiModeOf(st.types), level: st.level, count: st.count, topic: t, ai: pick.id(), dur_mode: wantDur, dur_min: wantDur === "set" ? okDur(durCtl.min()) : null, group: createGroup || null };
       if (essayK()) params.essay_auto = true;
+      if (figSwOn("aiFig")) params.figs = true;
       const sig = JSON.stringify(params);
       if (!idem || idem.sig !== sig) idem = { sig: sig, key: genKey() };
       lockUi(true);
@@ -2461,6 +3021,13 @@
       window.removeEventListener("tkchange", onTk);
     };
   }
+
+  /* کلید «شکل» در ساخت با هوش مصنوعی؛ تا وقتی قابلیتش روی سرور نباشد دیده نمی‌شود */
+  function figSwitch(b, key, locked) {
+    figReady().then((ok) => { if (ok && FIG.cfg.ai && b.isConnected) b.hidden = false; });
+    b.addEventListener("click", () => { if (locked()) return; const v = b.getAttribute("aria-checked") !== "true"; b.setAttribute("aria-checked", String(v)); store.set(key, v); });
+  }
+  const figSwOn = (id) => { const b = document.getElementById(id); return !!b && !b.hidden && b.getAttribute("aria-checked") === "true"; };
 
   /* ---------- ساخت آزمون از روی فایل ---------- */
   /* متن فایل‌ها داخل مرورگر استخراج می‌شود و برای ساخت به دیتابیس می‌رود؛ ساخت روی سرور انجام می‌شود (fj_* و سرویس pazmoonak-files). */
@@ -3355,6 +3922,258 @@
     return slices.map((s, i) => ({ n: i + 1, count: count, fileName: byFile ? fzBase(files[i].name) : "", calls: fzCalls(s, count) }));
   }
 
+  /* ---- شکل‌های داخل فایل: صفحه‌های مربوط به هر درخواست کشیده می‌شود، متن کنار گذاشته می‌شود و آنچه می‌ماند (شکل، نمودار، عکس) جدا بریده می‌شود.
+     هوش مصنوعی همان تکه را می‌بیند و اگر سؤالی به آن نیاز داشت، همان تکه کنار سؤال می‌آید. ---- */
+  const FF_PIC = { perCall: 8, perPage: 3, pages: 24, total: 90, maxMs: 75000, bytes: 170 * 1024, edge: 1000 };
+  const ffProbe = (s, a, b) => { const t = s.slice(a, b).trim(); return t.length >= 24 ? t.slice(0, 60) : ""; };
+  /* کدام صفحه‌های فایل در متن این درخواست آمده است؟ */
+  function ffPagesIn(f, text) {
+    const out = [];
+    (f.pageOff || []).forEach((o, i) => {
+      const t = f.text.slice(o, i + 1 < f.pageOff.length ? f.pageOff[i + 1] : f.text.length), L = t.length;
+      const pr = [ffProbe(t, 0, 70), ffProbe(t, L >> 1, (L >> 1) + 70), ffProbe(t, L - 70, L)].filter(Boolean);
+      if (pr.length && pr.some((p) => text.indexOf(p) >= 0)) out.push(i);
+    });
+    return out;
+  }
+  const ffEven = (arr, n) => (arr.length <= n ? arr : Array.from({ length: n }, (_, i) => arr[Math.floor((i * arr.length) / n)]));
+  /* لکه‌های غیرمتنیِ یک صفحه؛ data = پیکسل‌ها، boxes = جای متن‌ها. خروجی: مستطیل‌ها به پیکسل */
+  function ffBlobs(data, W, H, boxes, pics) {
+    const C = 6, gw = Math.ceil(W / C), gh = Math.ceil(H / C), ink = new Uint8Array(gw * gh), txt = new Uint8Array(gw * gh);
+    for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) {
+      const i = (y * W + x) * 4, r = data[i], g = data[i + 1], b = data[i + 2];
+      if (r < 226 || g < 226 || b < 226) ink[((y / C) | 0) * gw + ((x / C) | 0)] = 1;
+    }
+    const raw = ink.slice();
+    /* خط‌ها و نوارهای سراسری صفحه (سرصفحه، خط جداکننده) شکل نیست و نباید چیزهای جدا را به هم وصل کند */
+    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+      if (!ink[y * gw + x]) continue;
+      let e = x, g = 0;
+      for (let u = x + 1; u < gw && g < 3; u++) { if (ink[y * gw + u]) { e = u; g = 0; } else g++; }
+      if (e - x > gw * 0.62) for (let u = x; u <= e; u++) ink[y * gw + u] = 0;
+      x = e;
+    }
+    const mark = (b, v) => { for (let y = Math.max(0, Math.floor(b[1] / C)); y <= Math.min(gh - 1, Math.floor(b[3] / C)); y++) for (let x = Math.max(0, Math.floor(b[0] / C)); x <= Math.min(gw - 1, Math.floor(b[2] / C)); x++) v(y * gw + x); };
+    boxes.forEach((b) => mark([b[0] - 2, b[1] - 2, b[2] + 2, b[3] + 2], (k) => { txt[k] = 1; ink[k] = 0; raw[k] = 0; }));
+    /* عکس‌هایی که خود PDF گذاشته است (حتی با زمینه‌ی روشن) یک‌تکه حساب می‌شود */
+    (pics || []).forEach((b) => {
+      /* لبه‌های سفید یا بریده‌شده‌ی عکس (که نوشته‌ی کنارش روی آن افتاده) کنار گذاشته می‌شود */
+      let x0 = Math.floor(b[0] / C), y0 = Math.floor(b[1] / C), x1 = Math.min(gw - 1, Math.floor(b[2] / C)), y1 = Math.min(gh - 1, Math.floor(b[3] / C));
+      const row = (y) => { let n = 0; for (let x = x0; x <= x1; x++) n += raw[y * gw + x]; return n > 1; }, col = (x) => { let n = 0; for (let y = y0; y <= y1; y++) n += raw[y * gw + x]; return n > 1; };
+      while (y0 < y1 && !row(y0)) y0++;
+      while (y1 > y0 && !row(y1)) y1--;
+      while (x0 < x1 && !col(x0)) x0++;
+      while (x1 > x0 && !col(x1)) x1--;
+      if ((x1 - x0) * C > W * 0.05 && (y1 - y0) * C > W * 0.04) mark([x0 * C, y0 * C, x1 * C, y1 * C], (k) => { ink[k] = 1; txt[k] = 0; });
+    });
+    const seen = new Uint8Array(gw * gh), out = [], R = 2;
+    for (let s = 0; s < ink.length; s++) {
+      if (!ink[s] || seen[s]) continue;
+      const q = [s]; seen[s] = 1;
+      let x0 = gw, y0 = gh, x1 = 0, y1 = 0, n = 0;
+      while (q.length) {
+        const k = q.pop(), x = k % gw, y = (k / gw) | 0;
+        n++;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+          const u = x + dx, v = y + dy;
+          if (u < 0 || v < 0 || u >= gw || v >= gh) continue;
+          const m = v * gw + u;
+          if (ink[m] && !seen[m]) { seen[m] = 1; q.push(m); }
+        }
+      }
+      out.push([x0 * C, y0 * C, (x1 + 1) * C, (y1 + 1) * C, n]);
+    }
+    const near = (t, o, g) => t[2] > o[0] - g && t[0] < o[2] + g && t[3] > o[1] - g && t[1] < o[3] + g;
+    const labC = new Map(), isLab = (t) => { if (!labC.has(t)) labC.set(t, isLab0(t)); return labC.get(t); };
+    const isLab0 = (t) => {
+      let x0 = t[0], x1 = t[2];
+      const h = t[3] - t[1], L2 = boxes.filter((u) => Math.min(u[3], t[3]) - Math.max(u[1], t[1]) > h * 0.4);
+      for (let ch = true, g = 0; ch && g++ < 40;) { ch = false; L2.forEach((u) => { if (u[0] < x1 + h * 0.9 && u[2] > x0 - h * 0.9 && (u[0] < x0 || u[2] > x1)) { x0 = Math.min(x0, u[0]); x1 = Math.max(x1, u[2]); ch = true; } }); if (x1 - x0 > W * 0.2) break; }
+      return x1 - x0 < W * 0.16 && L2.reduce((n, u) => n + (u[0] >= x0 - 1 && u[2] <= x1 + 1 ? u[4] : 0), 0) <= 14;
+    };
+    /* ته‌مانده‌ی حرف‌ها (دنباله و نقطه‌ی بیرون از کادر نوشته) شکل نیست */
+    for (let i = out.length - 1; i >= 0; i--) { const c = out[i]; if (c[3] - c[1] <= 26 && boxes.some((u) => near(u, c, 6) && !isLab(u))) out.splice(i, 1); }
+    const area = (b) => (b[2] - b[0]) * (b[3] - b[1]);
+    /* کادر دور صفحه و خط‌های تزیینی کنار گذاشته می‌شود */
+    let L = out.filter((b) => area(b) < W * H * 0.72 && !(b[2] - b[0] > W * 0.9 && b[3] - b[1] > H * 0.8));
+    /* تکه‌های نزدیک یک شکل یکی می‌شود */
+    for (let ch = true; ch;) {
+      ch = false;
+      for (let i = 0; i < L.length && !ch; i++) for (let j = i + 1; j < L.length; j++) {
+        const a = L[i], b = L[j], gp = 16;
+        if (a[0] - gp < b[2] && b[0] - gp < a[2] && a[1] - gp < b[3] && b[1] - gp < a[3]) { L[i] = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3]), a[4] + b[4]]; L.splice(j, 1); ch = true; break; }
+      }
+    }
+    L = L.filter((b) => {
+      const w = b[2] - b[0], h = b[3] - b[1];
+      if (w < W * 0.075 || h < W * 0.055 || w / h > 9 || h / w > 7) return false;
+      if ((b[3] < H * 0.07 || b[1] > H * 0.94) && h < H * 0.06) return false;
+      if (area(b) < W * H * 0.0055) return false;
+      let t = 0, c = 0;
+      mark(b, (k) => { c++; if (txt[k]) t++; });
+      return t / c < (w > W * 0.75 ? 0.14 : 0.36);
+    });
+    /* برچسب‌های کوتاه کنار شکل (A، B، ۵cm) و تکه‌های جدامانده‌ی خودش (مثلاً سر محور) داخل برش می‌آید؛ کلمه‌های یک خط نوشته نه */
+    const bits = out.filter((c) => Math.max(c[2] - c[0], c[3] - c[1]) >= 18 && area(c) < W * H * 0.02 && c[2] - c[0] < W * 0.3 && c[3] - c[1] < H * 0.2);
+    const inside = (t, o) => t[0] >= o[0] && t[1] >= o[1] && t[2] <= o[2] && t[3] <= o[3];
+    L = L.map((b) => {
+      const o = b.slice(0, 4), gr = (t) => { o[0] = Math.min(o[0], t[0]); o[1] = Math.min(o[1], t[1]); o[2] = Math.max(o[2], t[2]); o[3] = Math.max(o[3], t[3]); };
+      for (let k = 0; k < 3; k++) {
+        const c = o.slice();
+        bits.forEach((t) => { if (!inside(t, c) && near(t, c, 34) && (Math.min(t[3], c[3]) - Math.max(t[1], c[1]) > 0 || Math.min(t[2], c[2]) - Math.max(t[0], c[0]) > 0) && !boxes.some((u) => near(u, t, 10) && !isLab(u))) gr(t); });
+        boxes.forEach((t) => { if (t[4] <= 14 && !inside(t, c) && near(t, c, 24) && t[2] - t[0] < W * 0.16 && isLab(t)) gr(t); });
+        if (c.every((v, i) => v === o[i])) break;
+      }
+      const p = 9;
+      return [Math.max(0, o[0] - p), Math.max(0, o[1] - p), Math.min(W, o[2] + p), Math.min(H, o[3] + p)];
+    });
+    /* دو برش که روی هم افتاده‌اند یکی می‌شود */
+    for (let i = 0; i < L.length; i++) for (let j = L.length - 1; j > i; j--) {
+      const a = L[i], b = L[j], v = Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+      if (v > Math.min(area(a), area(b)) * 0.45) { L[i] = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]; L.splice(j, 1); j = L.length; }
+    }
+    return L.sort((a, b) => area(b) - area(a)).slice(0, FF_PIC.perPage).sort((a, b) => a[1] - b[1]);
+  }
+  /* جای عکس‌های یک صفحه‌ی PDF (به پیکسل)؛ عکس زمینه و تکه‌های خیلی ریز کنار گذاشته می‌شود */
+  function ffImgBoxes(O, ol, base, W, H) {
+    const mul = (a, b) => [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]];
+    let m = base.slice();
+    const st = [], out = [];
+    for (let i = 0; i < ol.fnArray.length; i++) {
+      const f = ol.fnArray[i], a = ol.argsArray[i];
+      if (f === O.save) st.push(m);
+      else if (f === O.restore) { if (st.length) m = st.pop(); }
+      else if (f === O.transform) m = mul(m, a);
+      else if (f === O.paintFormXObjectBegin) { st.push(m); if (a && a[0]) m = mul(m, a[0]); }
+      else if (f === O.paintFormXObjectEnd) { if (st.length) m = st.pop(); }
+      else if (f === O.paintImageXObject || f === O.paintInlineImageXObject || f === O.paintJpegXObject) {
+        const xs = [m[4], m[4] + m[0], m[4] + m[2], m[4] + m[0] + m[2]], ys = [m[5], m[5] + m[1], m[5] + m[3], m[5] + m[1] + m[3]];
+        const b = [Math.max(0, Math.min.apply(null, xs)), Math.max(0, Math.min.apply(null, ys)), Math.min(W, Math.max.apply(null, xs)), Math.min(H, Math.max.apply(null, ys))], w = b[2] - b[0], h = b[3] - b[1];
+        if (w > W * 0.07 && h > W * 0.05 && w * h < W * H * 0.72 && !(w > W * 0.8 && h < H * 0.14)) out.push(b);
+      }
+    }
+    return out;
+  }
+  /* امضای کوچک هر تکه: نشان «فعالیت»، «تمرین» یا آرمی که در چند صفحه تکرار شده، شکلِ سؤال نیست */
+  function ffSig(c) {
+    const o = document.createElement("canvas");
+    o.width = o.height = 12;
+    const x = o.getContext("2d", { willReadFrequently: true });
+    x.imageSmoothingQuality = "high"; x.drawImage(c, 0, 0, 12, 12);
+    const d = x.getImageData(0, 0, 12, 12).data, v = [c.width, c.height];
+    for (let i = 0; i < d.length; i += 4) v.push(d[i], d[i + 1], d[i + 2]);
+    return v;
+  }
+  const ffSame = (a, b) => { if (Math.abs(a[0] / b[0] - 1) > 0.05 || Math.abs(a[1] / b[1] - 1) > 0.05) return false; let s = 0; for (let i = 2; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / (a.length - 2) < 9; };
+  async function ffPdfPage(doc, n) {
+    const page = await doc.getPage(n), v1 = page.getViewport({ scale: 1 }), small = Math.min(window.innerWidth, window.innerHeight) < 700;
+    const sc = Math.min(3, (small ? 1100 : 1400) / v1.width), vp = page.getViewport({ scale: sc });
+    const c = document.createElement("canvas");
+    c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+    const x = c.getContext("2d", { willReadFrequently: true });
+    x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height);
+    await page.render({ canvasContext: x, viewport: vp }).promise;
+    const tc = await page.getTextContent(), t = vp.transform, boxes = [];
+    tc.items.forEach((it) => {
+      const s = String(it.str || "").trim();
+      if (!s || !it.transform) return;
+      const m = it.transform, h = Math.max(it.height || 0, Math.hypot(m[2], m[3])), w = it.width || 0;
+      const P = [[0, -0.28], [1, -0.28], [0, 0.92], [1, 0.92]].map((q) => { const l = Math.hypot(m[0], m[1]) || 1, ux = m[0] / l, uy = m[1] / l, px = m[4] + ux * w * q[0] - uy * h * q[1], py = m[5] + uy * w * q[0] + ux * h * q[1]; return [t[0] * px + t[2] * py + t[4], t[1] * px + t[3] * py + t[5]]; });
+      boxes.push([Math.min.apply(null, P.map((p) => p[0])), Math.min.apply(null, P.map((p) => p[1])), Math.max.apply(null, P.map((p) => p[0])), Math.max.apply(null, P.map((p) => p[1])), s.length]);
+    });
+    let pics = [];
+    try { pics = ffImgBoxes((await fzLoadPdf()).OPS, await page.getOperatorList(), t, c.width, c.height); } catch (e) { pics = []; }
+    const L = ffBlobs(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height, boxes, pics), out = [];
+    for (const b of L) { const k = figScale(c, b[0], b[1], b[2] - b[0], b[3] - b[1], FF_PIC.edge), e = await figEncode(k, FF_PIC.bytes); e.sig = ffSig(k); out.push(e); }
+    try { page.cleanup(); } catch (e) { /* ignore */ }
+    c.width = c.height = 1;
+    return out;
+  }
+  /* عکس‌های داخل Word، با متن دور و برشان */
+  async function ffDocxPics(buf) {
+    const xml = await fzUnzip(buf, "word/document.xml"), rel = await fzUnzip(buf, "word/_rels/document.xml.rels");
+    if (!xml || !rel) return [];
+    const dec = new TextDecoder("utf-8"), R = {};
+    Array.from(new DOMParser().parseFromString(dec.decode(rel), "application/xml").getElementsByTagName("Relationship")).forEach((r) => { if (/\.(png|jpe?g|gif|bmp|webp)$/i.test(r.getAttribute("Target") || "") && r.getAttribute("TargetMode") !== "External") R[r.getAttribute("Id")] = r.getAttribute("Target"); });
+    const ps = Array.from(new DOMParser().parseFromString(dec.decode(xml), "application/xml").getElementsByTagName("w:p"));
+    const tx = ps.map((p) => fzClean(Array.from(p.getElementsByTagName("w:t")).map((t) => t.textContent).join(""))), out = [], used = new Set();
+    for (let i = 0; i < ps.length; i++) {
+      const ids = Array.from(ps[i].getElementsByTagName("a:blip")).map((b) => b.getAttribute("r:embed")).concat(Array.from(ps[i].getElementsByTagName("v:imagedata")).map((b) => b.getAttribute("r:id")));
+      for (const id of ids) {
+        if (!id || !R[id] || used.has(id)) continue;
+        used.add(id);
+        const near = [];
+        for (let d = 0; d < 6 && near.length < 3; d++) [i - d, i + d].forEach((k) => { if (tx[k] && tx[k].length >= 12 && near.indexOf(tx[k]) < 0) near.push(tx[k]); });
+        out.push({ path: R[id].charAt(0) === "/" ? R[id].slice(1) : "word/" + R[id].replace(/^\.\//, ""), near: near.map((s) => s.slice(0, 60)) });
+      }
+    }
+    return out;
+  }
+  /* برای هر درخواستِ ساخت، شکل‌های مربوط به متن خودش (هر درخواست چند شکل). خطا یا کمبود وقت = همان قدر که پیدا شد */
+  async function ffPics(files, plan, say, stop) {
+    const calls = [], t0 = Date.now();
+    plan.forEach((ex) => ex.calls.forEach((c) => { c.pics = []; calls.push(c); }));
+    const cap = Math.max(1, Math.min(FF_PIC.perCall, Math.floor(96 / calls.length)));
+    let need = 0, did = 0;
+    const jobs = [];
+    files.forEach((f) => {
+      if (!f.file) return;
+      const ext = fzExt(f.name);
+      if (ext === "pdf" && f.pageOff) {
+        const want = new Map(), lim = Math.max(2, Math.min(FF_PIC.pages, Math.floor(FF_PIC.total / calls.length)));
+        calls.forEach((c) => { ffEven(ffPagesIn(f, c.text), lim).forEach((p) => { if (!want.has(p)) want.set(p, []); want.get(p).push(c); }); });
+        need += want.size;
+        if (want.size) jobs.push({ f: f, pdf: want });
+      } else if (ext === "docx") { need += 1; jobs.push({ f: f }); }
+    });
+    const all = [], add = (c, p, near) => { if (!c.pics.some((q) => q.b === p.b)) c.pics.push({ b: p.b, near: near }); };
+    for (const j of jobs) {
+      if (stop() || Date.now() - t0 > FF_PIC.maxMs) break;
+      try {
+        const buf = await j.f.file.arrayBuffer();
+        if (j.pdf) {
+          const lib = await fzLoadPdf(), doc = await lib.getDocument({ data: new Uint8Array(buf), isEvalSupported: false }).promise;
+          try {
+            for (const p of Array.from(j.pdf.keys()).sort((a, b) => a - b)) {
+              if (stop() || Date.now() - t0 > FF_PIC.maxMs) break;
+              const cs = j.pdf.get(p).filter((c) => c.pics.length < cap * 3);
+              did++;
+              if (!cs.length) continue;
+              try {
+                const t = j.f.text.slice(j.f.pageOff[p], j.f.pageOff[p + 1]).replace(/\s+/g, " ").trim().slice(0, 90);
+                (await ffPdfPage(doc, p + 1)).forEach((g) => { all.push({ f: j.f, p: p, g: g }); cs.forEach((c) => add(c, g, t)); });
+              } catch (e) { /* این صفحه کشیده نشد؛ بقیه ادامه پیدا می‌کند */ }
+              say(Math.min(99, Math.round((did / need) * 100)));
+              await new Promise((r) => setTimeout(r, 0));
+            }
+          } finally { try { doc.destroy(); } catch (e) { /* ignore */ } }
+        } else {
+          for (const d of await ffDocxPics(buf)) {
+            if (stop() || Date.now() - t0 > FF_PIC.maxMs) break;
+            const cs = calls.filter((c) => c.pics.length < cap * 3 && d.near.some((n) => c.text.indexOf(n) >= 0));
+            if (!cs.length) continue;
+            try {
+              const u = await fzUnzip(buf, d.path);
+              if (!u) continue;
+              const cv = await figDecode(new Blob([u], { type: /png$/i.test(d.path) ? "image/png" : "image/jpeg" }), FF_PIC.edge);
+              if (cv.width < 60 || cv.height < 45) continue;
+              const g = await figEncode(cv, FF_PIC.bytes);
+              cs.forEach((c) => add(c, g, d.near[0] || ""));
+            } catch (e) { /* این عکس خوانده نشد */ }
+          }
+          did++; say(Math.min(99, Math.round((did / need) * 100)));
+        }
+      } catch (e) { console.warn("figures", e && e.message); }
+    }
+    const dup = new Set(all.filter((a) => all.some((b) => b.f === a.f && b.p !== a.p && ffSame(a.g.sig, b.g.sig))).map((a) => a.g.b));
+    calls.forEach((c) => {
+      c.pics = ffEven(c.pics.filter((p) => !dup.has(p.b)), cap);
+      /* جای هر شکل در متن، تا مدل بداند کدام شکل مال کدام بحث است */
+      c.pics.forEach((p, i) => { if (p.near) c.text += "\n[IMAGE " + (i + 1) + "] comes from the part that says: " + p.near; });
+    });
+  }
+
   /* ---- وضعیت ساخت: همه‌چیز روی سرور (دیتابیس) است. مرورگر فقط می‌پرسد و نشان می‌دهد و چیزی در حافظه‌ی مرورگر نگه نمی‌دارد. ---- */
   const FJ = { data: null, subs: new Set(), pill: null, timer: 0, busy: null, hide: new Set(), marked: new Set(), up: false };
   const fjActive = (j) => !!j && (j.status === "queued" || j.status === "running");
@@ -3487,6 +4306,7 @@
       '<label for="fzNotes">توضیحات بیشتر <small class="hint">(اختیاری)</small></label><textarea id="fzNotes" rows="2" maxlength="2000" style="min-height:84px;line-height:1.8" placeholder="مثلاً: سؤال‌ها مفهومی باشند و از مسئله‌ها بیشتر بپرس"></textarea>' +
       pick.html() +
       '<label>مدل سؤال‌ها</label>' + seg("mode", [["tf", "درست / نادرست"], ["mcq", "تستی"], ["mixed", "مخلوط"]]) +
+      '<button type="button" class="esAuto" id="fzFig" role="switch" aria-checked="' + String(store.get("pzFigF", false) === true) + '" hidden><span class="esAuto-t">شکل‌های فایل را هم در سؤال‌ها بیاور</span><span class="sw" aria-hidden="true"></span></button>' +
       '<label>درجه‌ی سختی</label>' + seg("level", [["easy", "آسان"], ["medium", "متوسط"], ["hard", "سخت"]]) +
       '<label for="fzCount">تعداد سؤال در هر آزمون</label><div class="stepper"><button type="button" id="fzCm" aria-label="کمتر">−</button><input id="fzCount" type="text" inputmode="numeric" value="' + faNum(st.count) + '" aria-label="تعداد سؤال"><button type="button" id="fzCp" aria-label="بیشتر">+</button></div>' +
       '<details class="fz-multi" id="fzMulti"><summary>ساخت چند آزمون از این فایل‌ها</summary><div class="fz-multi-b">' +
@@ -3516,6 +4336,7 @@
       });
     });
 
+    figSwitch($("fzFig"), "pzFigF", () => sending);
     /* ---- فایل‌ها ---- */
     const okFiles = () => files.filter((f) => f.status === "ok");
     const numOf = (el, dflt) => {
@@ -3800,15 +4621,20 @@
         fallback: ok.length === 1 ? fzBase(ok[0].name) || "آزمون" : "آزمون از روی فایل‌ها",
         by_file: st.byFile, ai: pick.id(), group: createGroup || "", dur_mode: dm, dur_min: dm === "set" ? durCtl.min() : 0,
       };
-      const exams = plan.map((ex) => ({
-        count: ex.count, file_name: ex.fileName || "",
-        calls: ex.calls.map((c) => ({ count: c.count, parts: Math.max(1, Math.ceil(c.text.length / FZ.chunk)) })),
-      }));
-      const tasks = [];
-      plan.forEach((ex) => ex.calls.forEach((c, ci) => {
-        const np = Math.max(1, Math.ceil(c.text.length / FZ.chunk));
-        for (let p = 0; p < np; p++) tasks.push({ n: ex.n, call: ci, part: p, text: c.text.slice(p * FZ.chunk, (p + 1) * FZ.chunk) });
-      }));
+      const exams = [], tasks = [], withPics = figSwOn("fzFig");
+      const mkTasks = () => {
+        plan.forEach((ex) => {
+          exams.push({
+            count: ex.count, file_name: ex.fileName || "",
+            calls: ex.calls.map((c) => Object.assign({ count: c.count, parts: Math.max(1, Math.ceil(c.text.length / FZ.chunk)) }, c.pics && c.pics.length ? { imgs: c.pics.length } : {})),
+          });
+          ex.calls.forEach((c, ci) => {
+            const np = Math.max(1, Math.ceil(c.text.length / FZ.chunk));
+            for (let p = 0; p < np; p++) tasks.push({ n: ex.n, call: ci, part: p, text: c.text.slice(p * FZ.chunk, (p + 1) * FZ.chunk) });
+            (c.pics || []).forEach((g, k) => tasks.push({ n: ex.n, call: ci, idx: k, pic: g.b }));
+          });
+        });
+      };
       const explain = (er, r) => {
         if (er === "no_session") return "نشست شما تمام شده است؛ دوباره وارد حساب شوید.";
         if (er === "busy") return "یک ساخت دیگر در جریان است.";
@@ -3828,6 +4654,13 @@
       try {
         const t0 = tokenOf();
         if (!t0) throw { soft: "نشست شما تمام شده است؛ دوباره وارد حساب شوید." };
+        if (withPics) {
+          setGo("در حال پیدا کردن شکل‌ها…");
+          await ffPics(ok, plan, (v) => { if (!gone) setGo("در حال پیدا کردن شکل‌ها… " + faNum(v) + "٪"); }, () => gone);
+          if (gone) return;
+          setGo("در حال ارسال فایل‌ها…");
+        }
+        mkTasks();
         /* فایل‌های اصلی در دیتابیس ذخیره می‌شود (هم برای محاسبه‌ی هزینه‌ی پردازش و هم برای صفحه‌ی نتایج)؛ اگر ذخیره نشد، ساخت شروع نمی‌شود */
         const stored = new Map();
         const sfChunk = 300 * 1024;
@@ -3882,7 +4715,8 @@
           for (let a = 0; a < 4; a++) {
             if (bad) return;
             try {
-              const r = await rpc("fj_put", { p_token: tokenOf(), p_job: cr.id, p_n: t.n, p_call: t.call, p_part: t.part, p_text: t.text });
+              const r = t.pic ? await rpc("fj_put_image", { p_token: tokenOf(), p_job: cr.id, p_n: t.n, p_call: t.call, p_idx: t.idx, p_mime: t.pic.type, p_data: await figB64(t.pic) })
+                : await rpc("fj_put", { p_token: tokenOf(), p_job: cr.id, p_n: t.n, p_call: t.call, p_part: t.part, p_text: t.text });
               if (r && r.ok) return;
               last = (r && r.error) || "";
               if (last === "no_session" || last === "not_found" || last === "bad_request" || last === "bad_text") break;
@@ -4391,7 +5225,7 @@
           const tag = j === right ? " ✓ پاسخ درست" : j === mine ? " ✗ پاسخ شما" : "";
           return '<div class="opt ' + cls + '"><span' + ltrOpt(o) + ">" + esc(o) + "</span><strong>" + tag + "</strong></div>";
         }).join("");
-        return '<div class="card"><div class="rv-top">' + state + "</div><h2>" + faNum(i + 1) + ". " + esc(text) + "</h2>" + os + "</div>";
+        return '<div class="card"><div class="rv-top">' + state + "</div><h2>" + faNum(i + 1) + ". " + esc(text) + "</h2>" + figHtml(q.fig, i + 1) + os + "</div>";
       }
       const m = isE(q) ? (done ? mk[i] : null) : au[i] === true || au[i] === false ? au[i] : null;
       let body;
@@ -4404,7 +5238,7 @@
         body = '<div class="es-a" dir="auto">' + (has ? esc(opts[ans[i]]) : '<i class="hint">پاسخی داده نشده</i>') + "</div>";
       }
       const st = m === true ? '<span class="dq-s r-ok">✓ درست</span>' : m === false ? '<span class="dq-s r-bad">✗ نادرست</span>' : isE(q) ? '<span class="dq-s r-skip">تصحیح نشده</span>' : "";
-      return '<div class="card"><div class="dq ' + (m === true ? "r-ok" : m === false ? "r-bad" : "r-skip") + '"><div class="dq-top"><span class="dq-n">' + faNum(i + 1) + '</span><span class="dq-t">' + esc(text) + "</span>" + st + "</div>" + body + "</div></div>";
+      return '<div class="card"><div class="dq ' + (m === true ? "r-ok" : m === false ? "r-bad" : "r-skip") + '"><div class="dq-top"><span class="dq-n">' + faNum(i + 1) + '</span><span class="dq-t">' + esc(text) + "</span>" + st + "</div>" + figHtml(q.fig, i + 1) + body + "</div></div>";
     };
     app.innerHTML =
       '<div class="tk-page">' + backHtml +
@@ -4482,7 +5316,7 @@
             body = '<div class="es-a" dir="auto">' + (has ? esc(opts[ans[i]]) : '<i class="hint">پاسخی داده نشده</i>') + "</div>";
           }
           return '<div class="dq ' + (m === true ? "r-ok" : m === false ? "r-bad" : "") + '"><div class="dq-top"><span class="dq-n">' + faNum(i + 1) + '</span><span class="dq-t">' + esc(q.text) + "</span>" +
-            (m === true ? '<span class="dq-s r-ok">✓ درست</span>' : m === false ? '<span class="dq-s r-bad">✗ نادرست</span>' : "") + "</div>" + body + "</div>";
+            (m === true ? '<span class="dq-s r-ok">✓ درست</span>' : m === false ? '<span class="dq-s r-bad">✗ نادرست</span>' : "") + "</div>" + figHtml(q.fig, i + 1) + body + "</div>";
         }).join("") + "</div>";
     };
     app.innerHTML =
@@ -4558,6 +5392,7 @@
         no.addEventListener("click", () => { marks[i] = marks[i] === false ? null : false; paint(); writeDraft(s.sid, marks); });
         const qa = el("div", { class: "es-q" }, [
           el("div", { class: "es-qt", html: "<b>" + faNum(i + 1) + ".</b> " + esc(q.text) }),
+          el("div", { html: figHtml(q.fig, i + 1) }),
           a.trim() ? el("div", { class: "es-a", dir: "auto", text: a }) : el("div", { class: "es-a es-empty", text: "پاسخی نوشته نشده" }),
           el("div", { class: "es-mk", role: "group", "aria-label": "تصحیح سؤال " + faNum(i + 1) }, [ok, no]),
         ]);
@@ -4748,7 +5583,7 @@
   }
 
   function takeRun(quiz, id, token, dur) {
-    const qs = quiz.questions.map((q) => ({ type: typeOf(q.type), text: String(q.text == null ? "" : q.text), options: Array.isArray(q.options) ? q.options.map(String) : [] }));
+    const qs = quiz.questions.map((q) => ({ type: typeOf(q.type), text: String(q.text == null ? "" : q.text), options: Array.isArray(q.options) ? q.options.map(String) : [], fig: q.fig }));
     const n = qs.length;
     const essay = qs.some((q) => q.type === "essay");   /* آزمونی که دست‌کم یک سؤال تشریحی دارد (ممکن است با تستی و درست/نادرست ترکیب شده باشد) */
     const allEssay = n > 0 && qs.every((q) => q.type === "essay");
@@ -4759,15 +5594,15 @@
     const qHtml = (q, i) => {
       const head = '<legend class="badge">سؤال ' + faNum(i + 1) + " از " + faNum(n) + "</legend>";
       if (q.type === "essay") {
-        return head + "<h2>" + esc(q.text) + '</h2><textarea class="es-ans" name="q' + i + '" rows="4" maxlength="' + LIMITS.essayAns + '" placeholder="پاسخ خود را اینجا بنویسید…" aria-label="پاسخ سؤال ' + faNum(i + 1) + '"></textarea>';
+        return head + "<h2>" + esc(q.text) + "</h2>" + figHtml(q.fig, i + 1) + '<textarea class="es-ans" name="q' + i + '" rows="4" maxlength="' + LIMITS.essayAns + '" placeholder="پاسخ خود را اینجا بنویسید…" aria-label="پاسخ سؤال ' + faNum(i + 1) + '"></textarea>';
       }
       if (q.type === "tf") {
-        return head + "<h2>" + esc(q.text) + '</h2><div class="tf" role="radiogroup">' +
+        return head + "<h2>" + esc(q.text) + "</h2>" + figHtml(q.fig, i + 1) + '<div class="tf" role="radiogroup">' +
           [0, 1].map((j) =>
             '<label class="tf-opt ' + (j === 0 ? "tf-true" : "tf-false") + '"><input type="radio" name="q' + i + '" value="' + j + '">' +
             '<span class="ic">' + (j === 0 ? ICONS.tick : ICONS.cross) + "</span><span>" + esc(q.options[j] || (j === 0 ? "درست" : "نادرست")) + "</span></label>").join("") + "</div>";
       }
-      return head + "<h2>" + esc(q.text) + "</h2>" +
+      return head + "<h2>" + esc(q.text) + "</h2>" + figHtml(q.fig, i + 1) +
         q.options.map((o, j) => '<label class="opt"><input type="radio" name="q' + i + '" value="' + j + '"><span' + ltrOpt(o) + '>' + esc(o) + "</span></label>").join("");
     };
 
@@ -4865,6 +5700,7 @@
         nameCard.classList.toggle("qs-hide", i !== 0);
         if (moved) { const r = cards[i].getBoundingClientRect(); if (r.top < 72) window.scrollTo({ top: window.scrollY + r.top - 84, behavior: reduceMotion() ? "auto" : "smooth" }); }
         if (focus) cards[i].focus({ preventScroll: true });
+        figPre(cards[i]); figPre(cards[i + 1]);
       };
       if (moved && !instant && old && !old.classList.contains("qs-hide") && !reduceMotion()) {
         const oc = dir === "qs-in-n" ? "qs-out-n" : "qs-out-p";
@@ -5048,7 +5884,7 @@
         const tag = j === right ? " ✓ پاسخ درست" : j === mine ? " ✗ پاسخ شما" : "";
         return '<div class="opt ' + cls + '"><span' + ltrOpt(o) + '>' + esc(o) + "</span><strong>" + tag + "</strong></div>";
       }).join("");
-      return '<div class="card"><div class="rv-top">' + state + "</div><h2>" + faNum(i + 1) + ". " + esc(q.text) + "</h2>" + opts + "</div>";
+      return '<div class="card"><div class="rv-top">' + state + "</div><h2>" + faNum(i + 1) + ". " + esc(q.text) + "</h2>" + figHtml(q.fig, i + 1) + opts + "</div>";
     };
 
     app.innerHTML =
@@ -5407,12 +6243,12 @@
             const row2 = (label, text, cls) => '<div class="dl ' + cls + '"><span class="dl-k">' + label + '</span><span class="dl-v">' + esc(text) + "</span></div>";
             let b2 = row2("پاسخ شرکت‌کننده", has ? opts[ans[i]] : "پاسخی نداده", has ? (right ? "r-ok" : "r-bad") : "r-skip");
             if (!right && opts[q.correct] != null) b2 += row2("پاسخ درست", opts[q.correct], "r-ok");
-            return '<div class="dq ' + st2[0] + '"><div class="dq-top"><span class="dq-n">' + faNum(i + 1) + '</span><span class="dq-t">' + esc(q.text) + '</span><span class="dq-s ' + st2[0] + '">' + st2[1] + "</span></div>" + b2 + "</div>";
+            return '<div class="dq ' + st2[0] + '"><div class="dq-top"><span class="dq-n">' + faNum(i + 1) + '</span><span class="dq-t">' + esc(q.text) + '</span><span class="dq-s ' + st2[0] + '">' + st2[1] + "</span></div>" + figHtml(q.fig, i + 1) + b2 + "</div>";
           }
           const t = ans[i] == null ? "" : String(ans[i]).trim();
           const mk = Array.isArray(s.marks) ? s.marks[i] : null;
           const state = mk === true ? ["r-ok", "درست"] : mk === false ? ["r-bad", "نادرست"] : ["r-skip", "تصحیح نشده"];
-          return '<div class="dq ' + state[0] + '"><div class="dq-top"><span class="dq-n">' + faNum(i + 1) + '</span><span class="dq-t">' + esc(q.text) + '</span><span class="dq-s ' + state[0] + '">' + state[1] + "</span></div>" +
+          return '<div class="dq ' + state[0] + '"><div class="dq-top"><span class="dq-n">' + faNum(i + 1) + '</span><span class="dq-t">' + esc(q.text) + '</span><span class="dq-s ' + state[0] + '">' + state[1] + "</span></div>" + figHtml(q.fig, i + 1) +
             '<div class="dl ' + (t ? "" : "r-skip") + '"><span class="dl-k">پاسخ شرکت‌کننده</span><span class="dl-v" style="white-space:pre-wrap">' + esc(t || "پاسخی نداده") + "</span></div></div>";
         }).join("");
       }
@@ -5425,7 +6261,7 @@
         const row = (label, text, cls) => '<div class="dl ' + cls + '"><span class="dl-k">' + label + '</span><span class="dl-v">' + esc(text) + "</span></div>";
         let body = row("پاسخ شرکت‌کننده", has ? opts[mine] : "پاسخی نداده", has ? (right ? "r-ok" : "r-bad") : "r-skip");
         if (!right && opts[q.correct] != null) body += row("پاسخ درست", opts[q.correct], "r-ok");
-        return '<div class="dq ' + state[0] + '"><div class="dq-top"><span class="dq-n">' + faNum(i + 1) + '</span><span class="dq-t">' + esc(q.text) + '</span><span class="dq-s ' + state[0] + '">' + state[1] + "</span></div>" + body + "</div>";
+        return '<div class="dq ' + state[0] + '"><div class="dq-top"><span class="dq-n">' + faNum(i + 1) + '</span><span class="dq-t">' + esc(q.text) + '</span><span class="dq-s ' + state[0] + '">' + state[1] + "</span></div>" + figHtml(q.fig, i + 1) + body + "</div>";
       }).join("");
     };
     let closeModal = null;
@@ -5635,11 +6471,11 @@
       });
     };
     expRun(document.getElementById("expDocx"), "فایل Word", async () => {
-      const P = prnData(d, qs);
+      const P = await prnPics(prnData(d, qs), true);
       prnSave(new Blob([makeDocx(P)], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }), prnFileName(d.title) + ".docx");
     });
     expRun(document.getElementById("expPdf"), "فایل PDF", async () => {
-      await printQuizPdf(prnData(d, qs));
+      await printQuizPdf(await prnPics(prnData(d, qs), false));
       if (expMsg) { expMsg.hidden = false; expMsg.textContent = "در پنجره‌ی چاپ، مقصد را «ذخیره به‌صورت PDF» (Save as PDF) بگذارید."; }
     });
     const xlsxBtn = document.getElementById("xlsx");
@@ -5710,9 +6546,34 @@
       const tf = typeOf(q.type) === "tf";
       let opts = Array.isArray(q.options) ? q.options.map((o) => String(o == null ? "" : o)) : [];
       if (tf && opts.length < 2) opts = ["درست", "نادرست"];
-      return { tf, es: typeOf(q.type) === "essay", text: String(q.text == null ? "" : q.text), opts };
+      return { tf, es: typeOf(q.type) === "essay", text: String(q.text == null ? "" : q.text), opts, fig: figNorm(q.fig) };
     }),
   });
+  /* عکس و شکل سؤال‌ها برای چاپ و Word آماده می‌شود: q.pic = { u: نشانی داده، b: بایت‌ها، ext, w, h } */
+  async function prnPics(P, word) {
+    let font = null;
+    for (const q of P.qs) {
+      if (!q.fig) continue;
+      if (q.fig.k === "p") {
+        let b = null;
+        for (let a = 0; a < 3 && !b; a++) {
+          if (a) await new Promise((r) => setTimeout(r, 1000 * a));
+          try { const res = await fetch(figUrl(q.fig.id)); if (res.ok) b = await res.blob(); } catch (e) { /* دوباره */ }
+        }
+        if (!b) throw new Error("image");
+        q.pic = { u: "data:" + b.type + ";base64," + await figB64(b), b: word ? new Uint8Array(await b.arrayBuffer()) : null, ext: b.type === "image/png" ? "png" : "jpeg", w: q.fig.w, h: q.fig.h };
+        continue;
+      }
+      const sv = figSvg(q.fig.s), vb = (/viewBox="([^"]+)"/.exec(sv) || [0, "0 0 300 220"])[1].split(" ").map(Number);
+      q.pic = { svg: sv, w: vb[2], h: vb[3] };
+      if (!word) continue;
+      if (font === null) { try { font = await figB64(await (await fetch("/vazirmatn.woff2")).blob()); } catch (e) { font = ""; } }
+      const src = sv.replace(/<svg /, '<svg width="' + vb[2] * 3 + '" height="' + vb[3] * 3 + '" ').replace(/(<svg[^>]*>)/, "$1<style>" + (font ? '@font-face{font-family:Vazirmatn;src:url(data:font/woff2;base64,' + font + ') format("woff2");font-weight:100 900}' : "") + FIG_DCSS(" ") + "</style>");
+      const c = await figDecode(new Blob([src], { type: "image/svg+xml" }), 2000), b = await figBlob(c, "image/png");
+      q.pic.b = new Uint8Array(await b.arrayBuffer()); q.pic.ext = "png";
+    }
+    return P;
+  }
   const prnFileName = (t) => (String(t || "").replace(/[\\/:*?"<>|\u0000-\u001F]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "azmoon");
   const prnSave = (blob, name) => {
     const a = document.createElement("a");
@@ -5817,7 +6678,7 @@
     let off = 0;
     const u16 = (n) => [n & 255, (n >>> 8) & 255], u32 = (n) => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255];
     files.forEach(([name, text]) => {
-      const nm = enc.encode(name), data = enc.encode(text), c = crc(data);
+      const nm = enc.encode(name), data = typeof text === "string" ? enc.encode(text) : text, c = crc(data);
       const head = [0x50, 0x4B, 3, 4, ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(c), ...u32(data.length), ...u32(data.length), ...u16(nm.length), ...u16(0)];
       parts.push(new Uint8Array(head), nm, data);
       central.push(new Uint8Array([0x50, 0x4B, 1, 2, ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(c), ...u32(data.length), ...u32(data.length), ...u16(nm.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), nm);
@@ -5834,7 +6695,7 @@
   /* فایل Word (docx): A4، راست‌به‌چپ، هر گزینه در یک خط با الف) ب) ج) د) و هر سؤال با گزینه‌هایش در یک صفحه */
   function makeDocx(P) {
     const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
-    const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+    const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
     const xe = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "");
     const FONT = "Tahoma";
     const rpr = (o) => '<w:rPr><w:rFonts w:ascii="' + FONT + '" w:hAnsi="' + FONT + '" w:cs="' + FONT + '"/>' + (o.b ? "<w:b/><w:bCs/>" : "") +
@@ -5846,6 +6707,13 @@
     const para = (inner, o) => "<w:p><w:pPr>" + (o.keep ? "<w:keepNext/>" : "") + "<w:keepLines/>" +
       (o.border ? '<w:pBdr><w:bottom w:val="single" w:sz="8" w:space="6" w:color="000000"/></w:pBdr>' : "") + "<w:bidi/>" +
       '<w:spacing w:before="0" w:after="' + (o.after || 0) + '" w:line="' + (o.line || 340) + '" w:lineRule="auto"/>' + (o.jc ? '<w:jc w:val="' + o.jc + '"/>' : "") + "</w:pPr>" + inner + "</w:p>";
+    /* عکس سؤال: وسط صفحه، حداکثر ۱۱ سانتی‌متر پهنا و ۷٫۵ سانتی‌متر بلندی */
+    const pics = [];
+    const pic = (q, n) => {
+      const k = Math.min(1, 416 / q.pic.w, 283 / q.pic.h), cx = Math.round(q.pic.w * k * 9525), cy = Math.round(q.pic.h * k * 9525), id = pics.length + 1, alt = "عکس سؤال " + faNum(n);
+      pics.push(q.pic);
+      return '<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + cx + '" cy="' + cy + '"/><wp:docPr id="' + id + '" name="pic' + id + '" descr="' + alt + '"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="' + id + '" name="pic' + id + "." + q.pic.ext + '"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdP' + id + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
+    };
     const body = [];
     body.push(para(runsOf(P.title, { sz: 34, b: true }), { jc: "center", after: 120 }));
     if (P.desc.trim()) body.push(para(runsOf(P.desc.trim(), { sz: 22 }), { jc: "center", after: 120 }));
@@ -5854,6 +6722,7 @@
     body.push(para(run("نام و نام‌خانوادگی: ……………………………     تاریخ: …………………     نمره: ………………", { sz: 22, rtl: true }), { border: true, after: 280 }));
     P.qs.forEach((q, i) => {
       body.push(para(run(faNum(i + 1) + ". ", { sz: 24, b: true, rtl: true }) + runsOf(q.text, { sz: 24, b: true }), { keep: true, after: 60 }));
+      if (q.pic && q.pic.b) body.push(para(pic(q, i + 1), { keep: true, after: 80, line: 240, jc: "center" }));
       if (q.tf) {
         const line = q.opts.slice(0, 2).map((o, j) => PRN_LETTERS[j] + ") " + o).join("          ");
         body.push(para(run(line, { sz: 24, rtl: true }), { after: 200 }));
@@ -5871,13 +6740,13 @@
     const footer = X + "<w:ftr " + W + '><w:p><w:pPr><w:jc w:val="center"/></w:pPr>' + fld("begin") + '<w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>' + fld("separate") + '<w:r><w:t>1</w:t></w:r>' + fld("end") + "</w:p></w:ftr>";
     const styles = X + "<w:styles " + W + '><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="' + FONT + '" w:hAnsi="' + FONT + '" w:cs="' + FONT + '"/><w:sz w:val="24"/><w:szCs w:val="24"/><w:lang w:val="fa-IR" w:bidi="fa-IR"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style></w:styles>';
     const files = [
-      ["[Content_Types].xml", X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>'],
+      ["[Content_Types].xml", X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>'],
       ["_rels/.rels", X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'],
-      ["word/_rels/document.xml.rels", X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/></Relationships>'],
+      ["word/_rels/document.xml.rels", X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>' + pics.map((p, i) => '<Relationship Id="rIdP' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/p' + (i + 1) + "." + p.ext + '"/>').join("") + "</Relationships>"],
       ["word/document.xml", X + "<w:document " + W + "><w:body>" + body.join("") + sect + "</w:body></w:document>"],
       ["word/styles.xml", styles],
       ["word/footer1.xml", footer],
-    ];
+    ].concat(pics.map((p, i) => ["word/media/p" + (i + 1) + "." + p.ext, p.b]));
     return zipStore(files);
   }
 
@@ -5893,7 +6762,7 @@
     h += '<p class="meta">تعداد سؤال: ' + faNum(P.qs.length) + (P.dur ? " &nbsp;&nbsp;|&nbsp;&nbsp; زمان آزمون: " + esc(fmtDur(P.dur)) : "") + "</p>";
     h += '<p class="who">نام و نام‌خانوادگی: ………………………………… &nbsp;&nbsp; تاریخ: …………………… &nbsp;&nbsp; نمره: ………………</p>';
     P.qs.forEach((q, i) => {
-      h += '<div class="q"><div class="qt"><b>' + faNum(i + 1) + ".</b> " + fmt(q.text) + "</div>";
+      h += '<div class="q"><div class="qt"><b>' + faNum(i + 1) + ".</b> " + fmt(q.text) + "</div>" + (q.pic ? '<div class="pc">' + (q.pic.svg || '<img src="' + q.pic.u + '" style="--w:' + q.pic.w + ";--r:" + (q.pic.w / q.pic.h).toFixed(4) + '" alt="">') + "</div>" : "");
       if (q.es) { h += '<div class="es-lines"></div></div>'; return; }
       h += '<div class="opts' + (q.tf ? " tf" : "") + '">' + q.opts.map((o, j) => '<div class="o"><span class="l">' + PRN_LETTERS[j] + ")</span> " + fmt(o) + "</div>").join("") + "</div></div>";
     });
@@ -5919,11 +6788,13 @@
       ".q{break-inside:avoid;page-break-inside:avoid;margin:0 0 5mm}.qt{font-weight:700;margin-bottom:1mm}" +
       ".o{padding-inline-start:0}.tf .o{display:inline-block;margin-inline-end:16mm}.l{display:inline-block;min-width:1.6em}" +
       ".es-lines{height:32mm;background:repeating-linear-gradient(to bottom,transparent 0,transparent 9.2mm,#777 9.2mm,#777 9.5mm)}" +
+      ".pc{text-align:center;margin:1mm 0 2mm;line-height:0}.pc img{width:min(110mm,calc(75mm*var(--r)),calc(var(--w)*.2646mm));aspect-ratio:var(--r);height:auto}.pc svg{width:76mm;height:auto;max-height:66mm;overflow:visible}" + FIG_DCSS(".pc svg ") +
       ".katex{font-size:1.05em;direction:ltr;unicode-bidi:isolate}";
     doc.head.appendChild(st);
     document.querySelectorAll("style").forEach((s) => { if (/KaTeX_Main/.test(s.textContent || "")) doc.head.appendChild(doc.importNode(s, true)); });
     doc.body.innerHTML = box.innerHTML;
     try { await Promise.race([doc.fonts.ready, new Promise((r) => setTimeout(r, 4000))]); } catch (e) { /* ignore */ }
+    try { await Promise.race([Promise.all(Array.from(doc.images).map((im) => im.decode())), new Promise((r) => setTimeout(r, 6000))]); } catch (e) { /* ignore */ }
     await new Promise((r) => setTimeout(r, 250));
     const cw = fr.contentWindow;
     let cleaned = false;
@@ -10191,12 +11062,12 @@
         keys.forEach((k) => { if (Rr == null && s[k] != null && A[k] != null) Rr = s[k] / Math.sin(A[k] * R); });
         if (Rr != null) keys.forEach((m) => {
           if (A[m] != null && s[m] == null) sS(m, Rr * Math.sin(A[m] * R));
-          else if (s[m] != null && A[m] == null) {
+          else if (s[m] != null && A[m] == null && !keys.every((k) => s[k] != null)) {
             const q = s[m] / Rr;
             if (q <= 1 + 1e-9) {
               let x = Math.asin(Math.min(1, q)) / R;
               const sum = keys.reduce((t, k) => t + (A[k] != null ? A[k] : 0), 0);
-              if (sum + x >= 180 - 1e-6) x = 180 - x;   /* حالتِ مبهمِ ضلع-ضلع-زاویه */
+              if (sum + x > 180 + 1e-6) x = 180 - x;   /* حالتِ مبهمِ ضلع-ضلع-زاویه */
               sA(m, x);
             }
           }
@@ -11315,7 +12186,7 @@
       if (span0 <= 15 && Math.abs(Math.round(lo) - lo) < 1e-9 && Math.abs(Math.round(hi) - hi) < 1e-9 && span0 / 1 * (labW(1) + 3) <= axisPx) step = 1;
     } else {
       const w2 = labW(step); let guard = 0;
-      while (span0 / step * (w2 + 6) > axisPx * 1.02 && guard++ < 8) step *= 2;
+      while (span0 / step * (w2 + 6) > axisPx * 1.02 && guard++ < 60) step *= 2;
     }
     /* ۳) نگاشتِ مقدار به پیکسل با فاصله‌ی امن تا انتهای محور */
     const negs = lo < 0 || row.both, padL = negs ? 16 : 8, padR = 18;
@@ -13867,6 +14738,7 @@
       if (curPath() !== genLockHash) { try { history.pushState(null, "", genLockHash); } catch (e) { /* ignore */ } }
       return;
     }
+    if (figNav()) return;
     window.dispatchEvent(new Event("pz:nav"));
     if (navHook) { let done = false; try { done = !!navHook(); } catch (e) { done = false; } if (done) return; }
     route();

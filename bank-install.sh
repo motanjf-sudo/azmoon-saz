@@ -46,6 +46,17 @@ const MIN_Q = 5;
 const PSQL = process.env.PZ_PSQLCMD || `su postgres -c "psql -q -v ON_ERROR_STOP=1 -At -d ${DB}"`;
 const BANK = path.join(WEB, "bank");
 const ID_RE = /^[A-Za-z0-9_-]{4,64}$/;
+/* PZ-FIGS: the picture or the drawn figure of a question */
+const IMG = (process.env.PZ_IMG || "https://api." + HOST + "/functions/v1/img/").replace(/\/*$/, "/");
+let FG = null;
+try { FG = require(process.env.PZ_FIGS || path.join(__dirname, "figs.js")); } catch (e) { /* drawn figures are left out */ }
+const figOf = (x, n) => {
+  const f = x && x.fig;
+  if (!f || typeof f !== "object") return "";
+  if (f.k === "p" && /^[0-9a-f]{32}$/.test(String(f.id)) && f.w > 0 && f.h > 0) return `<div class="qz-fig"><img src="${IMG}${f.id}" width="${Math.round(f.w)}" height="${Math.round(f.h)}" alt="شکل سؤال ${fa(n)}" loading="lazy" decoding="async"></div>`;
+  const v = f.k === "d" && FG ? FG.svg(f.s) : "";
+  return v ? `<div class="qz-fig dr">${v}</div>` : "";
+};
 
 /* ---------- 1. data: id, title, description, question text and options. The correct answer is read only for the first SOLVED questions of a quiz;
  * they are shown as solved samples on the lesson page (/bank/riazi-7). The page of the quiz itself never shows an answer. ---------- */
@@ -53,7 +64,7 @@ const SOLVED = 3;
 const SQL = `select coalesce(jsonb_agg(jsonb_build_object(
     'id', q.id, 'title', q.title, 'description', coalesce(to_jsonb(q)->>'description', ''),
     'at', to_char(coalesce(q.public_at, q.created_at), 'YYYY-MM-DD'),
-    'questions', (select coalesce(jsonb_agg(jsonb_build_object('type', coalesce(e->>'type', 'mcq'), 'text', e->'text', 'options', e->'options')
+    'questions', (select coalesce(jsonb_agg(jsonb_build_object('type', coalesce(e->>'type', 'mcq'), 'text', e->'text', 'options', e->'options', 'fig', e->'fig')
                     || case when n <= ${SOLVED} and jsonb_typeof(e->'correct') = 'number' then jsonb_build_object('correct', e->'correct') else '{}'::jsonb end order by n), '[]'::jsonb)
                   from jsonb_array_elements(case when jsonb_typeof(q.questions) = 'array' then q.questions else '[]'::jsonb end) with ordinality as x(e, n))
   ) order by q.public_at desc nulls last, q.created_at desc), '[]'::jsonb)
@@ -229,6 +240,7 @@ ${THEME}
 .qz-opts{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .qz-opts li{padding:8px 14px;border-radius:12px;border:1px solid var(--line);line-height:1.9}
 .qz-ans{margin:10px 0 0;font-weight:600;line-height:2}.qz-ans b{color:var(--accent)}
+.qz-fig{margin:0 0 12px}.qz-fig img{display:block;max-width:min(100%,420px);max-height:360px;width:auto;height:auto;border-radius:12px;border:1px solid var(--line);background:#fff}.qz-fig.dr{max-width:340px;box-sizing:border-box;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:#fff;color:#1B2A23}.qz-fig svg{display:block;width:100%;height:auto;max-height:320px;overflow:visible}${FG ? FG.css : ""}
 .qz-kind{font-size:.82rem;color:var(--muted);font-weight:600}
 .qz-rows{display:grid;gap:10px}
 .qz-rows a{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:14px 18px;text-decoration:none;color:var(--text)}
@@ -340,9 +352,9 @@ for (const q of quizzes) {
   ] };
   /* یک پاراگراف معرفی از روی خود آزمون (درس، پایه، نوع و تعداد سؤال‌ها، موضوع) */
   const intro = `این صفحه ${fa(n)} نمونه سوال${sub ? " " + sub.name : ""}${g ? ` ${klass(g)} (${hubName(g)}، ${LEVEL(g)})` : ""} دارد${Object.keys(kinds).length ? "، شامل " + kindList(kinds) : ""}${ch ? `، از ${ch.w} ${ORD[ch.n - 1] || fa(ch.n)} کتاب (${ch.t})` : topic ? (/^از /.test(topic) ? "، " + topic : `، درباره‌ی ${topic}`) : ""}. سؤال‌ها را همین‌جا بخوانید و با «شروع آزمون» آنلاین جواب بدهید؛ بعد از ثبت، نمره و پاسخ‌نامه همان لحظه نشان داده می‌شود. این آزمون برای تمرین و مرور پیش از امتحان مناسب است. برای شرکت در آزمون باید با شماره‌ی موبایل یا ایمیل وارد شوید.`;
-  const items = q.questions.map((x) => {
+  const items = q.questions.map((x, xi) => {
     const opts = Array.isArray(x.options) && x.type !== "essay" ? x.options : [];
-    return `<li class="card"><p>${txt(x.text)}</p>${opts.length ? `<ul class="qz-opts">${opts.map((o) => `<li>${ltr(o) ? `<bdi dir="ltr">${txt(o)}</bdi>` : txt(o)}</li>`).join("")}</ul>` : `<span class="qz-kind">${esc(TYPE[x.type] || "")}</span>`}</li>`;
+    return `<li class="card"><p>${txt(x.text)}</p>${figOf(x, xi + 1)}${opts.length ? `<ul class="qz-opts">${opts.map((o) => `<li>${ltr(o) ? `<bdi dir="ltr">${txt(o)}</bdi>` : txt(o)}</li>`).join("")}</ul>` : `<span class="qz-kind">${esc(TYPE[x.type] || "")}</span>`}</li>`;
   }).join("\n");
   const others = related(q, 8);
   const start = `<a class="btn btn-p" href="/q/${q.id}">شروع آزمون</a>`;
@@ -401,7 +413,7 @@ ${((x) => (x.length ? `<p>${x.join(" · ")}</p>` : ""))(extraFor(Object.values(S
 /* ---------- 3c. one page per lesson and grade: /bank/riazi-7 = «نمونه سوال ریاضی هفتم» ---------- */
 const questionLi = (x) => {
   const opts = Array.isArray(x.options) && x.type !== "essay" ? x.options : [];
-  return `<li class="card"><p>${txt(x.text)}</p>${opts.length ? `<ul class="qz-opts">${opts.map((o) => `<li>${ltr(o) ? `<bdi dir="ltr">${txt(o)}</bdi>` : txt(o)}</li>`).join("")}</ul>` : `<span class="qz-kind">${esc(TYPE[x.type] || "")}</span>`}${Number.isInteger(x.correct) && opts[x.correct] != null ? `<div class="qz-ans"><b>جواب:</b> ${ltr(opts[x.correct]) ? `<bdi dir="ltr">${txt(opts[x.correct])}</bdi>` : txt(opts[x.correct])}</div>` : ""}</li>`;
+  return `<li class="card"><p>${txt(x.text)}</p>${figOf(x, 1)}${opts.length ? `<ul class="qz-opts">${opts.map((o) => `<li>${ltr(o) ? `<bdi dir="ltr">${txt(o)}</bdi>` : txt(o)}</li>`).join("")}</ul>` : `<span class="qz-kind">${esc(TYPE[x.type] || "")}</span>`}${Number.isInteger(x.correct) && opts[x.correct] != null ? `<div class="qz-ans"><b>جواب:</b> ${ltr(opts[x.correct]) ? `<bdi dir="ltr">${txt(opts[x.correct])}</bdi>` : txt(opts[x.correct])}</div>` : ""}</li>`;
 };
 /* فصل‌ها به ترتیب کتاب، بعد آزمون‌های موضوعی */
 const byChapter = (list) => list.map((q, i) => { const c = chapter(topicOf(q)); return [c ? c.n : 999, i, q]; }).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
